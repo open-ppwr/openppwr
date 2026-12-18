@@ -234,3 +234,13 @@ test('removing the protected environment from the build job is rejected', () => 
   const mutated = mutate(rawWorkflow, '    environment: public-release\n', '');
   assert.match(validate(mutated).join('\n'), /environment must be public-release/u);
 });
+
+// ---------------------------------------------------------------------------------------------
+// A job output wired to a step that does not exist (the 1.1.1 defect)
+// ---------------------------------------------------------------------------------------------
+
+test('a job output read from a step id that does not exist is rejected', () => {
+  const mutated = mutate(rawWorkflow, 'platform_parity: ${{ steps.verify.outputs.platform_parity }}', 'platform_parity: ${{ steps.platforms.outputs.platform_parity }}');
+  const errors = validate(mutated);
+  assert.ok(errors.some((message) => message.includes("reads step 'platforms', which does not exist")), errors.join('\n'));
+});

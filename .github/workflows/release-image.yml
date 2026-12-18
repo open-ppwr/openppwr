@@ -283,16 +283,18 @@ jobs:
       contents: read
       packages: read
     outputs:
-      # Both values are written by the `verify` step, not by `mirror`. Mapped from the wrong step id, they
+      # All five values are written by the `verify` step, not by `mirror` and not by a step called `platforms`, which does not exist
+      # (1.1.1 shipped with three of them wired to it and release-evidence refused to record the release).
+      # The first two: Mapped from the wrong step id, they
       # arrived at release-evidence empty, which refused to record a successful release because parity
       # "was not proven" -- while the mirror had proven it and printed digest_parity=PASS in the same run.
       # The refusal was correct and the reason it gave was false: nothing was wrong with the artefacts, and
       # a job output had simply never been wired to the step that produces it.
       dockerhub_digest: ${{ steps.verify.outputs.dockerhub_digest }}
       digest_parity: ${{ steps.verify.outputs.digest_parity }}
-      platform_parity: ${{ steps.platforms.outputs.platform_parity }}
-      runtime_platforms: ${{ steps.platforms.outputs.runtime_platforms }}
-      attestation_manifests: ${{ steps.platforms.outputs.attestation_manifests }}
+      platform_parity: ${{ steps.verify.outputs.platform_parity }}
+      runtime_platforms: ${{ steps.verify.outputs.runtime_platforms }}
+      attestation_manifests: ${{ steps.verify.outputs.attestation_manifests }}
     env:
       GHCR_IMAGE: ${{ vars.GHCR_IMAGE }}
       DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}

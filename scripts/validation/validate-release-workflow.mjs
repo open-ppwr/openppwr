@@ -245,6 +245,18 @@ export function validateReleaseWorkflow(workflow, rawText = '') {
     }
   }
 
+  // Every `steps.<id>.outputs` reference in a job's `outputs:` must name a step that exists in that job. GitHub resolves a
+  // reference to a missing step id to an empty string without any error, which is how 1.1.1 reached release-evidence with three
+  // empty values and a refusal whose stated reason ("parity was not proven") was false.
+  for (const [jobName, job] of Object.entries(jobs)) {
+    const stepIds = new Set(collectSteps(job).map((step) => step.id).filter(Boolean));
+    for (const [outputName, expression] of Object.entries(job.outputs ?? {})) {
+      for (const match of String(expression).matchAll(/steps\.([\w-]+)\.outputs\./gu)) {
+        if (!stepIds.has(match[1])) fail(`job ${jobName} output ${outputName} reads step '${match[1]}', which does not exist in that job`);
+      }
+    }
+  }
+
   // The release summary must be assembled from the mirror's own outputs, so a mirror that did not run
   // cannot leave a successful record behind.
   const evidenceJob = jobs['release-evidence'];
