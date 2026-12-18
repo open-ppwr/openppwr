@@ -18,7 +18,7 @@ export const DOCS_DE = {
       p('Es wurde kein OpenPPWR-Image in irgendeiner Registry veröffentlicht. Die Registry-Referenz in openppwr.env.example zeigt die Form, die dieser Wert nach einer Veröffentlichung annimmt; heute lässt sie sich nicht ziehen, und ein dagegen gestartetes Deployment scheitert am Pull und nicht an Ihnen. Bauen Sie das Image aus dem Release-Baum und setzen Sie OPENPPWR_IMAGE auf den gebauten Tag.'),
       h('Schritte'),
       p('Bauen Sie das Image, kopieren Sie die Umgebungsvorlage und ersetzen Sie jeden Wert REPLACE_WITH_64_HEX_CHARACTERS durch einen eigenen Zufallswert; derselbe Wert in zwei Variablen gibt zwei verschiedenen Vertrauensgrenzen dasselbe Geheimnis. Setzen Sie OPENPPWR_IMAGE auf den soeben gebauten Tag. OPENPPWR_WORKER_TOKEN bleibt unverändert: das Worker-Credential entsteht erst mit dem Bootstrap.'),
-      code('docker build -t openppwr:1.0.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
+      code('docker build -t openppwr:1.1.1 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
       p('Starten Sie alles außer dem Worker. Der Start des gesamten Stacks in einem Befehl startet auch den Worker, und der Worker hat noch kein Credential: die Vorlage liefert REPLACE_AFTER_BOOTSTRAP, einen veröffentlichten Platzhalter, der beim Start abgelehnt und nicht akzeptiert wird. Unter restart: unless-stopped ergibt das eine Neustartschleife und keinen Container auf dem Weg zu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, dann der Worker'),
@@ -77,6 +77,7 @@ export const DOCS_DE = {
     audience: 'Alle, die beurteilen, was das Produkt tatsächlich leistet.',
     prerequisites: ['Ein Deployment mit aktivierter Demonstrationsanmeldung', 'Das Demonstrationspasswort, angezeigt im Anmeldebereich'],
     body: [
+      p('Zuerst lesen (1.1.1). Eine neue Installation enthält keine Regel; in einem Standard-Deployment antwortet die Bewertung daher „keine geltenden Regeln“, und die Zahlen auf dieser Seite erscheinen nicht. Sie stammen aus der 30-%-Testregel für den Rezyklatanteil, die der automatische Demonstrationstest über einen standardmäßig ausgeschalteten Schalter installiert; sie zeigen, wie der Ablauf zwischen Ergebnissen wechselt, nicht, was eine Vorschrift verlangt: Diese Regel hat keine Grundlage in der Verordnung (EU) 2025/40 und wurde zurückgezogen. Um die Schritte in einem echten Deployment nachzuvollziehen, laden Sie zuerst ein Regelpaket; das Beispielpaket in docs/examples ist eine Demonstration, die rechtlich geprüft werden muss, und liefert andere Zahlen.'),
       h('Die Daten'),
       p('ACME Packaging ist erfunden. Nichts davon entspricht einem realen Unternehmen, Produkt oder Lieferanten.'),
       p('Ein mit openppwr-installer bootstrap-acme aufgesetztes Deployment startet nicht leer. Es enthält bereits, was acme-import-valid.json mitbringt: 28 Verpackungsdatensätze, 18 Materialien, 40 Komponenten, 28 Stücklisten und 4 Lieferanten.'),
@@ -224,7 +225,7 @@ export const DOCS_DE = {
       ]),
       h('Technik'),
       ul([
-        'Drei Pakete liegen im Quellbaum, werden zur Laufzeit aber nie geladen: compliance-core, packaging-master und reconciliation. Weder das Observability-Paket mit dem redigierenden Logger noch das Paket supplier-evidence, das das Dossier-ZIP erzeugt, gehört dazu — beide werden importiert und sind in den laufenden Diensten aktiv.',
+        'Zwei Pakete liegen im Quellbaum, werden zur Laufzeit aber nie geladen: compliance-core und reconciliation. packaging-master verließ diese Liste, als die Massenbilanz neu geschrieben wurde und die Bewertung sie aufruft. Weder das Observability-Paket mit dem redigierenden Logger noch das Paket supplier-evidence, das das Dossier-ZIP erzeugt, gehört dazu — beide werden importiert und sind in den laufenden Diensten aktiv.',
         'Die Dokumentation wird auf Englisch gepflegt; neun kritische Dokumente liegen auf Polnisch und Deutsch vor, die übrigen sieben noch nicht.',
       ]),
       h('Absicherung'),

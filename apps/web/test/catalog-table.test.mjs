@@ -15,12 +15,23 @@
 // future is covered by this file the moment it is added — which is the property the i18n gate lacked, and
 // the reason eight columns shipped with no label at all.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { catalogs, columnLabel, enumLabel, SUPPORTED_LOCALES } from '../src/i18n.js';
 
 const source = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-const schema = await readFile(new URL('../../../packages/database/migrations/001_phase4_foundation.sql', import.meta.url), 'utf8');
+// Every migration, not only the first one.
+//
+// This read `001_phase4_foundation.sql` alone, which was the whole schema when it was written and stopped
+// being so the moment a later migration closed a column with a CHECK. `packaging_level` and
+// `recycled_content_basis` arrived in 042 and 043 and were invisible here — so the property this file
+// exists to hold ("a column the schema closes must render as a translated badge") silently stopped
+// covering the newest closed columns, which is exactly how the defect it was written for got in.
+const migrationsDir = new URL('../../../packages/database/migrations/', import.meta.url);
+const schema = (await Promise.all(
+  (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort()
+    .map((name) => readFile(new URL(name, migrationsDir), 'utf8')),
+)).join(String.fromCharCode(10));
 const quoted = (text) => [...text.matchAll(/'([^']+)'/gu)].map((match) => match[1]);
 
 function declaration(name) {
@@ -44,7 +55,9 @@ const catalogColumnNames = [...new Set(Object.values(catalogColumns).flat())];
 
 // Closed CHECK enums, by column, straight from the migration — the authority on which value sets exist.
 const schemaEnums = new Map();
-for (const match of schema.matchAll(/(?:^|[\s(,])(\w+)\s+text\b[^,]*?CHECK\s*\(\s*\1\s+IN\s*\(([^)]*)\)/gimu)) {
+// The nullable form a later migration uses — `CHECK (col IS NULL OR col IN (…))` — is matched as well.
+// Without it a column closed by 042 or 043 reads here as an open text column and escapes the assertion.
+for (const match of schema.matchAll(/(?:^|[\s(,])(\w+)\s+text\b[^,]*?CHECK\s*\(\s*(?:\1\s+IS\s+NULL\s+OR\s+)?\1\s+IN\s*\(([^)]*)\)/gimu)) {
   const column = match[1].toLowerCase();
   if (!schemaEnums.has(column)) schemaEnums.set(column, new Set());
   for (const value of quoted(match[2])) schemaEnums.get(column).add(value.toLowerCase());
@@ -52,7 +65,7 @@ for (const match of schema.matchAll(/(?:^|[\s(,])(\w+)\s+text\b[^,]*?CHECK\s*\(\
 
 test('the source the catalog table is driven by was read, not silently missed', () => {
   assert.deepEqual(Object.keys(catalogColumns).sort(), ['boms', 'components', 'materials', 'packaging', 'suppliers']);
-  assert.equal(catalogColumnNames.length, 12, 'twelve distinct columns are rendered across the five resources');
+  assert.equal(catalogColumnNames.length, 17, 'seventeen distinct columns are rendered across the five resources');
   assert.deepEqual([...schemaEnums.get('packaging_type')].sort(), ['ecommerce', 'grouped', 'reusable', 'sales', 'transport']);
 });
 
@@ -81,15 +94,15 @@ test('no catalog heading falls back to the raw database column name', () => {
 
 test('the packaging header row is fully translated in all three languages', () => {
   const header = (locale) => catalogColumns.packaging.map((column) => columnLabel(locale, column));
-  assert.deepEqual(header('en'), ['ID', 'Name', 'Packaging type', 'Country', 'Supplier ID', 'Status']);
-  assert.deepEqual(header('pl'), ['Identyfikator', 'Nazwa', 'Rodzaj opakowania', 'Kraj', 'ID dostawcy', 'Status']);
-  assert.deepEqual(header('de'), ['Kennung', 'Bezeichnung', 'Verpackungsart', 'Land', 'Lieferanten-ID', 'Status']);
+  assert.deepEqual(header('en'), ['ID', 'Name', 'Packaging type', 'Level', 'Country', 'Supplier ID', 'Mass (g)', 'Volume (cm3)', 'Recycled content (%)', 'Share stated by', 'Status']);
+  assert.deepEqual(header('pl'), ['Identyfikator', 'Nazwa', 'Rodzaj opakowania', 'Poziom', 'Kraj', 'ID dostawcy', 'Masa (g)', 'Objętość (cm3)', 'Zawartość materiału z recyklingu (%)', 'Udział podał', 'Status']);
+  assert.deepEqual(header('de'), ['Kennung', 'Bezeichnung', 'Verpackungsart', 'Ebene', 'Land', 'Lieferanten-ID', 'Masse (g)', 'Volumen (cm3)', 'Rezyklatanteil (%)', 'Anteil angegeben von', 'Status']);
 });
 
 test('the materials and components header rows are fully translated too', () => {
   const header = (resource, locale) => catalogColumns[resource].map((column) => columnLabel(locale, column));
-  assert.deepEqual(header('materials', 'pl'), ['Identyfikator', 'Nazwa', 'Grupa materiałowa', 'Zawartość materiału z recyklingu (%)']);
-  assert.deepEqual(header('components', 'de'), ['Kennung', 'Bezeichnung', 'Material', 'Lieferanten-ID', 'Masse (g)']);
+  assert.deepEqual(header('materials', 'pl'), ['Identyfikator', 'Nazwa', 'Grupa materiałowa', 'Polimer', 'Tworzywo', 'Zawartość materiału z recyklingu (%)']);
+  assert.deepEqual(header('components', 'de'), ['Kennung', 'Bezeichnung', 'Material', 'Lieferanten-ID', 'Masse (g)', 'Rezyklatanteil (%)']);
 });
 
 test('a catalog column whose values the schema closes is rendered as a translated enum', () => {
@@ -98,6 +111,9 @@ test('a catalog column whose values the schema closes is rendered as a translate
   const untranslated = catalogColumnNames.filter((column) => schemaEnums.has(column) && !enumColumns.has(column));
   assert.deepEqual(untranslated, []);
   assert.ok(enumColumns.has('packaging_type'));
+  // Added by migrations 042 and 043, and covered here only because the schema is now read in full.
+  assert.ok(schemaEnums.has('packaging_level') && enumColumns.has('packaging_level'));
+  assert.ok(schemaEnums.has('recycled_content_basis') && enumColumns.has('recycled_content_basis'));
   // `family` must stay out: the schema places no CHECK on it, so its values are the operator's own material
   // identifiers and translating them would break the match against the imported source data.
   assert.equal(schemaEnums.has('family'), false);

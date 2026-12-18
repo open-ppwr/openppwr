@@ -213,7 +213,7 @@ test('removing --prefer-index=false is rejected', () => {
 });
 
 test('publishing a moving latest tag is rejected', () => {
-  const mutated = mutate(rawWorkflow, 'tags: type=raw,value=1.0.0', 'tags: type=raw,value=latest');
+  const mutated = mutate(rawWorkflow, 'tags: type=raw,value=1.1.1', 'tags: type=raw,value=latest');
   assert.match(validate(mutated).join('\n'), /moving latest tag must not be published/u);
 });
 

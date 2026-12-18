@@ -115,6 +115,7 @@ const CAPABILITY_PERMISSIONS = {
   'Verify audit': { full: 'audit:verify' },
   'Requeue a terminal scan job': { full: 'scan:requeue' },
   "Rotate another identity's credential": { full: 'credential:rotate' },
+  'Load a rule package or withdraw a rule': { full: 'rules:manage' },
   'Process scan job': { full: 'scan:process' },
 };
 const COLUMN_ROLES = {

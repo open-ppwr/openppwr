@@ -7,12 +7,66 @@ export const catalogs={
   de:{title:'OpenPPWR Community',eyebrow:'Arbeitsbereich für Verpackungsbereitschaft',fiction:'Dieser Arbeitsbereich enthält ausschließlich fiktive, zu Demonstrations- und Testzwecken erzeugte Daten.',credential:'Zugangsdaten',credentialHint:'Die Zugangsdaten verbleiben in diesem Browser-Tab und bestimmen die zulässigen Aktionen.',workflow:'Referenzablauf',language:'Sprache',signOut:'Zugangsdaten löschen',importTitle:'Verpackungen importieren',importHelp:'Jede Zeile prüfen und den Katalog anschließend in einer Transaktion speichern.',format:'Format',idempotency:'Idempotenzschlüssel',payload:'Importdaten',runImport:'Prüfen und importieren',evidenceTitle:'Nachweise erfassen',evidenceHelp:'In die Quarantäne hochladen, die saubere Prüfung abwarten und anschließend bewerten.',loadRequirements:'Anforderungen laden',requirement:'Nachweisanforderung',file:'Nachweisdatei',upload:'In Quarantäne hochladen',refreshEvidence:'Nachweise aktualisieren',accept:'Annehmen',reject:'Ablehnen',assessmentTitle:'Verpackungen bewerten',assessmentHelp:'Die genaue Community-Regelversion ausführen und Eingabe- sowie Nachweis-Snapshot aufbewahren.',runAssessment:'Bewertung starten',gapsTitle:'Lücken bearbeiten',gapsHelp:'Verantwortung zuweisen, Abhilfe dokumentieren und erneut bewerten. Geschlossene Lücken bleiben im Verlauf.',loadGaps:'Lücken laden',owner:'ID der verantwortlichen Person',assign:'Zuweisen',remediate:'Abhilfe erfassen',reassess:'Neu bewerten',dossierTitle:'Einfrieren und exportieren',dossierHelp:'Das Dossier wird nur aus einem bereiten, eingefrorenen Review-Snapshot erzeugt.',freeze:'Review-bereiten Snapshot einfrieren',generate:'Dossier erzeugen',download:'Herunterladen',verifyAudit:'Audit-Kette prüfen',status:'Aktivitätsnachweis',empty:'Noch kein Ergebnis.',actions:'Aktionen',downloadFailed:'Download fehlgeschlagen'},
 };
 
+export const resultsNoticeKeys=Object.freeze(['resultsNoticeTitle','resultsNotice','resultsNoticeLegal','rulesNoticeInForce','rulesNoticeDemonstration','rulesNoticeAuthoritative','rulesNoticeNone','rulesNoticeUnknown','assessmentNoRules']);
 const catalogLabels={
   en:{catalogTitle:'Inspect catalog',catalogHelp:'Confirm persisted packaging, material, component, BOM and supplier records.',loadCatalog:'Load catalog summary',packaging:'Packaging',materials:'Materials',components:'Components',boms:'BOMs',suppliers:'Suppliers'},
   pl:{catalogTitle:'Sprawd\u017a katalog',catalogHelp:'Potwierd\u017a zapisane opakowania, materia\u0142y, komponenty, zestawienia materia\u0142owe i dostawc\u00f3w.',loadCatalog:'Wczytaj podsumowanie katalogu',packaging:'Opakowania',materials:'Materia\u0142y',components:'Komponenty',boms:'Zestawienia materia\u0142owe',suppliers:'Dostawcy'},
   de:{catalogTitle:'Katalog pr\u00fcfen',catalogHelp:'Gespeicherte Verpackungen, Materialien, Komponenten, St\u00fccklisten und Lieferanten best\u00e4tigen.',loadCatalog:'Katalog\u00fcbersicht laden',packaging:'Verpackungen',materials:'Materialien',components:'Komponenten',boms:'St\u00fccklisten',suppliers:'Lieferanten'},
 };
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],catalogLabels[locale]);
+
+// Rule administration. The criteria a deployment is assessed against are not a secret from the people
+// whose packaging is being assessed, so reading them needs only `read`; loading a package and withdrawing
+// a rule are administrative and are gated on `rules:manage`.
+const ruleLabels={
+  en:{col_packaging_level:'Level',col_volume_cm3:'Volume (cm3)',col_recycled_content_basis:'Share stated by',col_polymer_code:'Polymer',col_is_plastic:'Plastic',val_declared:'A person',val_computed_from_bom:'The system',val_true:'Yes',val_false:'No',rulesTitle:'Rules in force',rulesHelp:'Which criteria this deployment assesses against, where each came from, and which version wins when two overlap.',loadRules:'Load rules',rulePackagePayload:'Rule package',loadRulePackage:'Load rule package',withdrawRule:'Withdraw',emptyRules:'No rule has been loaded yet.',rulesCollision:'Two versions of one rule are in force at once; the later one decides.',rulePackagesTitle:'Loaded rule packages',loadRulePackages:'Load packages',emptyRulePackages:'No rule package has been loaded yet.',col_rule_id:'Rule',col_in_force:'In force',col_package_id:'Package',col_legal_basis:'Article',col_issuer:'Issuer',col_signature_state:'Signature',col_supported_until:'Maintained until',val_yes:'Yes',val_no:'No',val_unsigned:'Unsigned',val_verified:'Verified',val_supported:'Maintained',val_support_expired:'Maintenance ended',val_unmaintained:'No maintenance window'},
+  pl:{col_packaging_level:'Poziom',col_volume_cm3:'Objętość (cm3)',col_recycled_content_basis:'Udział podał',col_polymer_code:'Polimer',col_is_plastic:'Tworzywo',val_declared:'Człowiek',val_computed_from_bom:'System',val_true:'Tak',val_false:'Nie',rulesTitle:'Reguły w mocy',rulesHelp:'Wobec jakich kryteriów to wdrożenie ocenia, skąd każde pochodzi i która wersja wygrywa, gdy dwie się pokrywają.',loadRules:'Wczytaj reguły',rulePackagePayload:'Pakiet reguł',loadRulePackage:'Wczytaj pakiet reguł',withdrawRule:'Wycofaj',emptyRules:'Nie wczytano jeszcze żadnej reguły.',rulesCollision:'Dwie wersje jednej reguły obowiązują naraz; rozstrzyga późniejsza.',rulePackagesTitle:'Wczytane pakiety reguł',loadRulePackages:'Wczytaj pakiety',emptyRulePackages:'Nie wczytano jeszcze żadnego pakietu reguł.',col_rule_id:'Reguła',col_in_force:'W mocy',col_package_id:'Pakiet',col_legal_basis:'Artykuł',col_issuer:'Wydawca',col_signature_state:'Podpis',col_supported_until:'Utrzymywany do',val_yes:'Tak',val_no:'Nie',val_unsigned:'Bez podpisu',val_verified:'Zweryfikowany',val_supported:'Utrzymywany',val_support_expired:'Utrzymanie zakończone',val_unmaintained:'Brak okna utrzymania'},
+  de:{col_packaging_level:'Ebene',col_volume_cm3:'Volumen (cm3)',col_recycled_content_basis:'Anteil angegeben von',col_polymer_code:'Polymer',col_is_plastic:'Kunststoff',val_declared:'Eine Person',val_computed_from_bom:'Das System',val_true:'Ja',val_false:'Nein',rulesTitle:'Geltende Regeln',rulesHelp:'Nach welchen Kriterien diese Installation bewertet, woher jedes stammt und welche Fassung bei Überschneidung entscheidet.',loadRules:'Regeln laden',rulePackagePayload:'Regelpaket',loadRulePackage:'Regelpaket laden',withdrawRule:'Zurückziehen',emptyRules:'Es wurde noch keine Regel geladen.',rulesCollision:'Zwei Fassungen einer Regel gelten gleichzeitig; die spätere entscheidet.',rulePackagesTitle:'Geladene Regelpakete',loadRulePackages:'Pakete laden',emptyRulePackages:'Es wurde noch kein Regelpaket geladen.',col_rule_id:'Regel',col_in_force:'Geltend',col_package_id:'Paket',col_legal_basis:'Artikel',col_issuer:'Herausgeber',col_signature_state:'Signatur',col_supported_until:'Gepflegt bis',val_yes:'Ja',val_no:'Nein',val_unsigned:'Ohne Signatur',val_verified:'Geprüft',val_supported:'Gepflegt',val_support_expired:'Pflege beendet',val_unmaintained:'Kein Pflegefenster'},
+};
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],ruleLabels[locale]);
+
+// 1.1.1: the permanent notice on the assessment and dossier screens, and the state in which no rule is in force.
+//
+// A result here compares data a person entered with the rules a deployment loaded. It is not a legal
+// assessment and not a declaration of conformity, and since 1.1.1 a new deployment holds no rule at all.
+// The wording is shown every time, not once: a notice a user can dismiss is a notice they will have
+// dismissed by the time it matters. The Polish and German wording has had no legal review.
+const resultsNoticeLabels={
+  en:{
+    resultsNoticeTitle:'Not a legal assessment',
+    resultsNotice:'Results are not a legal assessment or a declaration of conformity. They compare the data entered here with the rules loaded in this deployment, and only to that extent.',
+    resultsNoticeLegal:'No legal review: the references to PPWR articles and the Polish and German texts in this product have not been reviewed by a lawyer or a regulator.',
+    rulesNoticeInForce:'Rules in force',
+    rulesNoticeDemonstration:'demonstration (not approved)',
+    rulesNoticeAuthoritative:'authoritative (approved)',
+    rulesNoticeNone:'No rule is in force in this deployment. Nothing can be assessed, and an empty result is not a finding of compliance. Load a rule package to assess data.',
+    rulesNoticeUnknown:'The number of rules in force could not be loaded.',
+    assessmentNoRules:'No rules in force: nothing was assessed. This is not an assessment of legal compliance.',
+  },
+  pl:{
+    resultsNoticeTitle:'To nie jest ocena prawna',
+    resultsNotice:'Wyniki nie stanowią oceny prawnej ani deklaracji zgodności. Porównują wprowadzone tutaj dane z regułami wczytanymi do tego wdrożenia i tylko w tym zakresie.',
+    resultsNoticeLegal:'Brak przeglądu prawnego: odwołania do artykułów PPWR oraz polskie i niemieckie teksty w tym produkcie nie zostały sprawdzone przez prawnika ani organ regulacyjny.',
+    rulesNoticeInForce:'Reguły obowiązujące',
+    rulesNoticeDemonstration:'demonstracyjne (niezatwierdzone)',
+    rulesNoticeAuthoritative:'autorytatywne (zatwierdzone)',
+    rulesNoticeNone:'W tym wdrożeniu nie obowiązuje żadna reguła. Nic nie można ocenić, a pusty wynik nie jest stwierdzeniem zgodności. Wczytaj pakiet reguł, aby ocenić dane.',
+    rulesNoticeUnknown:'Nie udało się wczytać liczby obowiązujących reguł.',
+    assessmentNoRules:'Brak obowiązujących reguł: nic nie oceniono. To nie jest ocena zgodności prawnej.',
+  },
+  de:{
+    resultsNoticeTitle:'Keine rechtliche Bewertung',
+    resultsNotice:'Die Ergebnisse sind weder eine rechtliche Bewertung noch eine Konformitätserklärung. Sie vergleichen die hier erfassten Daten mit den in dieser Installation geladenen Regeln, und nur insoweit.',
+    resultsNoticeLegal:'Keine rechtliche Prüfung: Die Verweise auf PPWR-Artikel sowie die polnischen und deutschen Texte in diesem Produkt wurden weder von einem Juristen noch von einer Behörde geprüft.',
+    rulesNoticeInForce:'Geltende Regeln',
+    rulesNoticeDemonstration:'Demonstration (nicht freigegeben)',
+    rulesNoticeAuthoritative:'maßgeblich (freigegeben)',
+    rulesNoticeNone:'In dieser Installation gilt keine Regel. Es kann nichts bewertet werden, und ein leeres Ergebnis ist keine Feststellung der Konformität. Laden Sie ein Regelpaket, um Daten zu bewerten.',
+    rulesNoticeUnknown:'Die Anzahl der geltenden Regeln konnte nicht geladen werden.',
+    assessmentNoRules:'Keine geltenden Regeln: Es wurde nichts bewertet. Dies ist keine Bewertung der rechtlichen Konformität.',
+  },
+};
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],resultsNoticeLabels[locale]);
 
 
 // Authentication, session and professional error states for the workbench.
@@ -190,8 +244,8 @@ const workbenchLabels={
     val_reopened:'Reopened',
     val_active:'Active',
     val_inactive:'Inactive',
-    val_pass:'Compliant',
-    val_fail:'Non-compliant',
+    val_pass:'Rule check met in the data',
+    val_fail:'Rule check not met in the data',
     val_not_applicable:'Not applicable',
     val_current:'Current version',
     val_superseded:'Superseded',
@@ -247,8 +301,8 @@ const workbenchLabels={
     val_reopened:'Ponownie otwarta',
     val_active:'Aktywny',
     val_inactive:'Nieaktywny',
-    val_pass:'Zgodne',
-    val_fail:'Niezgodne',
+    val_pass:'Warunek reguły spełniony w danych',
+    val_fail:'Warunek reguły niespełniony w danych',
     val_not_applicable:'Nie dotyczy',
     val_current:'Wersja aktualna',
     val_superseded:'Zastąpiona',
@@ -304,8 +358,8 @@ const workbenchLabels={
     val_reopened:'Wieder geöffnet',
     val_active:'Aktiv',
     val_inactive:'Inaktiv',
-    val_pass:'Konform',
-    val_fail:'Nicht konform',
+    val_pass:'Regelprüfung in den Daten erfüllt',
+    val_fail:'Regelprüfung in den Daten nicht erfüllt',
     val_not_applicable:'Nicht zutreffend',
     val_current:'Aktuelle Version',
     val_superseded:'Ersetzt',

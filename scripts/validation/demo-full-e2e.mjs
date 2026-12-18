@@ -103,6 +103,8 @@ let workerPool;
     workerPool = createPool(database.workerUrl);
     await database.declareDemonstrationDeployment();
     const bootstrapSecret = randomUUID();
+    // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
+    process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
     const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot });
     await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
     const baseUrl = `http://127.0.0.1:${server.address().port}`;

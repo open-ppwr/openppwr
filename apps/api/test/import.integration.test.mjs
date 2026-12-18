@@ -78,7 +78,14 @@ test('valid JSON and CSV imports persist once with exact ACME totals', async () 
   const packaging = await request('/v1/catalog/packaging', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(packaging.response.status, 200);
   assert.equal(packaging.body.items.length, 32);
-  assert.deepEqual(Object.keys(packaging.body.items[0]), ['id', 'name', 'packaging_type', 'country', 'supplier_id', 'status']);
+  // The shape the catalogue returns, asserted in full so that a column added to the query is a deliberate
+  // change rather than a silent one. Migrations 041-043 added the mass, the volume, the level and the
+  // provenance of a declared recycled share; a catalogue that did not show them would leave an operator
+  // unable to see the data their assessments are now decided by.
+  assert.deepEqual(Object.keys(packaging.body.items[0]), ['id', 'name', 'packaging_type', 'packaging_level', 'country', 'supplier_id', 'mass_g', 'volume_cm3', 'recycled_content_pct', 'recycled_content_basis', 'status']);
+  // The ACME set states none of the new figures, so every one of them reads as absent rather than as zero.
+  assert.equal(packaging.body.items[0].mass_g, null);
+  assert.equal(packaging.body.items[0].volume_cm3, null);
   const unknown = await request('/v1/catalog/not-a-resource', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(unknown.response.status, 404);
 });

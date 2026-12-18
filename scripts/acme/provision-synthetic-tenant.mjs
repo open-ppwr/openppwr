@@ -12,15 +12,16 @@
 //   - one tenant row carrying a synthetic-data disclaimer;
 //   - one identity per role, each with its own bearer token;
 //   - one demonstration sign-in account per interactive role, with distinct e-mail addresses;
-//   - the demonstration rule version the assessment engine needs.
+//   - no rule: since 1.1.1 a tenant starts without regulatory content (see below).
 //
 // It creates no business data. The tenant starts empty on purpose, so that the deployed end-to-end run
-// produces the pre-remediation figures from a genuine import rather than from a fixture.
+// produces its figures from a genuine import rather than from a fixture.
 //
 // Fails closed: it refuses to touch an existing tenant, refuses to run without an explicit
 // confirmation, and refuses to write a tenant that is not marked as synthetic.
 import { createHash, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import pg from 'pg';
+import { insertLegacyBootstrapRule, legacyRuleFixtureRequested } from '../../apps/api/src/bootstrap-rule.mjs';
 
 const { Client } = pg;
 
@@ -112,16 +113,11 @@ async function main() {
         [tenantId, randomUUID(), emailFor(user.role), passwordHash, passwordSalt, user.id],
       );
     }
-    // The demonstration rule, identical to the one bootstrap installs. Without it the assessment engine
-    // has nothing to evaluate and the run would report zero outcomes rather than the published figures.
-    await client.query(
-      `INSERT INTO rule_versions (tenant_id,rule_id,version,source_reference,publication_date,effective_from,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks,explanation_keys)
-       VALUES ($1,'OPENPPWR-DEMO-RC','1.0.0','Regulation (EU) 2025/40 demonstration subset; non-authoritative','2025-02-28','2025-01-01','draft','requires_human_regulatory_review',$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb)`,
-      [tenantId, JSON.stringify(['recycledContentPct']), JSON.stringify(['RECYCLED_CONTENT_DECLARATION']),
-        JSON.stringify({ countries: [], packagingTypes: ['sales', 'grouped', 'reusable'] }),
-        JSON.stringify([{ id: 'minimum-recycled-content', input: 'recycledContentPct', operator: 'gte', value: 30, explanationKey: 'assessment.recycled_content.minimum' }]),
-        JSON.stringify(['assessment.recycled_content.minimum'])],
-    );
+    // No rule is installed since 1.1.1, exactly as bootstrap no longer installs one: the 30 % legacy rule had no
+    // basis in Regulation (EU) 2025/40 Article 7(1). The new tenant therefore starts with no rule in force, and an
+    // assessment reports that state. Load a rule package afterwards (POST /v1/rule-packages), or, for the
+    // integration suite only, set the default-off test switch that bootstrap honours too.
+    if (legacyRuleFixtureRequested()) await insertLegacyBootstrapRule(client, tenantId);
     await client.query('COMMIT');
 
     // Verify what was created, and that the tenant really is isolated by the database rather than by

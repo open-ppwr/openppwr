@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { test } from 'node:test';
+import { notAClientRoute } from '../src/client-routes.js';
 
 async function listen(server){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});return server.address().port;}
 async function waitFor(url){for(let attempt=0;attempt<50;attempt+=1){try{const response=await fetch(url);if(response.ok)return response;}catch{}await new Promise((resolve)=>setTimeout(resolve,50));}throw new Error(`timeout waiting for ${url}`);}
@@ -157,5 +158,46 @@ test('with a host map the runtime serves each hostname its own surface and refus
     child.kill('SIGTERM');
     await new Promise((resolve)=>child.once('exit',resolve));
     await new Promise((resolve)=>api.close(resolve));
+  }
+});
+
+// A path that cannot be a client route must not receive the document shell.
+//
+// Measured against the deployment on 2026-08-29 by a penetration test: `/.env`, `/.git/config`, `/admin`
+// and `/metrics` all answered `200` with the same 924 bytes, and a second run had to hash the bodies to
+// establish that all four were the SPA shell and nothing had leaked. Nothing had. But a server whose
+// answer to `/.git/config` is indistinguishable from a leak except by checksum is a poor thing to ship,
+// and it trains every future reader of a scan report to skip the line.
+test('the rule itself: dotfiles and extensions are refused, client routes are not',()=>{
+  for(const path of ['.env','.git/config','.htaccess','.aws/credentials','backup.sql','index.php','app/.env']){
+    assert.equal(notAClientRoute(path),true,path);
+  }
+  for(const path of ['','workbench','en/community','uslugi/nis2/','produkty/eudr-hub']){
+    assert.equal(notAClientRoute(path),false,path);
+  }
+});
+
+test('an unknown path that looks like a file or a dotfile answers 404, not the shell',async()=>{
+  const reservation=http.createServer();
+  const webPort=await listen(reservation);
+  await new Promise((resolve)=>reservation.close(resolve));
+  const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,OPENPPWR_WEB_HOST:'127.0.0.1',OPENPPWR_WEB_PORT:String(webPort)},stdio:'ignore'});
+  try{
+    await waitFor(`http://127.0.0.1:${webPort}/health`);
+    for(const path of ['/.env','/.git/config','/backup.sql','/index.php']){
+      const response=await fetch(`http://127.0.0.1:${webPort}${path}`);
+      assert.equal(response.status,404,path);
+      assert.equal((await response.json()).error.code,'RESOURCE_NOT_FOUND',path);
+    }
+    // The deep link into the client still works, which is the half a blunt "404 on anything unknown"
+    // would have broken.
+    const route=await fetch(`http://127.0.0.1:${webPort}/workbench`);
+    assert.equal(route.status,200);
+    assert.match(await route.text(),/<div id="root"><\/div>/);
+    // And a real shipped file is still a real file.
+    const sample=await fetch(`http://127.0.0.1:${webPort}/downloads/acme-import-valid.json`);
+    assert.equal(sample.status,200);
+  }finally{
+    child.kill();
   }
 });

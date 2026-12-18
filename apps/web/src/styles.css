@@ -146,3 +146,6 @@
    #0a1929 is 2.7:1, and the accessibility gate cannot catch it: the identity panel that carries the
    control only exists once somebody is signed in, and the gate scans the signed-out workbench. */
 .app-nav .lock-reason{color:#d6e1ea}
+
+/* 1.1.1: permanent notice on the assessment and dossier screens. Not dismissible; uses the existing note colours. */
+.results-notice{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--line,#b7c5cf);border-left:4px solid #8a5a00;background:#fff8e6;font-size:.88rem;line-height:1.55;color:#33261a}

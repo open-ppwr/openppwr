@@ -1,6 +1,6 @@
 # Self-hosted installation
 
-Status: release-candidate procedure. WSL image build, vulnerability/configuration scans and dual SBOMs pass. Clean-host installation, versioned upgrade and restore-based rollback have each passed against a real Debian 13 host with the [clean-server installer](CLEAN_SERVER_INSTALLER.md) — see [backup, restore and upgrade](BACKUP_RESTORE_UPGRADE.md) for what was verified and when. Image is not published. The supported Community path is the clean-server installer and dedicated Compose stack in `deploy/community/docker-compose.yml`; the manual `docker run` sequence below is a lower-level reference, not the supported path.
+Status: published procedure. The image has been public since 2026-08-02 as `ghcr.io/open-ppwr/openppwr` (`linux/amd64`). WSL image build, vulnerability/configuration scans and dual SBOMs pass. Clean-host installation, versioned upgrade and restore-based rollback have each passed against a real Debian 13 host with the [clean-server installer](CLEAN_SERVER_INSTALLER.md) — see [backup, restore and upgrade](BACKUP_RESTORE_UPGRADE.md) for what was verified and when. A new installation holds no rule (1.1.1): see [upgrade notes 1.1.1](../release/UPGRADE_NOTES_1.1.1.md). The supported Community path is the clean-server installer and dedicated Compose stack in `deploy/community/docker-compose.yml`; the manual `docker run` sequence below is a lower-level reference, not the supported path.
 
 ## Installation contract
 
@@ -52,7 +52,7 @@ as a label that helps humans find the right digest. Once publication has happene
 
 ```bash
 # GHCR is canonical. Read the digest from the release, or from the registry itself:
-#   docker buildx imagetools inspect ghcr.io/open-ppwr/openppwr:1.0.0
+#   docker buildx imagetools inspect ghcr.io/open-ppwr/openppwr:1.1.1
 docker pull ghcr.io/open-ppwr/openppwr@sha256:<digest>
 ```
 
@@ -73,9 +73,9 @@ The supported host is Debian 13 x86_64, so the shell form is the one most reader
 is kept for anyone building on a Windows workstation.
 
 ```sh
-OPENPPWR_IMAGE=openppwr:1.0.0-$(git rev-parse --short HEAD)
+OPENPPWR_IMAGE=openppwr:1.1.1-$(git rev-parse --short HEAD)
 docker build --pull \
-  --build-arg OPENPPWR_VERSION=1.0.0 \
+  --build-arg OPENPPWR_VERSION=1.1.1 \
   --build-arg OPENPPWR_REVISION="$(git rev-parse HEAD)" \
   --tag "$OPENPPWR_IMAGE" .
 docker network create openppwr-private
@@ -88,8 +88,8 @@ a `ghcr.io/...` tag for an image that exists only on this host works, but names 
 pull if the local copy is ever removed.
 
 ```powershell
-$env:OPENPPWR_IMAGE = "openppwr:1.0.0-$(git rev-parse --short HEAD)"
-docker build --pull --build-arg OPENPPWR_VERSION=1.0.0 --build-arg "OPENPPWR_REVISION=$(git rev-parse HEAD)" --tag $env:OPENPPWR_IMAGE .
+$env:OPENPPWR_IMAGE = "openppwr:1.1.1-$(git rev-parse --short HEAD)"
+docker build --pull --build-arg OPENPPWR_VERSION=1.1.1 --build-arg "OPENPPWR_REVISION=$(git rev-parse HEAD)" --tag $env:OPENPPWR_IMAGE .
 docker network create openppwr-private
 docker volume create openppwr-evidence
 ```

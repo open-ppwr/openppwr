@@ -2,7 +2,7 @@
 # The build stage and the runtime stage must agree on the C library. The runtime below is musl-based,
 # so this stage is too: `npm ci` selects platform-specific optional dependencies for the platform it
 # runs on, and a Debian build stage would resolve glibc variants that the runtime could not execute.
-FROM node:24-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS build
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
@@ -41,7 +41,7 @@ RUN set -eu; \
 # The Node.js runtime itself, taken from the same musl image the build stage used, so the interpreter
 # that runs the code is the one the dependency tree was resolved against. Nothing else is taken from
 # this stage: not the shell, not busybox, not npm, not the apk database.
-FROM node:24-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS nodejs
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS nodejs
 
 # Runtime base. This was `gcr.io/distroless/nodejs24-debian13:nonroot`, which is Debian trixie and
 # therefore ships `libc6`. Grype reported CVE-2026-5450 (Critical), CVE-2026-5928 (High) and
@@ -59,7 +59,7 @@ COPY --from=nodejs /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
 COPY --from=nodejs /usr/lib/libstdc++.so.6 /usr/lib/libstdc++.so.6
 COPY --from=nodejs /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s.so.1
 COPY --from=nodejs /usr/local/bin/node /nodejs/bin/node
-ARG OPENPPWR_VERSION=1.0.0
+ARG OPENPPWR_VERSION=1.1.1
 ARG OPENPPWR_REVISION=unknown
 ARG OPENPPWR_BUILD_TIMESTAMP=unknown
 ARG OPENPPWR_RELEASE_CHANNEL=private-release-candidate
@@ -79,6 +79,10 @@ WORKDIR /app
 COPY --from=build --chown=65532:65532 /workspace /app
 COPY --from=build --chown=65532:65532 /runtime-data /var/lib/openppwr
 COPY --chown=65532:65532 LICENSE NOTICE THIRD_PARTY_NOTICES.md docs/audit/LICENSE_INVENTORY.md docs/audit/THIRD_PARTY_LICENSE_INVENTORY.md /app/licenses/
+# The Node.js licence (it carries the licences of the components bundled into the binary). The binary, musl and
+# the two GCC runtime libraries above are redistributed in this image, so their notices travel with it;
+# `THIRD_PARTY_NOTICES.md` names the packages, versions, licences and where the corresponding source is.
+COPY --from=nodejs --chown=65532:65532 /usr/local/LICENSE /app/licenses/NODE_LICENSE
 USER 65532:65532
 EXPOSE 3000
 VOLUME ["/var/lib/openppwr"]

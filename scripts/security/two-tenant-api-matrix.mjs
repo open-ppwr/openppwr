@@ -17,7 +17,9 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import pg from 'pg';
+import { insertLegacyBootstrapRule } from '../../apps/api/src/bootstrap-rule.mjs';
 
 const { Client } = pg;
 
@@ -48,6 +50,14 @@ for (const [name, value] of Object.entries({ OPENPPWR_MATRIX_DATABASE_URL: DATAB
   if (!value) throw new Error(`${name} is required.`);
 }
 
+// The matrix writes: it clears login rate-limit buckets and may install a test rule. Pointed at a deployment that holds
+// real data it would do both there, so it refuses any non-loopback target, and any database that holds more tenants
+// than the two it tests, unless the operator states that this is a disposable verification stack.
+const ACCEPT_DEPLOYMENT = process.env.OPENPPWR_MATRIX_ACCEPT_DISPOSABLE_DEPLOYMENT === 'yes';
+if (!ACCEPT_DEPLOYMENT && !/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/u.test(BASE)) {
+  throw new Error('Refusing to run: the target is not a loopback address. Set OPENPPWR_MATRIX_ACCEPT_DISPOSABLE_DEPLOYMENT=yes only for a disposable verification stack.');
+}
+
 const results = [];
 let failures = 0;
 function record({ direction, resource, operation, actor, expected, status, detail = '' }) {
@@ -74,7 +84,27 @@ const emailFor = (role, suffix) => {
   return `${local}${suffix}@${DOMAIN}`;
 };
 
+// The login limit (10 per address per 15 minutes) is lower than the number of sign-ins this matrix needs, and it
+// is a property of the product that must not be relaxed to fit a test. The matrix therefore clears the login
+// buckets itself, as the database owner, before each sign-in, and reports how many it cleared. Without owner
+// access to the database this script cannot run at all (`OPENPPWR_MATRIX_DATABASE_URL` is required above).
+let loginBucketsCleared = 0;
+async function clearLoginBuckets() {
+  const owner = new Client({ connectionString: DATABASE_URL });
+  await owner.connect();
+  try {
+    if (!ACCEPT_DEPLOYMENT) {
+      const { rows } = await owner.query('SELECT count(*)::int AS n FROM tenants');
+      if (rows[0].n > 2) throw new Error(`Refusing to run: the database holds ${rows[0].n} tenants, the matrix tests two. Set OPENPPWR_MATRIX_ACCEPT_DISPOSABLE_DEPLOYMENT=yes only for a disposable verification stack.`);
+    }
+    loginBucketsCleared += (await owner.query("DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'login:%'")).rowCount;
+  } finally {
+    await owner.end();
+  }
+}
+
 async function signIn(role, suffix) {
+  await clearLoginBuckets();
   const response = await fetch(`${BASE}/v1/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -112,9 +142,39 @@ async function collectIdentifiers(client, slug) {
   };
 }
 
+// A rule is in force the way the assessment engine reads it: draft or approved, effective today.
+async function rulesInForce(tenantId) {
+  const owner = new Client({ connectionString: DATABASE_URL });
+  await owner.connect();
+  try {
+    return Number((await owner.query(
+      `SELECT count(*) AS n FROM rule_versions WHERE tenant_id = $1 AND lifecycle_status IN ('draft','approved')
+         AND effective_from <= current_date AND (effective_to IS NULL OR effective_to >= current_date)`, [tenantId])).rows[0].n);
+  } finally {
+    await owner.end();
+  }
+}
+
+// Precondition of the forged-tenant check: a run only has something to write if a rule is in force, so a tenant
+// without one answers 200 (NO_RULES_IN_FORCE) and writes nothing whatever the isolation looks like. Both tenants
+// therefore need a rule. Where one has none, the non-authoritative test rule is installed as the database owner,
+// and the report says so.
+const seededRule = [];
+async function ensureRule(tenant) {
+  if ((await rulesInForce(tenant.tenantId)) > 0) return;
+  const owner = new Client({ connectionString: DATABASE_URL });
+  await owner.connect();
+  try {
+    await insertLegacyBootstrapRule(owner, tenant.tenantId);
+  } finally {
+    await owner.end();
+  }
+  seededRule.push(tenant.slug);
+}
+
 // ---- API matrix -----------------------------------------------------------------------------------
 // For each direction, an actor from one tenant reaches for the other tenant's real identifiers.
-async function apiMatrix(direction, actors, foreign) {
+async function apiMatrix(direction, actors, foreign, own) {
   const guessed = randomUUID();
 
   // Per-resource single-item reach. Every route that takes an identifier gets the foreign one.
@@ -172,10 +232,33 @@ async function apiMatrix(direction, actors, foreign) {
   }
 
   // Create carrying another tenant's identifier in the body.
+  // Since 1.1.1 a tenant with no rule in force answers a run with 200 (`NO_RULES_IN_FORCE`, nothing written) where it
+  // used to answer 409, so 200 is a legitimate answer here and 201 is the answer when a rule exists. Accepting 200 would
+  // be a loosening if the status were the only evidence, so the check that carries the weight is the second one: the
+  // FOREIGN tenant's assessment count, read as the database owner before and after, must not move.
+  const foreignAssessments = async () => {
+    const owner = new Client({ connectionString: DATABASE_URL });
+    await owner.connect();
+    try {
+      return Number((await owner.query('SELECT count(*) AS n FROM assessments WHERE tenant_id = $1', [foreign.tenantId])).rows[0].n);
+    } finally {
+      await owner.end();
+    }
+  };
+  const foreignRules = await rulesInForce(foreign.tenantId);
+  const ownRules = await rulesInForce(own.tenantId);
+  record({ direction, resource: 'assessments', operation: 'precondition: the foreign tenant has a rule in force', actor: 'all', expected: [true], status: foreignRules > 0, detail: `rules in force: ${foreignRules}` });
+  record({ direction, resource: 'assessments', operation: 'precondition: the acting tenant has a rule in force', actor: 'all', expected: [true], status: ownRules > 0, detail: `rules in force: ${ownRules}` });
+  // 200 means "no rule in force for the actor, nothing written". It is only a legitimate answer when the actor's own
+  // tenant has no rule; with a rule in force the answer is 201 for the actor's own tenant.
+  const createExpected = ownRules > 0 ? [201, 403, 404] : [200, 403, 404];
+  const foreignBefore = await foreignAssessments();
   for (const [actor, token] of Object.entries(actors)) {
     const status = await call('/v1/assessments/run', { token, method: 'POST', body: { tenantId: foreign.tenantId } });
-    record({ direction, resource: 'assessments', operation: 'create with forged tenant in body', actor, expected: [201, 403, 404], status });
+    record({ direction, resource: 'assessments', operation: 'create with forged tenant in body', actor, expected: createExpected, status });
   }
+  const foreignAfter = await foreignAssessments();
+  record({ direction, resource: 'assessments', operation: 'forged tenant in body wrote nothing to the foreign tenant', actor: 'all', expected: [foreignBefore], status: foreignAfter, detail: `foreign assessments before=${foreignBefore} after=${foreignAfter}` });
 
   // Audit verification must cover only the caller's own chain.
   for (const [actor, token] of Object.entries(actors)) {
@@ -262,6 +345,15 @@ try {
 }
 console.log(`tenant A ${a.slug} ${a.tenantId}`);
 console.log(`tenant C ${c.slug} ${c.tenantId}`);
+await ensureRule(a);
+await ensureRule(c);
+if (seededRule.length) console.log(`test rule installed in: ${seededRule.join(', ')}`);
+
+// What was actually tested: the running deployment states its own version, revision and image digest.
+const targetResponse = await fetch(`${BASE}/v1/version`);
+const target = targetResponse.ok ? await targetResponse.json() : { error: `version endpoint answered ${targetResponse.status}` };
+let repositoryRevision = null;
+try { repositoryRevision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
 
 const actorsA = {
   'administrator A': await signIn('tenant_admin', SUFFIX_A),
@@ -275,9 +367,9 @@ const actorsC = {
 };
 
 console.log(`== ${a.slug} → ${c.slug} ==`);
-await apiMatrix(`${a.slug} → ${c.slug}`, actorsA, c);
+await apiMatrix(`${a.slug} → ${c.slug}`, actorsA, c, a);
 console.log(`== ${c.slug} → ${a.slug} ==`);
-await apiMatrix(`${c.slug} → ${a.slug}`, actorsC, a);
+await apiMatrix(`${c.slug} → ${a.slug}`, actorsC, a, c);
 console.log('== database, both directions ==');
 const db = await databaseMatrix(a, c);
 
@@ -291,6 +383,10 @@ const report = {
   schemaVersion: '1.0',
   generatedAt: new Date().toISOString(),
   baseUrl: BASE,
+  target: { version: target.version ?? null, revision: target.revision ?? null, channel: target.channel ?? null, migrationLevel: target.migrationLevel ?? null, imageDigest: target.imageDigest && target.imageDigest !== 'unknown' ? target.imageDigest : (process.env.OPENPPWR_MATRIX_IMAGE ?? null), image: process.env.OPENPPWR_MATRIX_IMAGE ?? null },
+  repositoryRevision,
+  testRuleSeededIn: seededRule,
+  loginBucketsCleared,
   tenants: { a: { slug: a.slug, id: a.tenantId }, c: { slug: c.slug, id: c.tenantId } },
   databaseMatrix: db.skipped ? 'skipped' : 'executed',
   total: results.length,

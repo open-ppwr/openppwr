@@ -43,6 +43,10 @@ export const DEFAULT_RATE_LIMIT_RULES = {
   evidenceDownload: [{ dimension: 'subject', windowMs: 60_000, max: 60 }],
   scanRequeue: [{ dimension: 'subject', windowMs: 60_000, max: 10 }],
   assessmentRun: [{ dimension: 'tenant', windowMs: 60_000, max: 20 }],
+  // Loading regulatory content and taking a rule out of force. Counted per tenant and kept low, because
+  // both change what every subsequent assessment decides: this is an administrative act performed a
+  // handful of times when content is updated, not an interactive one.
+  ruleManage: [{ dimension: 'tenant', windowMs: 60 * 60_000, max: 30 }],
   gapWrite: [{ dimension: 'subject', windowMs: 60_000, max: 60 }],
   reviewFreeze: [{ dimension: 'tenant', windowMs: 60_000, max: 10 }],
   dossierGenerate: [{ dimension: 'tenant', windowMs: 60_000, max: 10 }],

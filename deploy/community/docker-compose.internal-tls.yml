@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: Apache-2.0
+# Internal TLS overlay for a host that must not carry plaintext between its own containers.
+#
+# What:   adds two nginx TLS sidecars (openppwr-api-tls on 3001, openppwr-web-tls on 8443; both share the network namespace of
+#         the service they front), two more for the ClamAV scanner (openppwr-clamd-tls on 3311 in the namespace of clamav,
+#         openppwr-clamd-client on 127.0.0.1:3310 in the namespace of worker; clamd listens on loopback only), makes the web server talk HTTPS to the API, makes every PostgreSQL client require TLS and
+#         trust the internal CA, and replaces the plain HTTP loopback port of web with the TLS one.
+# Who:    optional. `openppwr-installer` adds it to every compose call when $OPENPPWR_INSTALL_ROOT/docker-compose.internal-tls.yml
+#         exists (copy this file there; it is NOT overwritten by install/upgrade, unlike docker-compose.yml). Default
+#         installations are unaffected.
+# Needs:  Docker Compose >= 2.24 (`!override`); certificates, keys and sidecar nginx.conf files (templates: deploy/community/tls/) under ${OPENPPWR_TLS_DIR}
+#         (see the comments of that file); PostgreSQL configured for TLS only. Never commit certificates or keys.
+#
+# Variables (defaults): OPENPPWR_TLS_DIR=./tls (relative to the install root), OPENPPWR_INTERNAL_CA_FILE=<required, host path of the CA
+# bundle>, OPENPPWR_WEB_TLS_PORT=31124, OPENPPWR_BIND_ADDRESS=127.0.0.1.
+x-internal-tls-client: &internal-tls-client
+  PGSSLMODE: "require"
+  NODE_EXTRA_CA_CERTS: "/etc/ssl/internal-ca.crt"
+
+x-internal-ca-mount: &internal-ca-mount
+  - ${OPENPPWR_INTERNAL_CA_FILE:?OPENPPWR_INTERNAL_CA_FILE must point to the internal CA bundle}:/etc/ssl/internal-ca.crt:ro
+
+services:
+  migrate:
+    environment: *internal-tls-client
+    volumes: *internal-ca-mount
+
+  api:
+    environment:
+      <<: *internal-tls-client
+      # plain HTTP only on the loopback of the api namespace; the sidecar openppwr-api-tls proxies 127.0.0.1:3000
+      OPENPPWR_HOST: "127.0.0.1"
+    volumes: *internal-ca-mount
+
+  worker:
+    environment:
+      <<: *internal-tls-client
+      # plaintext only on the loopback of the worker namespace; the relay sidecar speaks TLS 1.3 to clamav:3311
+      OPENPPWR_CLAMAV_HOST: "127.0.0.1"
+      # the worker health endpoint (used by the container healthcheck on 127.0.0.1) is not reachable from other containers
+      OPENPPWR_WORKER_HEALTH_HOST: "127.0.0.1"
+    volumes: *internal-ca-mount
+
+  web:
+    environment:
+      OPENPPWR_API_ORIGIN: "https://api:3001"
+      # plain HTTP only on the loopback of the web namespace; the sidecar openppwr-web-tls proxies 127.0.0.1:8080
+      OPENPPWR_WEB_HOST: "127.0.0.1"
+      NODE_EXTRA_CA_CERTS: "/etc/ssl/internal-ca.crt"
+    volumes: *internal-ca-mount
+    ports: !override
+      - "${OPENPPWR_BIND_ADDRESS:-127.0.0.1}:${OPENPPWR_WEB_TLS_PORT:-31124}:8443"
+
+  openppwr-api-tls:
+    # TLS terminator: shares the network namespace of `api`, TLS 1.3 + PQ groups on :3001, forwards to 127.0.0.1:3000 inside it.
+    # Rollback: remove this file from the install root (and `up -d api web`).
+    image: nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa
+    network_mode: "service:api"
+    restart: unless-stopped
+    depends_on:
+      - api
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 96m
+    pids_limit: 64
+    volumes:
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-api-tls/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-api-tls/tls.crt:/etc/nginx/tls/tls.crt:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-api-tls/tls.key:/etc/nginx/tls/tls.key:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-api-tls/tls-mldsa.crt:/etc/nginx/tls/tls-mldsa.crt:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-api-tls/tls-mldsa.key:/etc/nginx/tls/tls-mldsa.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3001 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  openppwr-web-tls:
+    # TLS terminator: shares the network namespace of `web`, TLS 1.3 + PQ groups on :8443, forwards to 127.0.0.1:8080 inside it.
+    image: nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa
+    network_mode: "service:web"
+    restart: unless-stopped
+    depends_on:
+      - web
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 96m
+    pids_limit: 64
+    volumes:
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-web-tls/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-web-tls/tls.crt:/etc/nginx/tls/tls.crt:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-web-tls/tls.key:/etc/nginx/tls/tls.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8443 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  clamav:
+    environment:
+      # clamd listens on the loopback of its own namespace only; the network reaches it through openppwr-clamd-tls (:3311, TLS 1.3)
+      CLAMD_CONF_TCPAddr: "127.0.0.1"
+
+  openppwr-clamd-tls:
+    # TLS terminator for clamd: shares the network namespace of `clamav`, TLS 1.3 + PQ groups on :3311, forwards the INSTREAM stream
+    # to clamd on 127.0.0.1:3310 inside that namespace. Recreate together with `clamav`.
+    image: nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa
+    network_mode: "service:clamav"
+    restart: unless-stopped
+    depends_on:
+      - clamav
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-clamd-tls/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-clamd-tls/tls.crt:/etc/nginx/tls/tls.crt:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-clamd-tls/tls.key:/etc/nginx/tls/tls.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3311 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  openppwr-clamd-client:
+    # Plain-to-TLS relay for the scanner client: shares the network namespace of `worker`, listens on 127.0.0.1:3310 (plaintext stays inside
+    # that namespace) and connects to clamav:3311 over TLS 1.3 with certificate verification against the internal CA. Recreate together with `worker`.
+    image: nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa
+    network_mode: "service:worker"
+    restart: unless-stopped
+    depends_on:
+      - worker
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-clamd-client/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${OPENPPWR_TLS_DIR:-./tls}/openppwr-clamd-client/ca.crt:/etc/nginx/tls/ca.crt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3310 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s

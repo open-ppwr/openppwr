@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { ensureRulesInForce } from './lib/demonstration-rules.mjs';
 import { createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
 
 const required=['OPENPPWR_E2E_BASE_URL','OPENPPWR_E2E_PACKAGING_EDITOR_TOKEN','OPENPPWR_E2E_EVIDENCE_CONTRIBUTOR_TOKEN','OPENPPWR_E2E_EVIDENCE_REVIEWER_TOKEN','OPENPPWR_E2E_COMPLIANCE_MANAGER_TOKEN','OPENPPWR_E2E_COMPLIANCE_MANAGER_ID','OPENPPWR_E2E_AUDITOR_TOKEN','OPENPPWR_E2E_SUPPLIER_TOKEN'];
@@ -61,6 +62,18 @@ if(!resume){
 const catalog=await request('/v1/catalog/summary',{headers:{authorization:`Bearer ${tokens.auditor}`,'x-openppwr-tenant-id':'00000000-0000-0000-0000-000000000000'}});
 assert.deepEqual(catalog.body,{packaging:32,materials:18,components:40,boms:32,suppliers:4});
 
+// 1.1.1: a new deployment holds no rule. Load the demonstration package first (it needs a tenant_admin credential,
+// supplied as OPENPPWR_E2E_TENANT_ADMIN_TOKEN only when no rule is in force yet).
+const ruleSet=await ensureRulesInForce({
+  list:async()=>(await request('/v1/rules',{headers:{authorization:`Bearer ${tokens.manager}`}})).body.items??[],
+  load:async(document)=>{
+    const adminToken=process.env.OPENPPWR_E2E_TENANT_ADMIN_TOKEN;
+    if(!adminToken)throw new Error('No rule is in force; OPENPPWR_E2E_TENANT_ADMIN_TOKEN is required to load the demonstration rule package.');
+    return (await request('/v1/rule-packages',{method:'POST',headers:{authorization:`Bearer ${adminToken}`,'content-type':'application/json'},body:JSON.stringify(document)})).response.status;
+  },
+});
+console.log(`RULE_SET profile=${ruleSet.profile} rules=${ruleSet.ruleIds.join(',')}`);
+
 const requirements=await request('/v1/evidence-requirements',{headers:{authorization:`Bearer ${tokens.contributor}`}});
 assert.equal(requirements.response.status,200);
 const bySupplier=new Map();for(const item of requirements.body.items)if(!bySupplier.has(item.supplier_id))bySupplier.set(item.supplier_id,item);
@@ -93,9 +106,17 @@ const outcomes={PASS:0,FAIL:0,UNKNOWN:0,NOT_APPLICABLE:0,...assessed.body.outcom
 // FAIL or UNKNOWN into a PASS permanently, so asserting the pre-remediation numbers
 // makes the test unrunnable against any tenant it has already been run against.
 const assessedTotal=Object.values(outcomes).reduce((sum,value)=>sum+value,0);
-assert.equal(assessedTotal,32,'every packaging record must produce exactly one outcome');
-assert.equal(outcomes.NOT_APPLICABLE,10,'rule applicability is data-driven and must not change with remediation');
-assert.equal(outcomes.PASS+outcomes.FAIL+outcomes.UNKNOWN,22,'applicable packaging count must stay stable');
+assert.equal(assessed.response.status,201);
+assert.equal(assessed.body.status,'EVALUATED');
+assert.equal(assessed.body.legalAssessment,false,'an assessment is never a legal assessment');
+if(ruleSet.legacy){
+  assert.equal(assessedTotal,32,'every packaging record must produce exactly one outcome');
+  assert.equal(outcomes.NOT_APPLICABLE,10,'rule applicability is data-driven and must not change with remediation');
+  assert.equal(outcomes.PASS+outcomes.FAIL+outcomes.UNKNOWN,22,'applicable packaging count must stay stable');
+}else{
+  assert.equal(assessedTotal,assessed.body.results.length,'every result must be counted in exactly one outcome');
+  assert.ok(assessed.body.results.every((result)=>Array.isArray(result.trace)&&result.trace.length),'every result must carry an explanation trace');
+}
 assert.ok(Object.keys(assessed.body.outcomes).every((key)=>['PASS','FAIL','UNKNOWN','NOT_APPLICABLE'].includes(key)),'only the four defined outcomes may be produced');
 
 const gaps=await request('/v1/gaps',{headers:{authorization:`Bearer ${tokens.manager}`}});
@@ -105,7 +126,7 @@ const blocking=gaps.body.items.filter((gap)=>gap.status!=='closed');
 // only when this run actually created the data; on a resumed tenant, assert instead
 // that the earlier remediation is still coherently recorded.
 const scenario=blocking.length?'remediation_required':'already_remediated';
-if(!resume){
+if(!resume&&ruleSet.legacy){
   assert.deepEqual(outcomes,{PASS:20,FAIL:1,UNKNOWN:1,NOT_APPLICABLE:10},'a freshly imported ACME tenant must demonstrate all four outcomes');
   assert.equal(blocking.length,2,'a freshly imported ACME tenant must raise exactly two blocking gaps');
 }
@@ -116,6 +137,12 @@ if(blocking.length){
   assert.ok(gaps.body.items.length>0,'a remediated tenant must still retain its gap history');
   assert.ok(gaps.body.items.every((gap)=>gap.history?.some((event)=>event.action==='closed_by_reassessment')),'closed gaps must retain the reassessment that closed them');
   assert.equal(outcomes.FAIL+outcomes.UNKNOWN,0,'no blocking gap may remain while FAIL or UNKNOWN outcomes exist');
+}
+if(!ruleSet.legacy&&blocking.length){
+  // The remediation journey (raise the recycled-content figure to 40 and expect PASS) belongs to the retired 30 % rule.
+  // Under another rule set it proves nothing, so the run stops here and says what was not exercised.
+  console.log(`DEPLOYED_E2E_PASS_STRUCTURAL rules=${ruleSet.ruleIds.join(',')} outcomes=${JSON.stringify(outcomes)} blockingGaps=${blocking.length} NOT_EXERCISED=remediation,frozen-review,dossier`);
+  process.exit(0);
 }
 for(const gap of blocking){
   const assigned=await request(`/v1/gaps/${gap.id}/assign`,{method:'POST',headers:auth('manager'),body:JSON.stringify({ownerId:managerId})});assert.equal(assigned.body.status,'assigned');

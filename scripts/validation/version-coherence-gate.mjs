@@ -61,6 +61,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { publishedVersionsNamedInHead } from './version-coherence-published.mjs';
 
 const ROOT_MANIFEST = 'package.json';
 const LOCKFILE = 'package-lock.json';
@@ -185,6 +186,9 @@ export function isDerivedExemption(path, text) {
   const basename = segments.at(-1);
   // 1. The file's own name carries a version.
   if (new RegExp(String.raw`(?:^|[_-])${SEMVER}(?:[_.-]|$)`, 'u').test(basename)) return 'named after a version';
+  // The same with underscores in place of dots (`PUBLIC_RELEASE_MANIFEST_1_0_0.json`): a record of that release, written
+  // when a later release gets a manifest of its own and the earlier one stays in the repository as history.
+  if (/(?:^|[_-])\d+_\d+_\d+(?:[_.-]|$)/u.test(basename)) return 'named after a version';
   // 2. A path segment — directory or file — is a date stamp.
   if (segments.some((segment) => DATE_STAMP.test(segment))) return 'dated record path';
   // 3. A test file's literals are inputs to assertions.
@@ -198,6 +202,8 @@ export function isDerivedExemption(path, text) {
   if (/\b[0-9a-f]{40}\b/u.test(head)) return 'record pinned to a commit';
   if (/\bSUPERSEDED\b/u.test(head)) return 'self-declared superseded';
   if (/\b(?:Built|Run|Prepared|Generated|Date:|Executed)\b[^\n]{0,40}20\d{2}-\d{2}-\d{2}/u.test(head)) return 'dated record';
+  // An evidence record states its date in a table row.
+  if (/\|\s*Date\s*\|\s*20\d{2}-\d{2}-\d{2}/u.test(head)) return 'dated record';
   return null;
 }
 
@@ -218,11 +224,12 @@ for (const path of trackedFiles) {
     continue;
   }
   scanned += 1;
+  const publishedHere = publishedVersionsNamedInHead(path, text);
   for (const [description, expression, applies] of CONSTRUCTS) {
     if (!applies(path)) continue;
     expression.lastIndex = 0;
     for (const match of text.matchAll(expression)) {
-      if (match[1] === version) continue;
+      if (match[1] === version || publishedHere.has(match[1])) continue;
       const line = text.slice(0, match.index).split('\n').length;
       fail(`${path}:${line}: ${description} names ${match[1]}, but this release is ${version} — ${match[0].trim()}`);
     }

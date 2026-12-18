@@ -1,8 +1,13 @@
 # Release notes — 1.0.0
 
-**This release has not been published.** It is a private candidate held for an owner decision that has not
-been made. No tag exists, no image has been pushed to a registry, and no announcement has been issued. The
-version below is what the candidate carries, not a record that it shipped.
+**This release was published on 2026-08-02** under Apache-2.0, as OpenPPWR Community 1.0.0.
+
+*Corrected 2026-08-29.* Until this correction, the paragraph here declared the opposite: that the release
+was an unpublished private candidate awaiting an owner decision, with no tag, no pushed image and no
+announcement. Every clause of that was false by the time anyone could read it — this file sits inside the
+public export, so it shipped **with** the release it denied, and stayed that way for four weeks. A
+repository validator exists precisely to catch that phrasing before a push; it was not run against this
+file after publication.
 
 | | |
 |---|---|
@@ -11,8 +16,36 @@ version below is what the candidate carries, not a record that it shipped.
 | Deployment | Self-hosted. Debian 13 x86_64 is the supported host; the candidate image is `linux/amd64` only |
 | Schema | migration `039` — one migration ahead of the final `0.2.0-beta.1` source tree (see "The upgrade runs one migration") |
 | Release SHA | see below — one revision, and this file deliberately does not name it |
-| Image digest | recorded in the release manifest; not a registry digest until publication is approved |
-| Release date | NOT_VERIFIED — no date is set, because publication is not approved |
+| Tag | `v1.0.0`, annotated |
+| Repository | <https://github.com/open-ppwr/openppwr>, public |
+| Image | `ghcr.io/open-ppwr/openppwr:1.0.0` and `openppwr/openppwr:1.0.0` |
+| Image digest | see "Two records of this publication" below — the repository holds two, and they disagree |
+| Release date | **2026-08-02** |
+
+## Two records of this publication
+
+Read this before quoting a digest. Publication on 2026-08-02 happened in **two passes**, and this repository
+preserves both. The second replaced the first by a force-push about an hour later, after four defects in the
+first pass were corrected — among them an image that reported its channel as a private release candidate,
+and a container mirror that never ran.
+
+| | First pass | Second pass, which stands |
+|---|---|---|
+| Export root behind `v1.0.0` | `b60ebfb9ec297719dd0105b268354dde6a9f7ccd` | `278440da0750b39a2c0bbc942b2a742de76a8980` |
+| Container digest | `sha256:1bbaf3d4…` | `sha256:7428b624ae500688290024b53592482ce0d664c46abe2bc9630ce5e01249032c` |
+| Mirror | not published; parity could not be asserted | published, parity confirmed against the same digest |
+| Reported channel | `private-release-candidate` — wrong | `community` |
+| Reported schema level | `unknown` — wrong | `039` |
+
+**The first pass was verified anonymously and the second was not.** The one end-to-end check performed by a
+stranger's route — anonymous clone, anonymous pull, fresh migration, health probes — was run against the
+first pass, and it returned five failures out of twenty-four checks. The corrections above are recorded as
+made, and the intervening commits corroborate them, but no equivalent anonymous run against the second pass
+exists in this repository.
+
+So: **which bytes a stranger receives today is to be determined (2026-08-29).** One anonymous read of the
+repository and of both registries would settle it, and until someone performs it, prefer what the registry
+and `/v1/version` report over any digest written in a document — including this one.
 
 **One revision produces everything in this release**: the source, the image built from it, its SBOMs, the
 clean install, the public export and the export's root commit. Anything reporting a different one is

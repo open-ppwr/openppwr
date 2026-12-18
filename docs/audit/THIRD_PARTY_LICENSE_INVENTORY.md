@@ -98,7 +98,7 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | axe-core | 4.12.1 | development-only | MPL-2.0 |
 | base64-js | 0.0.8 | production | MIT |
 | base64-js | 1.5.1 | production | MIT |
-| body-parser | 1.20.6 | production | MIT |
+| body-parser | 1.20.9 | production | MIT |
 | brotli | 1.3.3 | production | MIT |
 | browserify-zlib | 0.2.0 | production | MIT |
 | busboy | 1.6.0 | production | MIT |
@@ -125,7 +125,7 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | esbuild | 0.28.1 | development-only | MIT |
 | escape-html | 1.0.3 | production | MIT |
 | etag | 1.8.1 | production | MIT |
-| express | 4.22.2 | production | MIT |
+| express | 4.22.3 | production | MIT |
 | fast-deep-equal | 3.1.3 | production | MIT |
 | fdir | 6.5.0 | development-only | MIT |
 | finalhandler | 1.3.2 | production | MIT |
@@ -155,7 +155,7 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | mime-types | 2.1.35 | production | MIT |
 | ms | 2.0.0 | production | MIT |
 | ms | 2.1.3 | production | MIT |
-| nanoid | 3.3.16 | development-only | MIT |
+| nanoid | 3.3.19 | development-only | MIT |
 | negotiator | 0.6.3 | production | MIT |
 | object-inspect | 1.13.4 | production | MIT |
 | on-finished | 2.4.1 | production | MIT |
@@ -173,17 +173,17 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | pg-types | 2.2.0 | production | MIT |
 | pgpass | 1.0.5 | production | MIT |
 | picocolors | 1.1.1 | development-only | ISC |
-| picomatch | 4.0.5 | development-only | MIT |
+| picomatch | 4.0.7 | development-only | MIT |
 | playwright | 1.61.1 | development-only | Apache-2.0 |
 | playwright-core | 1.61.1 | development-only | Apache-2.0 |
 | png-js | 1.1.0 | production | MIT |
-| postcss | 8.5.24 | development-only | MIT |
+| postcss | 8.5.28 | development-only | MIT |
 | postgres-array | 2.0.0 | production | MIT |
 | postgres-bytea | 1.0.1 | production | MIT |
 | postgres-date | 1.0.7 | production | MIT |
 | postgres-interval | 1.2.0 | production | MIT |
-| proxy-addr | 2.0.7 | production | MIT |
-| qs | 6.15.3 | production | BSD-3-Clause |
+| proxy-addr | 2.0.8 | production | MIT |
+| qs | 6.16.2 | production | BSD-3-Clause |
 | range-parser | 1.2.1 | production | MIT |
 | raw-body | 2.5.3 | production | MIT |
 | react | 19.1.0 | production | MIT |
@@ -200,7 +200,7 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | side-channel-list | 1.0.1 | production | MIT |
 | side-channel-map | 1.0.1 | production | MIT |
 | side-channel-weakmap | 1.0.2 | production | MIT |
-| source-map-js | 1.2.1 | development-only | BSD-3-Clause |
+| source-map-js | 1.2.2 | development-only | BSD-3-Clause |
 | split2 | 4.2.0 | production | ISC |
 | statuses | 2.0.2 | production | MIT |
 | streamsearch | 1.1.0 | production | MIT |
@@ -214,7 +214,7 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | unpipe | 1.0.0 | production | MIT |
 | utils-merge | 1.0.1 | production | MIT |
 | vary | 1.1.2 | production | MIT |
-| vite | 7.3.6 | development-only | MIT |
+| vite | 7.3.8 | development-only | MIT |
 | xtend | 4.0.2 | production | MIT |
 | yaml | 2.8.4 | development-only | ISC |
 

@@ -15,7 +15,25 @@ SOURCE_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 fail(){ printf '%s: %s\n' "$PROGRAM" "$1" >&2; exit "${2:-1}"; }
 need_root(){ [ "$(id -u)" -eq 0 ] || fail 'root or sudo is required' 10; }
 need(){ command -v "$1" >/dev/null 2>&1 || fail "$1 is required" 11; }
-compose(){ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+# Optional host-managed overlay (internal TLS sidecars, see deploy/community/docker-compose.internal-tls.yml). Never overwritten by install or upgrade.
+TLS_OVERLAY="$ROOT/docker-compose.internal-tls.yml"
+compose(){
+  if [ -f "$TLS_OVERLAY" ]; then docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" -f "$TLS_OVERLAY" "$@"
+  else docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; fi
+}
+# The TLS sidecars share the network namespace of `api` and `web` (network_mode: service:<name>). Whenever api or web is
+# stopped, started or recreated, a sidecar left running stays attached to the old, dead namespace and keeps reporting
+# healthy while serving nothing. Recreating the sidecars after every such operation re-attaches them. No-op without the overlay.
+# The set is read from the rendered overlay, so a host that carries only the api/web sidecars and one that also carries the
+# clamd sidecars (openppwr-clamd-tls shares clamav, openppwr-clamd-client shares worker) are both handled.
+tls_sidecars(){
+  [ -f "$TLS_OVERLAY" ] || return 0
+  sidecars=$(compose config --services | grep -E '^openppwr-(api-tls|web-tls|clamd-tls|clamd-client)$' | tr '
+' ' ')
+  [ -n "$sidecars" ] || return 0
+  # shellcheck disable=SC2086
+  compose up -d --no-deps --force-recreate $sidecars
+}
 # Rejecting `:latest` is not enough: a bare reference with no tag or digest at all (`openppwr`) resolves to
 # `:latest` implicitly, passing the old check by omission rather than by name. Checked against
 # the segment after the final `/` only, not the whole reference, so a registry host's own `:port` (e.g.
@@ -570,6 +588,7 @@ configure(){
     [ "$retired" = 0 ] || fail 'production transition did not retire privileged database roles; API remains stopped' 43
     compose up -d api web
     if ! grep -q '^OPENPPWR_WORKER_TOKEN=UNCONFIGURED$' "$ENV_FILE"; then compose up -d worker; fi
+    tls_sidecars
     [ -n "$(compose ps --status running -q api)" ] || fail 'production API did not restart; privileged roles are retired' 44
     verify
     rm -f "$transition_marker"
@@ -592,6 +611,7 @@ start(){
   if ! grep -q '^OPENPPWR_WORKER_TOKEN=UNCONFIGURED$' "$ENV_FILE"; then
     compose up -d worker
   fi
+  tls_sidecars
   compose ps
 }
 
@@ -1153,6 +1173,7 @@ backup(){
   if [ "$dump_ok" = 1 ]; then gzip -9 "$target/openppwr.pgdump" || dump_ok=0; fi
   if [ "$dump_ok" = 1 ]; then tar -C "$mount" -czf "$target/evidence.tar.gz" . || dump_ok=0; fi
   compose up -d api worker
+  tls_sidecars || printf '%s: TLS sidecars could not be recreated; run: docker compose ... up -d --no-deps --force-recreate openppwr-api-tls openppwr-web-tls\n' "$PROGRAM" >&2
   [ "$dump_ok" = 1 ] || fail 'database dump or evidence archive failed; api and worker have been restarted' 82
   cp "$ENV_FILE" "$target/openppwr.env"; chmod 0600 "$target/openppwr.env"
   # The bearer tokens bootstrap-acme returned exist in plaintext exactly once, here, and nowhere else —
@@ -1302,6 +1323,7 @@ upgrade(){
   # reverting the entire worker/API credential separation on every upgrade until this line existed.
   install -m 0644 "$SOURCE_ROOT/deploy/community/docker-compose.yml" "$COMPOSE_FILE"
   compose up -d postgres clamav migrate api web worker
+  tls_sidecars
   verify
   printf 'UPGRADE_PASS image=%s rollback=restore-based\n' "$image"
 }
@@ -1435,6 +1457,7 @@ restore(){
     cp "$set_dir/acme-bootstrap.json" "$STATE_DIR/acme-bootstrap.json"; chmod 0600 "$STATE_DIR/acme-bootstrap.json"
   fi
   compose up -d postgres clamav migrate api web worker
+  tls_sidecars
   verify
   printf 'RESTORE_PASS source=%s pre_restore_backup=true\n' "$source_dir"
 }

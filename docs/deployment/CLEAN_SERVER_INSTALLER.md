@@ -17,13 +17,13 @@ Status: release candidate. The supported host is Debian 13 x86_64. A disposable 
 Download the release archive and its SHA-256 file separately. Inspect the command before execution. Never pipe a network response into a shell.
 
 ```sh
-sha256sum -c openppwr-1.0.0.tar.gz.sha256
-tar -xzf openppwr-1.0.0.tar.gz
-cd openppwr-1.0.0
-sudo ./scripts/installer/openppwr-installer verify-archive ../openppwr-1.0.0.tar.gz APPROVED_SHA256
+sha256sum -c openppwr-1.1.1.tar.gz.sha256
+tar -xzf openppwr-1.1.1.tar.gz
+cd openppwr-1.1.1
+sudo ./scripts/installer/openppwr-installer verify-archive ../openppwr-1.1.1.tar.gz APPROVED_SHA256
 sudo ./scripts/installer/openppwr-installer preflight
 sudo ./scripts/installer/openppwr-installer install
-sudo ./scripts/installer/openppwr-installer configure ghcr.io/open-ppwr/openppwr:1.0.0
+sudo ./scripts/installer/openppwr-installer configure ghcr.io/open-ppwr/openppwr:1.1.1
 sudo ./scripts/installer/openppwr-installer start
 sudo ./scripts/installer/openppwr-installer bootstrap-acme
 sudo ./scripts/installer/openppwr-installer verify
@@ -62,7 +62,7 @@ forms are equivalent for them; only the release-tree form is equivalent for ever
 installed already and fails if either is missing — installing a container runtime is the operator's job,
 not the installer's.
 
-The GHCR command becomes usable only after owner-approved publication. Before publication, operators use an exact locally loaded private tag such as `openppwr:1.0.0-<shortsha>`.
+The GHCR command becomes usable only after owner-approved publication. Before publication, operators use an exact locally loaded private tag such as `openppwr:1.1.1-<shortsha>`.
 
 `bootstrap-acme` stores all returned synthetic identities in `/opt/openppwr/state/acme-bootstrap.json`, mode 600, and installs the worker token without printing it. Move operational credentials into the approved secret manager after onboarding. Keep the bootstrap route protected and rotate/remove its secret after the release-test workflow.
 

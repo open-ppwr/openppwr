@@ -5,13 +5,18 @@ import express from 'express';
 import { appendAudit, appliedMigrationLevel, authenticateToken, hashPassword, revokeSession, signIn, tokenHash, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { ACME_DISCLAIMER } from '@openppwr/testing';
 import { API_CSP, contentDisposition, correlationId, cors, createRateLimiter, securityHeaders, buildInfo } from '@openppwr/security';
-import { assignGap, remediateGap, runAssessments } from './assessment-service.mjs';
+import { assignGap, NO_RULES_IN_FORCE, remediateGap, runAssessments } from './assessment-service.mjs';
 import { downloadDossierArtifact, freezeReviewSnapshot, generateDossier, removeDossierStorageKey } from './dossier-service.mjs';
 import { evidencePathForDownload, listScanJobs, receiveEvidenceUpload, removeEvidenceStorageKey, requeueDeadScanJob, reviewEvidence } from './evidence-service.mjs';
 import { executeImport } from './import-service.mjs';
+import { importRulePackage, listRulePackages, listRules, withdrawRule } from './rule-service.mjs';
 import { errorMessage, requestLocale } from './error-messages.mjs';
+import { insertLegacyBootstrapRule, legacyRuleFixtureRequested } from './bootstrap-rule.mjs';
 import { log } from '@openppwr/observability';
 import { HUMAN_ROLE_NAMES, isAllowed, mayRotateCredential, permissionsFor, requirePermission } from './permissions.mjs';
+
+// A run that found no rule in force created nothing, so it answers 200 rather than 201 (1.1.1).
+const runStatusCode = (run) => (run.status === NO_RULES_IN_FORCE ? 200 : 201);
 
 const roles = ['tenant_admin','compliance_manager','packaging_editor','evidence_contributor','evidence_reviewer','read_only_auditor','supplier_user','service_account','worker'];
 
@@ -64,6 +69,17 @@ export function requireUuid(value) {
 const GAP_ID = /^GAP-[0-9A-F]{24}$/u;
 export function requireGapId(value) {
   if (typeof value === 'string' && GAP_ID.test(value)) return value;
+  throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
+}
+
+// Rule identifiers and rule versions are author-chosen text, not UUIDs, so they are bounded and
+// character-restricted rather than pattern-matched to a fixed shape. The same restriction the rule
+// package validator applies on the way in, applied again on the way back out: a value that could never
+// have been stored must not reach a query, and must refuse as an ordinary not-found so that a malformed
+// identifier and an absent one are indistinguishable to a caller probing for what exists.
+const RULE_REFERENCE = /^[A-Za-z0-9._-]{1,128}$/u;
+export function requireRule(value) {
+  if (typeof value === 'string' && RULE_REFERENCE.test(value)) return value;
   throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
 }
 
@@ -363,11 +379,20 @@ async function bootstrap(pool, body, storageRoot) {
         token_hash: tokenHash(user.token),
       }))),
     ]);
-    await client.query(
-      `INSERT INTO rule_versions (tenant_id,rule_id,version,source_reference,publication_date,effective_from,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks,explanation_keys)
-       VALUES ($1,'OPENPPWR-DEMO-RC','1.0.0','Regulation (EU) 2025/40 demonstration subset; non-authoritative','2025-02-28','2025-01-01','draft','requires_human_regulatory_review',$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb)`,
-      [tenantId,JSON.stringify(['recycledContentPct']),JSON.stringify(['RECYCLED_CONTENT_DECLARATION']),JSON.stringify({countries:[],packagingTypes:['sales','grouped','reusable']}),JSON.stringify([{id:'minimum-recycled-content',input:'recycledContentPct',operator:'gte',value:30,explanationKey:'assessment.recycled_content.minimum'}]),JSON.stringify(['assessment.recycled_content.minimum'])],
-    );
+    // No rule is installed here since 1.1.1.
+    //
+    // This used to insert `OPENPPWR-DEMO-RC`, a single 30 % recycled-content threshold for every packaging
+    // type from 2025-01-01. That is not what Regulation (EU) 2025/40 Article 7(1) says, and it was the only
+    // rule in force on a fresh deployment, so a new installation produced PASS/FAIL results with no legal
+    // basis. Regulatory content now arrives only as a rule package an operator loads on purpose; until then
+    // an assessment reports that no rule is in force. See `bootstrap-rule.mjs`.
+    //
+    // The switch below exists for the integration suite and nothing else; it is off unless the exact value
+    // is set, and its use is logged.
+    if (legacyRuleFixtureRequested()) {
+      log('warn', 'bootstrap_legacy_test_fixture_rule', { note: 'A non-authoritative test rule was installed; never set this switch on a deployment that holds real data.' });
+      await insertLegacyBootstrapRule(client, tenantId);
+    }
     // Demonstration sign-in accounts. Opt-in and OFF by default: a self-hosted deployment holding
     // real data must never come up with a known password. Enabled only for the fictional ACME demo,
     // where the alternative is an operator pasting a raw bearer token, which is not a usable product.
@@ -442,7 +467,75 @@ async function bootstrap(pool, body, storageRoot) {
 // Which of them a deployment may hold is not decided here; see `forbiddenPrivilegedVariables` above. In
 // short: auth and maintenance exist only for the demonstration profile, rotation is the one privileged
 // credential a production deployment may load.
-export function createApp({ pool, authPool = null, maintenancePool = null, rotationPool = null, bootstrapToken = process.env.OPENPPWR_BOOTSTRAP_TOKEN, storageRoot = process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT || '.runtime/evidence', rateLimiterFactory = createRateLimiter }) {
+// The error handler is a module-level function rather than a closure installed inline, for one
+// measured reason. Its tests used to reach into `app._router.stack` to lift the last frame off a built
+// application and graft it onto a bare one. That works only on Express 4: Express 5 removed `_router`,
+// and those four tests died with `TypeError: Cannot read properties of undefined (reading 'stack')` the
+// moment a dependency update proposed the major bump. They were asserting on an internal of the
+// framework rather than on this product. Exported here, they mount the same function the application
+// mounts, and the assertion is about behaviour instead of about a stack frame's position.
+//
+// It closes over nothing from `createApp` — only module imports — which is why this is a move and not
+// a rewrite, and why the shipped behaviour is unchanged.
+export function errorResponder(error, request, response, _next) {
+  const status = Number(error.status) || (error.type === 'entity.too.large' ? 413 : 500);
+  // A code is only ever echoed back when this codebase chose it. `error.code` on an unhandled error
+  // is whatever threw — for a database driver that is the raw SQLSTATE, and a malformed identifier
+  // in a URL was returning `22P02` to the caller. It told an attacker the backend is PostgreSQL and
+  // that their input reached a query, and it distinguished "malformed" from "not found", which the
+  // deliberate 404-everywhere design exists to prevent.
+  //
+  // Anything this codebase did not raise deliberately is INTERNAL_ERROR, whatever it called itself.
+  //
+  // The discriminator is an explicit `status`, not the status band. Every error raised here is
+  // constructed with both a code and a status; a driver error carries a code and no status. An
+  // earlier version of this rule additionally required `status < 500`, which flattened
+  // EVIDENCE_INTEGRITY_MISMATCH — a deliberate 500 that the caller is meant to see, because it says
+  // stored bytes no longer match their metadata. Suppressing that would hide a real integrity
+  // signal in order to hide a driver's vocabulary.
+  const deliberate = typeof error.code === 'string'
+    && /^[A-Z][A-Z0-9_]*$/u.test(error.code)
+    && Number.isInteger(Number(error.status));
+  const code = (deliberate && error.code)
+    || (status === 413 ? 'REQUEST_TOO_LARGE' : 'INTERNAL_ERROR');
+  const fallback=status >= 500?'Internal server error.':error.message;
+  // Security events are logged here because this is the one place every refusal passes through.
+  //
+  // The application previously logged nothing but its own startup line: no authentication failure,
+  // no authorization denial, no rate-limit trip. Security events have to be logged, and to be available
+  // centrally, and neither was met by a redacting logger that
+  // existed in the source tree and was imported by nothing.
+  //
+  // The logger redacts by key and by value. What is recorded is deliberately minimal: no bearer
+  // token, no request body, no evidence filename, and the actor only as an identifier the audit
+  // chain can resolve.
+  if (status === 401 || status === 403 || status === 404 || status === 409 || status === 429 || status >= 500) {
+    log(status >= 500 ? 'error' : 'warn', 'api.request.refused', {
+      code,
+      status,
+      method: request.method,
+      // The route pattern, not the URL: a raw path carries identifiers, and an identifier in a log
+      // is the thing the audit chain is for.
+      route: request.route?.path || 'unmatched',
+      correlationId: response.get('x-correlation-id') || null,
+      // `actorId`, not `id`. The verified identity has never had an `id` property — `authenticateToken`
+      // returns `actorId` — so this read was `undefined` on every authenticated request and every security
+      // event was logged with a null actor. The control it serves is specifically
+      // about attributing a refusal to someone; without the actor it recorded that something was refused
+      // and nothing about whom.
+      actorId: request.identity?.actorId || null,
+      tenantId: request.identity?.tenantId || null,
+    });
+  }
+  // `retryAfterSeconds` is part of the documented rate-limit body (docs/security/RATE_LIMITING.md), and the
+  // limiter now raises rather than responding directly so that its refusals are logged like every other.
+  // Carrying the field through keeps that published contract intact; without it, routing the 429 through
+  // here would have silently changed the response shape while fixing the logging.
+  const detail = deliberate && Number.isInteger(error.retryAfterSeconds) ? { retryAfterSeconds: error.retryAfterSeconds } : {};
+  response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail } });
+}
+
+export function createApp({ pool, authPool = null, maintenancePool = null, rotationPool = null, bootstrapToken = process.env.OPENPPWR_BOOTSTRAP_TOKEN, storageRoot = process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT || '.runtime/evidence', rateLimiterFactory = createRateLimiter, rulePackagePublicKey = process.env.OPENPPWR_RULE_PACKAGE_PUBLIC_KEY || null }) {
   if (!pool) throw new TypeError('Database pool is required.');
   // The connection rotation runs on, resolved once. `rotationPool` first, because `openppwr_rotation` holds
   // rotation and nothing else and is therefore the narrower principal wherever both exist; `authPool` second,
@@ -738,9 +831,12 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   // disagreed by design and the interface had no way to say so.
   app.get('/v1/catalog/:resource', rateLimit('read'), asyncRoute(async (request, response) => {
     const queries = {
-      packaging: 'SELECT id,name,packaging_type,country,supplier_id,status FROM packaging ORDER BY id',
-      materials: 'SELECT id,name,family,recycled_content_pct FROM materials ORDER BY id',
-      components: 'SELECT id,name,material_id,supplier_id,mass_g FROM components ORDER BY id',
+      // The columns migrations 041-043 added are listed here because a catalogue that does not show them
+      // leaves an operator unable to see the data their assessments are now decided by. Every one of them
+      // is nullable, so a deployment that has never supplied them reads the same as before.
+      packaging: 'SELECT id,name,packaging_type,packaging_level,country,supplier_id,mass_g,volume_cm3,recycled_content_pct,recycled_content_basis,status FROM packaging ORDER BY id',
+      materials: 'SELECT id,name,family,polymer_code,is_plastic,recycled_content_pct FROM materials ORDER BY id',
+      components: 'SELECT id,name,material_id,supplier_id,mass_g,recycled_content_pct FROM components ORDER BY id',
       boms: 'SELECT id,packaging_id,version,status FROM boms ORDER BY id',
       suppliers: 'SELECT id,name,status FROM suppliers ORDER BY id',
     };
@@ -837,7 +933,58 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   }));
   app.post('/v1/assessments/run', rateLimit('assessmentRun'), express.json({ limit: '64kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'assessment:run');
-    response.status(201).json(await runAssessments(pool, request.identity, { packagingIds: request.body?.packagingIds || null }));
+    const run = await runAssessments(pool, request.identity, { packagingIds: request.body?.packagingIds || null });
+    response.status(runStatusCode(run)).json(run);
+  }));
+
+  // Rule administration.
+  //
+  // The routes that were missing: until migration 040 a deployment could read the one rule it was shipped
+  // with and could do nothing else with it. There was no way to load a second rule, no way to see which
+  // rules were in force, and no way to take one out of force without editing the database by hand.
+  //
+  // The signing key is deployment configuration, not part of the submission. Accepting a key alongside the
+  // package it verifies would prove nothing at all — the same caller would supply both — so the key comes
+  // from the environment, and a signed package submitted to a deployment that holds no key is refused
+  // rather than stored as unsigned.
+  const newline = String.fromCharCode(10);
+  const rulePackageKey = typeof rulePackagePublicKey === 'string' && rulePackagePublicKey.length
+    ? rulePackagePublicKey.split(String.fromCharCode(92) + 'n').join(newline)
+    : null;
+
+  app.post('/v1/rule-packages', rateLimit('ruleManage'), express.json({ limit: '2mb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'rules:manage');
+    const result = await importRulePackage(pool, request.identity, { document: request.body, publicKeyPem: rulePackageKey });
+    response.status(result.imported ? 201 : 200).json({
+      packageId: result.packageId,
+      packageVersion: result.packageVersion,
+      digest: result.digest,
+      imported: result.imported,
+      rulesAdded: result.rulesAdded,
+      rulesUnchanged: result.rulesUnchanged,
+      signatureState: result.signature.signed ? 'verified' : 'unsigned',
+      signatureKeySha256: result.signature.publicKeySha256,
+    });
+  }));
+
+  app.get('/v1/rule-packages', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    response.json(await listRulePackages(pool, request.identity));
+  }));
+
+  // Readable by anyone who holds `read`, deliberately. The criteria a deployment is assessed against are
+  // not a secret from the people whose packaging is being assessed, and an auditor who cannot see the rule
+  // cannot check the result.
+  app.get('/v1/rules', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    response.json(await listRules(pool, request.identity));
+  }));
+
+  app.post('/v1/rules/:ruleId/versions/:version/withdraw', rateLimit('ruleManage'), express.json({ limit: '4kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'rules:manage');
+    // Both segments are validated before either reaches a query, and both refuse as an ordinary
+    // not-found: a malformed identifier must not be distinguishable from one that does not exist.
+    response.json(await withdrawRule(pool, request.identity, { ruleId: requireRule(request.params.ruleId), version: requireRule(request.params.version) }));
   }));
   // `read-own` means own, and until 2026-07-30 these two routes did not honour it.
   //
@@ -907,7 +1054,8 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     const gapId = requireGapId(request.params.id);
     const gap = await withTenantTransaction(pool, request.identity, (client) => client.query('SELECT packaging_id FROM gaps WHERE id=$1', [gapId]));
     if (!gap.rowCount) throw Object.assign(new Error('Resource not found.'), { code:'RESOURCE_NOT_FOUND',status:404 });
-    response.status(201).json(await runAssessments(pool, request.identity, { packagingIds:[gap.rows[0].packaging_id] }));
+    const run = await runAssessments(pool, request.identity, { packagingIds:[gap.rows[0].packaging_id] });
+    response.status(runStatusCode(run)).json(run);
   }));
   app.post('/v1/review-snapshots', rateLimit('reviewFreeze'), express.json({ limit:'8kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity,'review:freeze');
@@ -1064,63 +1212,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     // request; whatever bound suits an interactive read would abort it on any tenant that has been running.
     response.json(await withTenantTransaction(pool,request.identity,verifyAuditChain,{deadline:'extended'}));
   }));
-  app.use((error, request, response, _next) => {
-    const status = Number(error.status) || (error.type === 'entity.too.large' ? 413 : 500);
-    // A code is only ever echoed back when this codebase chose it. `error.code` on an unhandled error
-    // is whatever threw — for a database driver that is the raw SQLSTATE, and a malformed identifier
-    // in a URL was returning `22P02` to the caller. It told an attacker the backend is PostgreSQL and
-    // that their input reached a query, and it distinguished "malformed" from "not found", which the
-    // deliberate 404-everywhere design exists to prevent.
-    //
-    // Anything this codebase did not raise deliberately is INTERNAL_ERROR, whatever it called itself.
-    //
-    // The discriminator is an explicit `status`, not the status band. Every error raised here is
-    // constructed with both a code and a status; a driver error carries a code and no status. An
-    // earlier version of this rule additionally required `status < 500`, which flattened
-    // EVIDENCE_INTEGRITY_MISMATCH — a deliberate 500 that the caller is meant to see, because it says
-    // stored bytes no longer match their metadata. Suppressing that would hide a real integrity
-    // signal in order to hide a driver's vocabulary.
-    const deliberate = typeof error.code === 'string'
-      && /^[A-Z][A-Z0-9_]*$/u.test(error.code)
-      && Number.isInteger(Number(error.status));
-    const code = (deliberate && error.code)
-      || (status === 413 ? 'REQUEST_TOO_LARGE' : 'INTERNAL_ERROR');
-    const fallback=status >= 500?'Internal server error.':error.message;
-    // Security events are logged here because this is the one place every refusal passes through.
-    //
-    // The application previously logged nothing but its own startup line: no authentication failure,
-    // no authorization denial, no rate-limit trip. Security events have to be logged, and to be available
-    // centrally, and neither was met by a redacting logger that
-    // existed in the source tree and was imported by nothing.
-    //
-    // The logger redacts by key and by value. What is recorded is deliberately minimal: no bearer
-    // token, no request body, no evidence filename, and the actor only as an identifier the audit
-    // chain can resolve.
-    if (status === 401 || status === 403 || status === 404 || status === 409 || status === 429 || status >= 500) {
-      log(status >= 500 ? 'error' : 'warn', 'api.request.refused', {
-        code,
-        status,
-        method: request.method,
-        // The route pattern, not the URL: a raw path carries identifiers, and an identifier in a log
-        // is the thing the audit chain is for.
-        route: request.route?.path || 'unmatched',
-        correlationId: response.get('x-correlation-id') || null,
-        // `actorId`, not `id`. The verified identity has never had an `id` property — `authenticateToken`
-        // returns `actorId` — so this read was `undefined` on every authenticated request and every security
-        // event was logged with a null actor. The control it serves is specifically
-        // about attributing a refusal to someone; without the actor it recorded that something was refused
-        // and nothing about whom.
-        actorId: request.identity?.actorId || null,
-        tenantId: request.identity?.tenantId || null,
-      });
-    }
-    // `retryAfterSeconds` is part of the documented rate-limit body (docs/security/RATE_LIMITING.md), and the
-    // limiter now raises rather than responding directly so that its refusals are logged like every other.
-    // Carrying the field through keeps that published contract intact; without it, routing the 429 through
-    // here would have silently changed the response shape while fixing the logging.
-    const detail = deliberate && Number.isInteger(error.retryAfterSeconds) ? { retryAfterSeconds: error.retryAfterSeconds } : {};
-    response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail } });
-  });
+  app.use(errorResponder);
   return app;
 }
 

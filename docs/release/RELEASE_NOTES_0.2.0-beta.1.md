@@ -1,8 +1,16 @@
 # Release notes — 0.2.0-beta.1
 
-**This release has not been published.** It is a private candidate held for an owner decision that has
-not been made. No tag exists, no image has been pushed to a registry, and no announcement has been
-issued. The version below is what the candidate carries, not a record that it shipped.
+**This version, `0.2.0-beta.1`, was never published — and never will be.** It was a private candidate,
+superseded by `1.0.0`, which *was* published on 2026-08-02. No `v0.2.0-beta.1` tag exists in the public
+repository, which holds exactly one tag, `v1.0.0`; no `0.2.0-beta.1` image was pushed to any registry;
+no announcement was issued for it. The version below is what that candidate carried, not a record that
+it shipped.
+
+*Scope note added 2026-08-29.* The sentence above previously opened with an unqualified denial of
+publication that named no version. Read beside `RELEASE_NOTES_1.0.0.md` — which for four weeks after
+publication carried the same unqualified wording about a release that had in fact shipped — that phrasing
+invited the reader to conclude the whole project was unpublished. These are the release notes for a
+*superseded candidate*. For the released version see `RELEASE_NOTES_1.0.0.md`.
 
 | | |
 |---|---|
@@ -12,7 +20,7 @@ issued. The version below is what the candidate carries, not a record that it sh
 | Schema | migration `004` to migration `038` |
 | Release SHA | `8b329af4f026ea249d483c258bd367715a9da804` — frozen candidate revision, not a publication |
 | Image digest | `sha256:ca012bf2f95ec4e16118e41dd3dc5de7aced2d53f7b2a6df17a632f349b37d21` — local build only, not pushed to any registry |
-| Release date | NOT_VERIFIED — no date is set, because publication is not approved |
+| Release date | none — this candidate was superseded by `1.0.0` and never released |
 
 ## Why this is a minor version rather than a patch
 

@@ -21,6 +21,7 @@ This table is written by hand, and `scripts/validation/permission-matrix-gate.mj
 | Verify audit | A | A | - | - | - | A | - | - | - |
 | Requeue a terminal scan job | A | - | - | - | - | - | - | - | - |
 | Rotate another identity's credential | A | - | - | - | - | - | - | - | - |
+| Load a rule package or withdraw a rule | A | - | - | - | - | - | - | - | - |
 | Process scan job | - | - | - | - | - | - | - | - | A |
 
 ## Identity boundary

@@ -41,6 +41,8 @@ try{
   // role's table-wide UPDATE on it — processNextScanJob must run through the worker's own role.
   workerPool=createPool(database.workerUrl);
   const bootstrapSecret=randomUUID();
+  // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
+  process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
   const app=createApp({pool,bootstrapToken:bootstrapSecret,storageRoot});
   await new Promise((resolveListen)=>{apiServer=app.listen(0,'127.0.0.1',resolveListen);});
   const apiUrl=`http://127.0.0.1:${apiServer.address().port}`;

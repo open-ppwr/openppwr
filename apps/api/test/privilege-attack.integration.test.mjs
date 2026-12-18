@@ -779,6 +779,11 @@ test('AUDIT_ACTION_REGISTRY_EQUALS_EMITTER_CENSUS — no historical literal gran
     ['openppwr_app', 'import.accepted'],
     ['openppwr_app', 'import.rejected'],
     ['openppwr_app', 'review_snapshot.frozen'],
+    // Migration 040. Loading regulatory content and withdrawing a rule are operator acts through the API,
+    // so they belong to the request-serving principal and to no other: a background process that could
+    // claim either could change what every subsequent assessment decides without an operator present.
+    ['openppwr_app', 'rule.withdrawn'],
+    ['openppwr_app', 'rule_package.imported'],
     // Migration 038. `/v1/logout` runs on the request-serving pool, and only a session that was actually
     // ended — never a second sign-out or a session already expired — produces this event.
     ['openppwr_app', 'session.revoked'],

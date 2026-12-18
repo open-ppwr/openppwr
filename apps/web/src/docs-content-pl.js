@@ -22,7 +22,7 @@ export const DOCS_PL = {
       p('Żaden obraz OpenPPWR nie został opublikowany w jakimkolwiek rejestrze. Referencja rejestru w openppwr.env.example pokazuje postać, jaką ta wartość przyjmie po publikacji; dziś nie da się jej pobrać, a wdrożenie uruchomione wobec niej kończy się błędem pobierania, a nie błędem operatora. Zbuduj obraz z drzewa wydania i wskaż w OPENPPWR_IMAGE tag, który zbudowałeś.'),
       h('Kroki'),
       p('Zbuduj obraz, skopiuj szablon środowiska i zastąp każdą wartość REPLACE_WITH_64_HEX_CHARACTERS odrębną wartością losową; użycie tej samej w dwóch zmiennych oznacza, że dwie różne granice zaufania dzielą jeden sekret. Ustaw OPENPPWR_IMAGE na właśnie zbudowany tag. OPENPPWR_WORKER_TOKEN zostaw bez zmian: poświadczenie workera nie istnieje, dopóki nie wyda go bootstrap.'),
-      code('docker build -t openppwr:1.0.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
+      code('docker build -t openppwr:1.1.1 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
       p('Uruchom wszystko poza workerem. Start całego stosu jednym poleceniem uruchamia także workera, a worker nie ma jeszcze poświadczenia: szablon niesie REPLACE_AFTER_BOOTSTRAP, czyli opublikowany placeholder, który przy starcie zostaje odrzucony, a nie przyjęty. Przy restart: unless-stopped daje to pętlę restartów, a nie kontener zmierzający do stanu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, potem worker'),
@@ -81,6 +81,7 @@ export const DOCS_PL = {
     audience: 'Każdy, kto ocenia, co produkt faktycznie robi.',
     prerequisites: ['Wdrożenie z włączonym logowaniem demonstracyjnym', 'Hasło demonstracyjne, pokazane w panelu logowania'],
     body: [
+      p('Przeczytaj najpierw (1.1.1). Nowa instalacja nie zawiera żadnej reguły, więc w standardowym wdrożeniu ocena odpowiada „brak obowiązujących reguł”, a liczby z tej strony się nie pojawiają. Pochodzą z testowej reguły 30 % zawartości recyklatu, którą automatyczny test demonstracji instaluje przełącznikiem domyślnie wyłączonym; pokazują, jak proces przechodzi między wynikami, a nie czego wymaga jakikolwiek przepis: ta reguła nie ma podstawy w rozporządzeniu (UE) 2025/40 i została wycofana. Aby przejść kroki na prawdziwym wdrożeniu, wczytaj najpierw pakiet reguł; przykładowy pakiet w docs/examples jest demonstracją wymagającą przeglądu prawnego i daje inne liczby.'),
       h('Dane'),
       p('ACME Packaging jest wymyślone. Żaden element nie odpowiada rzeczywistej firmie, produktowi ani dostawcy.'),
       p('Wdrożenie uruchomione poleceniem openppwr-installer bootstrap-acme nie startuje puste. Zawiera już to, co niesie acme-import-valid.json: 28 rekordów opakowań, 18 materiałów, 40 komponentów, 28 struktur BOM i 4 dostawców.'),
@@ -228,7 +229,7 @@ export const DOCS_PL = {
       ]),
       h('Inżynieria'),
       ul([
-        'Trzy pakiety są w drzewie źródeł, ale nie są ładowane w czasie wykonania: compliance-core, packaging-master i reconciliation. Nie należy do nich ani pakiet observability zawierający logger redagujący, ani pakiet supplier-evidence budujący archiwum ZIP dokumentacji — oba są importowane i aktywne w działających usługach.',
+        'Dwa pakiety są w drzewie źródeł, ale nie są ładowane w czasie wykonania: compliance-core i reconciliation. packaging-master zszedł z tej listy, gdy bilans masy został napisany od nowa i ocena zaczęła go wołać. Nie należy do nich ani pakiet observability zawierający logger redagujący, ani pakiet supplier-evidence budujący archiwum ZIP dokumentacji — oba są importowane i aktywne w działających usługach.',
         'Dokumentacja jest utrzymywana po angielsku; dziewięć dokumentów krytycznych ma wersje polską i niemiecką, pozostałe siedem jeszcze nie.',
       ]),
       h('Zapewnienie jakości'),

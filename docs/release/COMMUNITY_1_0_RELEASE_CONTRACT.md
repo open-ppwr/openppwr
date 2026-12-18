@@ -46,19 +46,27 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `1.0.0` |
+| Verified against version | `1.1.1` |
 | First migration | `001` |
-| Last migration | `039` |
-| Named permissions | `16` |
+| Last migration | `044` |
+| Named permissions | `17` |
 | Login principals | `5` |
 | Roles in the registry | `9` |
 | Roles a person can sign in as | `7` |
-| Runtime-unreachable packages | `3` |
+| Runtime-unreachable packages | `2` |
 <!-- /contract:facts -->
 
-1.0 has not been published. This contract was verified against the candidate named above, on the tree
-it was written in, and the gate that checks it runs on every subsequent change. Publication is a
-separate decision and is not recorded here.
+**These figures track the source tree, not the published artifact.** The gate that checks them runs against
+the working tree, so they move when the tree moves — and they have. What `1.0.0` itself carried, published
+on 2026-08-02, is recorded here so that correcting the table never erases what was promised at the time:
+last migration `039`, named permissions `16`, runtime-unreachable packages `3`. Nothing in the promises
+below was withdrawn; the difference is additions that have not been released.
+
+1.0 was published on 2026-08-02 — `https://github.com/open-ppwr/openppwr`, public, Apache-2.0,
+annotated tag `v1.0.0`, image `ghcr.io/open-ppwr/openppwr` at tag `1.0.0`. This contract was verified against the
+candidate named above, on the tree it was written in, and the gate that checks it runs on every
+subsequent change. Publication does not change what is promised here; it changes who can hold the
+project to it.
 
 ---
 
@@ -156,11 +164,25 @@ public export, and is a release gate of its own rather than a courtesy.
 <!-- contract:pinned -->
 | Component | Pinned in the shipped stack | Where |
 |---|---|---|
-| PostgreSQL | `postgres:18.4-alpine` | `deploy/community/docker-compose.yml` |
-| ClamAV | `clamav/clamav:1.4` | `deploy/community/docker-compose.yml` |
+| PostgreSQL | `postgres:18.7-alpine` | `deploy/community/docker-compose.yml` |
+| ClamAV | `clamav/clamav:1.5.5` | `deploy/community/docker-compose.yml` |
 | Runtime base | `gcr.io/distroless/static-debian13:nonroot` | `Dockerfile` |
 | Image platform | `linux/amd64` | `.github/workflows/release-image.yml` |
 <!-- /contract:pinned -->
+
+**Both dependency pins moved after 1.0.0, and the 1.0.0 values are kept above rather than deleted.** The
+released image ships `postgres:18.4-alpine` and `clamav/clamav:1.4`; the source tree now pins
+`postgres:18.7-alpine` and `clamav/clamav:1.5.5`, each by digest.
+
+The two versions had been running on the reference deployment for weeks before the source knew about them
+— the pins were raised on the host and never brought back, so the repository was the stale copy. That is
+the drift this gate exists to catch, and it caught it in the direction nobody expects: not "the code fell
+behind its promise" but "the promise fell behind the deployment". Neither is acceptable, because a
+compatibility contract that names a version nothing runs is not describing anything.
+
+ClamAV also gained `CLAMD_CONF_ConcurrentDatabaseReload: "no"` on the same path, for a reason recorded in
+the compose file itself: concurrent reload doubles clamd's resident memory for the width of every signature
+reload, which on a shared host is where the scanner gets killed rather than where it gets faster.
 
 **Host.** Debian 13 on x86_64. The installer's `preflight` reads `/etc/os-release` and `uname -m` and
 refuses anything else outright, so this is a supported platform rather than a recommended one.
@@ -538,13 +560,12 @@ Each of these is a real limit, verified rather than repeated.
 - **No secret-manager bootstrap command.** Bootstrap returns bearer credentials on the wire; capturing
   them through an approved process, and then removing and rotating the bootstrap capability, is the
   operator's job.
-- **Three packages ship in the source tree and are never loaded at runtime.**
+- **Two packages ship in the source tree and are never loaded at runtime.** `@openppwr/packaging-domain` was a third until 2026-09-14, when its mass balance was rewritten and the assessment began calling it.
 
 <!-- contract:unreachable-packages -->
 | Package | Directory |
 |---|---|
 | `@openppwr/core` | `packages/compliance-core` |
-| `@openppwr/packaging-domain` | `packages/packaging-master` |
 | `@openppwr/reconciliation` | `packages/reconciliation` |
 <!-- /contract:unreachable-packages -->
 
@@ -655,8 +676,8 @@ the named files actually emit. What the rules cannot do is read the promise in t
 | The backup key may not be stored beside the backups | `scripts/installer/openppwr-installer` | `must be outside the deployment root` |
 | Recovery from total loss is rehearsable | `scripts/release/rehearse-recovery.mjs` | `RECOVERY_REHEARSAL_` |
 | Limitations are published with the source | `docs/release/KNOWN_LIMITATIONS.md` | `One tenant per deployment` |
-| PostgreSQL is pinned by digest | `deploy/community/docker-compose.yml` | `postgres:18.4-alpine@sha256:` |
-| ClamAV is pinned by digest | `deploy/community/docker-compose.yml` | `clamav/clamav:1.4@sha256:` |
+| PostgreSQL is pinned by digest | `deploy/community/docker-compose.yml` | `postgres:18.7-alpine@sha256:` |
+| ClamAV is pinned by digest | `deploy/community/docker-compose.yml` | `clamav/clamav:1.5.5@sha256:` |
 | The runtime base carries no C library | `Dockerfile` | `gcr.io/distroless/static-debian13` |
 | Migrations are recorded and not re-applied | `packages/database/src/migrate.mjs` | `openppwr_schema_migrations` |
 | The API refuses a database behind the image | `apps/api/src/server.mjs` | `migrationLevelFinding` |

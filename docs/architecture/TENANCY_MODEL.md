@@ -8,10 +8,10 @@ Decided by the owner on 2026-07-30.
 ## The declaration
 
 ```text
-OpenPPWR Community Public Beta supports one tenant per deployment.
+OpenPPWR Community supports one tenant per deployment.
 
 The application data model is tenant-aware and uses verified PostgreSQL RLS/FORCE RLS.
-Multi-tenant deployment orchestration is not included in the Community Public Beta.
+Multi-tenant deployment orchestration is not included in the Community.
 ```
 
 That wording is deliberate and is used verbatim in the README, the installation guide and the website.

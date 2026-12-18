@@ -1,0 +1,6 @@
+# Certificates and private keys are never committed; see deploy/community/docker-compose.internal-tls.yml
+*.crt
+*.key
+*.pem
+*.csr
+!.gitignore

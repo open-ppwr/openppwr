@@ -37,7 +37,7 @@ export const CAPABILITY_GROUPS = [
   { key: 'assessment', permissions: ['assessment:run', 'gap:manage'] },
   { key: 'review', permissions: ['review:freeze', 'dossier:generate', 'dossier:download'] },
   { key: 'audit', permissions: ['audit:verify'] },
-  { key: 'operations', permissions: ['scan:requeue', 'credential:rotate'] },
+  { key: 'operations', permissions: ['scan:requeue', 'credential:rotate', 'rules:manage'] },
   { key: 'internal', permissions: ['scan:process'] },
 ];
 

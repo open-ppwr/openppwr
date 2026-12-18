@@ -90,6 +90,8 @@ try {
   workerPool = createPool(database.workerUrl);
   const bootstrapToken = randomUUID();
   const storageRoot = resolve('.runtime-test', `supplier-isolation-${randomUUID()}`);
+  // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
+  process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
   const app = createApp({ pool, bootstrapToken, storageRoot });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;

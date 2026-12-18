@@ -64,6 +64,14 @@ const PERMISSION_REGISTRY = Object.freeze({
   // It deliberately does not cover replacing your own. That is `mayRotateCredential` below, and it is not a
   // permission at all — see the reasoning there.
   'credential:rotate': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['tenant_admin'] },
+  // Loading a rule package, and withdrawing a rule.
+  //
+  // Held by the tenant administrator and by nobody else. This is not catalogue editing: the content
+  // loaded here decides the outcome of every assessment the deployment runs afterwards, including
+  // assessments of packaging the holder never touched. `compliance_manager` runs assessments and manages
+  // gaps *under* the rules in force; changing which rules those are is a different act, and a role that
+  // could do both could produce a passing result by changing the criterion rather than the data.
+  'rules:manage': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['tenant_admin'] },
   // Machine-only, and the reason this file exists. `audience: 'machine'` is not decoration: the
   // administrator derivation and `assertRegistryIsSound` both refuse to hand it to a human role.
   'scan:process': { audience: 'machine', scope: 'tenant', edition: 'community', roles: ['worker'] },

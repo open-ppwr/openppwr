@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '1.0.0';
+export const DOCS_LAST_VALIDATED = '1.1.1';
 
 const p = (text) => ({ kind: 'p', text });
 const ul = (items) => ({ kind: 'ul', items });
@@ -38,7 +38,7 @@ export const DOCS_PAGES = [
       p('No OpenPPWR image has been published to any registry. The registry reference in openppwr.env.example describes the form the value takes once publication happens; it is not something you can pull today, and a deployment started against it fails on the pull rather than on anything you did. Build the image from the release tree and point OPENPPWR_IMAGE at the tag you built.'),
       h('Steps'),
       p('Build the image, copy the environment template, and replace every REPLACE_WITH_64_HEX_CHARACTERS value with a distinct random value; reusing one across two variables gives two different trust boundaries the same secret. Set OPENPPWR_IMAGE to the tag you have just built. Leave OPENPPWR_WORKER_TOKEN as it is: the worker credential does not exist until bootstrap has issued it.'),
-      code('docker build -t openppwr:1.0.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
+      code('docker build -t openppwr:1.1.1 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
       p('Start everything except the worker. Starting the whole stack in one command also starts the worker, and the worker has no credential yet: the template ships REPLACE_AFTER_BOOTSTRAP, which is a published placeholder and is refused at startup rather than accepted. Under restart: unless-stopped that is a restart loop, not a container on its way to healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, then start the worker'),
@@ -282,6 +282,7 @@ export const DOCS_PAGES = [
     audience: 'Anyone evaluating what the product does.',
     prerequisites: ['A deployment with demonstration sign-in enabled', 'The demonstration password, shown on the sign-in panel'],
     body: [
+      p('Read this first (1.1.1). A new installation holds no rule, so on a stock deployment the assessment answers "no rules in force" and the figures on this page do not appear. They are the results of the 30 % recycled-content test rule that the automated demonstration test installs through a switch that is off by default, and they show how the workflow moves between outcomes, not what any regulation requires: that rule has no basis in Regulation (EU) 2025/40 and was withdrawn. To follow the steps on a real deployment, load a rule package first; the example package in docs/examples is a demonstration that requires legal review, and its rules produce different figures.'),
       h('The data'),
       p('ACME Packaging is invented. No part of it corresponds to a real company, product or supplier.'),
       p('A deployment bootstrapped with openppwr-installer bootstrap-acme does not start empty. It already holds what acme-import-valid.json carries: 28 packaging records, 18 materials, 40 components, 28 bills of material and 4 suppliers.'),
@@ -353,7 +354,10 @@ export const DOCS_PAGES = [
         'GET /v1/catalog/summary and GET /v1/catalog/{resource}',
         'GET /v1/evidence-requirements, GET /v1/evidence and POST /v1/evidence, POST /v1/evidence/{id}/review',
         'GET /v1/evidence/{id}/download — the stored document, verified against its recorded checksum. Only a document with a clean scan result is served.',
-        'POST /v1/assessments/run and GET /v1/assessments — the run, and the paginated history of runs.',
+        'POST /v1/assessments/run and GET /v1/assessments — the run, and the paginated history of runs. The response names every rule the run was decided under; where exactly one rule is in force it also reports it at the top level, as before.',
+        'GET /v1/rules — every rule version the deployment holds, which of them are in force, and any collision between two versions of one rule.',
+        'POST /v1/rule-packages and GET /v1/rule-packages — loading regulatory content, and the record of what was loaded: issuer, jurisdiction, digest and whether a signature verified. Tenant administrator only.',
+        'POST /v1/rules/{ruleId}/versions/{version}/withdraw — takes a rule out of force without altering what it said. Tenant administrator only.',
         'GET /v1/gaps, POST /v1/gaps/{id}/assign, POST /v1/gaps/{id}/remediate, POST /v1/gaps/{id}/reassess',
         'POST /v1/review-snapshots and GET /v1/review-snapshots, POST /v1/review-snapshots/{id}/dossier, GET /v1/dossiers/{id}/download',
         'GET /v1/scan-jobs — evidence scan queue state for the tenant.',
@@ -443,7 +447,7 @@ export const DOCS_PAGES = [
       ]),
       h('Engineering'),
       ul([
-        'Three packages ship in the source tree but are not reachable at runtime: compliance-core, packaging-master and reconciliation. Neither the observability package that holds the redacting logger nor the supplier-evidence package that builds the dossier ZIP is among them — both are imported and active in the running services.',
+        'Two packages ship in the source tree but are not reachable at runtime: compliance-core and reconciliation. packaging-master left this list when the mass balance was rewritten and the assessment began calling it. Neither the observability package that holds the redacting logger nor the supplier-evidence package that builds the dossier ZIP is among them — both are imported and active in the running services.',
         'Documentation is maintained in English; Polish and German translations of the operational pages are outstanding.',
       ]),
       h('Assurance'),
@@ -461,6 +465,31 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('1.1.1'),
+      p('A hotfix. Prepared, not yet published at the time of writing; the repository release notes say when that changes.'),
+      ul([
+        'A new installation holds no rule. Bootstrap used to install one 30 % recycled-content threshold for every packaging type, which Regulation (EU) 2025/40 does not say (Article 7(1) sets different percentages per plastic part type, from 2030). Assessing without a rule now answers 200 with the status NO_RULES_IN_FORCE instead of 409, and writes nothing.',
+        'Migration 044 withdraws that rule where it is still exactly what bootstrap wrote, keeps the previous state in a table, and records an audit event. A rule an operator edited or approved is not touched, and past results are not changed.',
+        'The workbench shows, on the assessment and dossier screens, that results are not a legal assessment, and how many rules are in force and of which status. Outcome labels no longer say compliant.',
+        'The image carries the licence notices of the runtime libraries it redistributes.',
+      ]),
+      h('Unreleased'),
+      p('Not a release. This section describes what the source tree carries beyond 1.0.0, so that an operator reading it can tell the difference between what is published and what is merely written. No image carries it yet.'),
+      ul([
+        'Rules arrive as a package. The product shipped with exactly one rule, written into the installer, and no way to load a second one: both the assessment pass and the import path read a single rule with `LIMIT 1`. A rule package can now be submitted, validated in full and stored with its provenance — who issued it, when, which article each rule derives from, and the digest of what was loaded.',
+        'More than one rule can be in force at once. Different rule identifiers all apply and each produces its own assessment; two versions of the same identifier resolve to exactly one, by explicit precedence, then effective date, then version. Where a deployment has one rule, every response keeps the shape it had.',
+        'Rule content is immutable once loaded, and a rule is taken out of force by withdrawal rather than by editing. An assessment names the rule version that decided it, so that version must still say afterwards what it said at the time.',
+        'A package past its maintenance window keeps working. The date is reported, nothing is disabled, and the last package a deployment received continues to evaluate.',
+        'New routes: POST and GET /v1/rule-packages, GET /v1/rules, and POST /v1/rules/{ruleId}/versions/{version}/withdraw. Loading and withdrawing are held by the tenant administrator alone and are recorded in the audit chain.',
+        'Packaging can contain packaging, and both can carry a volume. Empty space is a ratio of volumes, and for a grouped or transport packaging what is inside is other packaging — so the quantity is a relation between records and no attribute of a single row can hold it. A composition cannot form a cycle or nest deeper than eight levels: the database refuses both, because a cycle would make the occupied volume non-terminating.',
+        'Empty space, occupied volume and the containment ratio are computed at assessment time and stored in the snapshot, never in a column. A stored result can disagree with the data it came from; a derived one cannot.',
+        'Materials say whether they are plastic and which polymer they are, components can carry their own recycled share, and the recycled share of the plastic part is recomputed from the bill of materials beside the declared figure. This is not a compliance calculation and the product does not present it as one: the methodology for that share is the subject of an implementing act that does not exist, so neither number is called the right one. A disagreement between them is a question about the data.',
+        'A material whose plastic status nobody stated leaves the share unknown rather than assumed. Assuming "not plastic" would quietly remove mass from the denominator of the one figure Article 7 is about.',
+        'An example rule package ships in the repository at docs/examples/demonstration-rule-package.json, with four rules that exercise the mechanism end to end. Its thresholds are fictional and say so in their own text: the acts that would set them do not exist. Load it through the rules screen to see more than one rule in force at once.',
+        'A dossier translates the explanations the product ships and shows any other explanation key verbatim. A key from a rule package this product never saw reaches the document unchanged rather than as an invented sentence, because writing one would put words into a compliance document on behalf of a rule author who never wrote them.',
+      ]),
+      p('A packaging now carries a mass, and a bill-of-materials line carries a unit. The unit was accepted and validated by the import contract since 1.0 and then discarded, because there was no column for it: a component supplied by mass — adhesive, lacquer, ink, whose "piece" does not exist — could not be expressed at all. The mass balance that compares a declared mass against the sum of the bill of materials was, until now, a function that returned a variance of zero written into the source: a control that always answered "consistent". It is rewritten with three outcomes — balanced, out of tolerance, and indeterminate — and an unweighed packaging comes out UNKNOWN with a gap, never as balanced. Import accepts schema 1.1, which is 1.0 plus an optional mass and any supported unit; a payload that states 1.0 keeps working unchanged.'),
+      p('The schema moves by four steps, to migration 043 (and by one more in 1.1.1, to migration 044). 040 adds the rule package table and four columns on rule versions; 041 adds a mass to packaging and a unit to a bill-of-materials line; 042 adds the composition table, volumes and outer dimensions; 043 adds the polymer, the plastic flag, a component-level recycled share and the provenance of a declared one. Every added column is nullable and carries no default, so neither migration rewrites an existing row and neither invents a figure for data an operator has never supplied. It does not backfill an article reference for the rule the installer wrote: that reference is a fact about a document, and a migration inventing one would be inventing provenance.'),
       h('1.0.0'),
       p('A statement about stability rather than a list of features. What 1.0 adds is a written contract that says what this software promises across the 1.x line, what it refuses to promise, and, for each promise, the file that enforces it. It does not mean the product is finished, audited or certified. This is a release candidate: it has not been published, no image has been pushed to any registry, and it is held for an owner decision that has not been made.'),
       ul([

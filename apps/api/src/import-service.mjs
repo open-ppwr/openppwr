@@ -1,8 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { selectApplicableRules } from '@openppwr/rule-packages';
+import { normaliseQuantity } from '@openppwr/packaging-domain';
 
 const supportedTypes = new Set(['sales','grouped','transport','ecommerce','reusable']);
+// 1.1 is 1.0 plus optional mass and unit. A payload that states 1.0 keeps working unchanged and a payload
+// that states 1.1 may carry `packaging[].mass` and any supported `bom.lines[].unit`; neither field is
+// required in either version, because a deployment that has never weighed its packaging must keep importing.
 const supportedSchema = '1.0';
+const supportedSchemas = new Set(['1.0', '1.1']);
+// The units the import accepts for a bill-of-materials quantity. Until this list existed the contract
+// validated `unit` and accepted only `piece`, then discarded the value because there was no column for it —
+// so a component supplied by mass could not be expressed at all.
+const supportedQuantityUnits = new Set(['piece', 'mg', 'g', 'kg', 'ml', 'l', 'cm3', 'm3']);
+const supportedMassUnits = new Set(['mg', 'g', 'kg']);
+const supportedVolumeUnits = new Set(['ml', 'l', 'cm3', 'm3']);
+const supportedPackagingLevels = new Set(['sales', 'grouped', 'transport', 'ecommerce']);
 
 // Leading `#` lines are skipped before the header is read.
 //
@@ -25,11 +38,17 @@ function parseCsv(text) {
   const firstDataLine = allLines.findIndex((line) => !line.startsWith('#'));
   const lines = firstDataLine === -1 ? [] : allLines.slice(firstDataLine);
   if (lines.length < 2) throw Object.assign(new Error('CSV contains no rows.'), { code: 'IMPORT_CSV_EMPTY', status: 422 });
+  // Two accepted headers rather than one. The 1.0 shape is unchanged, down to column order, because three
+  // sample files and every operator's existing export are written to it; the 1.1 shape appends the two
+  // columns a mass needs and nothing else. A version is inferred from the header rather than asked for in a
+  // CSV, which has nowhere to state one.
   const expected = ['id','name','packagingType','country','supplierId','recycledContentPct','bomId','bomVersion','componentIds'];
+  const expectedWithMass = [...expected,'massValue','massUnit'];
   const headers = lines[0].split(',').map((item) => item.trim());
-  if (JSON.stringify(headers) !== JSON.stringify(expected)) throw Object.assign(new Error('CSV header does not match schema 1.0.'), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
+  const carriesMass = JSON.stringify(headers) === JSON.stringify(expectedWithMass);
+  if (!carriesMass && JSON.stringify(headers) !== JSON.stringify(expected)) throw Object.assign(new Error('CSV header does not match schema 1.0 or 1.1.'), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
   return {
-    schemaVersion: supportedSchema,
+    schemaVersion: carriesMass ? '1.1' : supportedSchema,
     suppliers: [], materials: [], components: [],
     packaging: lines.slice(1).map((line) => {
       const values = line.split(',').map((item) => item.trim());
@@ -41,6 +60,8 @@ function parseCsv(text) {
         country: row.country,
         supplierId: row.supplierId,
         recycledContentPct: row.recycledContentPct === '' ? null : Number(row.recycledContentPct),
+        // An empty mass column is "not stated", which is a legitimate state and must not become a zero.
+        mass: carriesMass && row.massValue !== '' ? { value: Number(row.massValue), unit: row.massUnit || 'g' } : null,
         bom: { id: row.bomId, version: Number(row.bomVersion), lines: row.componentIds.split('|').filter(Boolean).map((componentId) => ({ componentId, quantity: 1, unit: 'piece' })) },
       };
     }),
@@ -62,6 +83,47 @@ function parsePayload(contentType, raw) {
 
 function error(code, field) { return { code, field }; }
 
+// Two accepted spellings, one stored result: `mass: { value, unit }` states the figure in the unit the
+// operator's own document uses, and `massG` is the same thing already in grams. Returns null when no mass
+// was stated — which is not an error — and the string 'invalid' when one was stated and cannot be read.
+// The same two-spellings-one-result shape as the mass: `volume: { value, unit }` in the unit the operator's
+// document uses, or `volumeCm3` already normalised.
+function packagingVolume(row) {
+  if (row?.volume === null || row?.volume === undefined) {
+    if (row?.volumeCm3 === null || row?.volumeCm3 === undefined || row?.volumeCm3 === '') return null;
+    return Number(row.volumeCm3) > 0 ? { cm3: Number(row.volumeCm3), sourceUnit: 'cm3' } : 'invalid';
+  }
+  const value = Number(row.volume?.value);
+  const unit = row.volume?.unit;
+  if (!(value > 0) || !supportedVolumeUnits.has(unit)) return 'invalid';
+  return { cm3: normaliseQuantity(value, unit).base, sourceUnit: unit };
+}
+
+// Zero is accepted here and nowhere else among the measurements: a packaging that encloses nothing is a
+// true state, while a packaging with no height is a missing measurement rather than a flat one.
+function optionalNonNegative(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : 'invalid';
+}
+
+function optionalPositive(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 'invalid';
+}
+
+function packagingMass(row) {
+  if (row?.mass === null || row?.mass === undefined) {
+    if (row?.massG === null || row?.massG === undefined || row?.massG === '') return null;
+    return Number(row.massG) > 0 ? { grams: Number(row.massG), sourceUnit: 'g' } : 'invalid';
+  }
+  const value = Number(row.mass?.value);
+  const unit = row.mass?.unit;
+  if (!(value > 0) || !supportedMassUnits.has(unit)) return 'invalid';
+  return { grams: normaliseQuantity(value, unit).base, sourceUnit: unit };
+}
+
 async function validatePayload(client, payload) {
   const existing = await Promise.all([
     client.query('SELECT id FROM suppliers'),
@@ -73,18 +135,26 @@ async function validatePayload(client, payload) {
   const componentIds = new Set([...existing[2].rows.map((row) => row.id), ...(payload.components || []).map((item) => item.id)]);
   const catalogErrors = [];
   for (const item of payload.suppliers || []) if (!item.id || !item.name) catalogErrors.push(error('SUPPLIER_INVALID', 'suppliers'));
-  for (const item of payload.materials || []) if (!item.id || !item.name || !item.family) catalogErrors.push(error('MATERIAL_INVALID', 'materials'));
+  for (const item of payload.materials || []) {
+    if (!item.id || !item.name || !item.family) catalogErrors.push(error('MATERIAL_INVALID', 'materials'));
+    if (item.isPlastic !== null && item.isPlastic !== undefined && typeof item.isPlastic !== 'boolean') catalogErrors.push(error('MATERIAL_IS_PLASTIC_INVALID', 'materials.isPlastic'));
+  }
   for (const item of payload.components || []) {
     if (!item.id || !item.name || !(Number(item.massG) > 0)) catalogErrors.push(error('COMPONENT_MASS_INVALID', 'components'));
     if (!materialIds.has(item.materialId)) catalogErrors.push(error('COMPONENT_MATERIAL_UNKNOWN', 'components.materialId'));
     if (!supplierIds.has(item.supplierId)) catalogErrors.push(error('COMPONENT_SUPPLIER_UNKNOWN', 'components.supplierId'));
+    if (item.recycledContentPct !== null && item.recycledContentPct !== undefined && !(Number(item.recycledContentPct) >= 0 && Number(item.recycledContentPct) <= 100)) catalogErrors.push(error('COMPONENT_RECYCLED_CONTENT_INVALID', 'components.recycledContentPct'));
   }
   const rows = Array.isArray(payload.packaging) ? payload.packaging : [];
+  // A composition child may be a packaging already in the catalogue or one arriving in the same file, so
+  // both are in scope. Resolved once rather than per row.
+  const existingPackaging = await client.query('SELECT id FROM packaging');
+  const packagingIds = new Set([...existingPackaging.rows.map((row) => row.id), ...rows.map((row) => row.id).filter(Boolean)]);
   const counts = new Map();
   rows.forEach((row) => counts.set(row.id, (counts.get(row.id) || 0) + 1));
   const rowResults = rows.map((row, index) => {
     const errors = [...catalogErrors];
-    if (payload.schemaVersion !== supportedSchema) errors.push(error('SCHEMA_VERSION_UNSUPPORTED', 'schemaVersion'));
+    if (!supportedSchemas.has(payload.schemaVersion)) errors.push(error('SCHEMA_VERSION_UNSUPPORTED', 'schemaVersion'));
     if (!row.id) errors.push(error('PACKAGING_ID_REQUIRED', 'id'));
     if (row.id && counts.get(row.id) > 1) errors.push(error('PACKAGING_ID_DUPLICATE', 'id'));
     if (!row.name) errors.push(error('PACKAGING_NAME_REQUIRED', 'name'));
@@ -92,11 +162,43 @@ async function validatePayload(client, payload) {
     if (!/^[A-Z]{2}$/.test(row.country || '')) errors.push(error('COUNTRY_INVALID', 'country'));
     if (!supplierIds.has(row.supplierId)) errors.push(error('SUPPLIER_UNKNOWN', 'supplierId'));
     if (row.recycledContentPct !== null && row.recycledContentPct !== undefined && !(Number(row.recycledContentPct) >= 0 && Number(row.recycledContentPct) <= 100)) errors.push(error('RECYCLED_CONTENT_INVALID', 'recycledContentPct'));
+    // Shape only. A mass that is present must be a positive number in a unit this product can normalise;
+    // whether it agrees with the bill of materials is a question for the assessment, not for the parser —
+    // an import is atomic over the whole file, so making a 0.6% discrepancy an import error would reject a
+    // file of five hundred correct rows along with it.
+    const declaredMass = packagingMass(row);
+    if (declaredMass === 'invalid') errors.push(error('PACKAGING_MASS_INVALID', 'mass'));
+    if (packagingVolume(row) === 'invalid') errors.push(error('PACKAGING_VOLUME_INVALID', 'volume'));
+    if (optionalNonNegative(row.contentVolumeCm3) === 'invalid') errors.push(error('PACKAGING_CONTENT_VOLUME_INVALID', 'contentVolumeCm3'));
+    for (const dimension of ['lengthMm', 'widthMm', 'heightMm']) {
+      if (optionalPositive(row[dimension]) === 'invalid') errors.push(error('PACKAGING_DIMENSION_INVALID', dimension));
+    }
+    if (row.packagingLevel !== null && row.packagingLevel !== undefined && !supportedPackagingLevels.has(row.packagingLevel)) {
+      errors.push(error('PACKAGING_LEVEL_INVALID', 'packagingLevel'));
+    }
+    if (row.reusable !== null && row.reusable !== undefined && typeof row.reusable !== 'boolean') {
+      errors.push(error('PACKAGING_REUSABLE_INVALID', 'reusable'));
+    }
+    if (row.recycledContentBasis !== null && row.recycledContentBasis !== undefined && !['declared', 'computed_from_bom'].includes(row.recycledContentBasis)) {
+      errors.push(error('RECYCLED_CONTENT_BASIS_INVALID', 'recycledContentBasis'));
+    }
+    // Shape only, as everywhere else in this validator: a child must exist, a quantity must be a whole
+    // positive number, and a packaging must not contain itself. Whether the children fit inside the parent
+    // is a question for the assessment — it needs volumes that may arrive in a later import, and rejecting
+    // the file for it would refuse correct data that is about to be completed.
+    if (row.composition !== null && row.composition !== undefined) {
+      if (!Array.isArray(row.composition)) errors.push(error('COMPOSITION_INVALID', 'composition'));
+      else for (const entry of row.composition) {
+        if (!entry?.packagingId || !packagingIds.has(entry.packagingId)) errors.push(error('COMPOSITION_CHILD_UNKNOWN', 'composition.packagingId'));
+        if (!Number.isInteger(Number(entry?.quantity)) || Number(entry?.quantity) <= 0) errors.push(error('COMPOSITION_QUANTITY_INVALID', 'composition.quantity'));
+        if (entry?.packagingId === row.id) errors.push(error('COMPOSITION_SELF_REFERENCE', 'composition.packagingId'));
+      }
+    }
     if (!row.bom?.id || !Number.isInteger(Number(row.bom?.version)) || !Array.isArray(row.bom?.lines) || !row.bom.lines.length) errors.push(error('BOM_INVALID', 'bom'));
     for (const line of row.bom?.lines || []) {
       if (!componentIds.has(line.componentId)) errors.push(error('BOM_COMPONENT_UNKNOWN', 'bom.lines.componentId'));
       if (!(Number(line.quantity) > 0)) errors.push(error('BOM_QUANTITY_INVALID', 'bom.lines.quantity'));
-      if (line.unit !== 'piece') errors.push(error('BOM_UNIT_INVALID', 'bom.lines.unit'));
+      if (!supportedQuantityUnits.has(line.unit)) errors.push(error('BOM_UNIT_INVALID', 'bom.lines.unit'));
     }
     return { rowNumber: index + 1, errors };
   });
@@ -106,8 +208,10 @@ async function validatePayload(client, payload) {
 
 async function insertCatalog(client, tenantId, payload) {
   for (const item of payload.suppliers || []) await client.query('INSERT INTO suppliers (tenant_id,id,name) VALUES ($1,$2,$3) ON CONFLICT (tenant_id,id) DO NOTHING', [tenantId,item.id,item.name]);
-  for (const item of payload.materials || []) await client.query('INSERT INTO materials (tenant_id,id,name,family,recycled_content_pct) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (tenant_id,id) DO NOTHING', [tenantId,item.id,item.name,item.family,item.recycledContentPct]);
-  for (const item of payload.components || []) await client.query('INSERT INTO components (tenant_id,id,name,material_id,supplier_id,mass_g) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (tenant_id,id) DO NOTHING', [tenantId,item.id,item.name,item.materialId,item.supplierId,item.massG]);
+  // `isPlastic` is written as stated and never inferred from `family`: that column is free text a deployment
+  // may have filled with its own names, and a guess there lands in the denominator of the Article 7 share.
+  for (const item of payload.materials || []) await client.query('INSERT INTO materials (tenant_id,id,name,family,recycled_content_pct,polymer_code,is_plastic) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (tenant_id,id) DO NOTHING', [tenantId,item.id,item.name,item.family,item.recycledContentPct,item.polymerCode ?? null,typeof item.isPlastic === 'boolean' ? item.isPlastic : null]);
+  for (const item of payload.components || []) await client.query('INSERT INTO components (tenant_id,id,name,material_id,supplier_id,mass_g,recycled_content_pct) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (tenant_id,id) DO NOTHING', [tenantId,item.id,item.name,item.materialId,item.supplierId,item.massG,item.recycledContentPct ?? null]);
 }
 
 // The catalogue inserts above are `ON CONFLICT DO NOTHING`, so re-importing a supplier or a material is a
@@ -137,20 +241,102 @@ async function insertUnique(client, description, id, text, values) {
   }
 }
 
-async function insertPackaging(client, tenantId, payload) {
-  const rule = await client.query(`SELECT rule_id, version, required_evidence, applicability FROM rule_versions WHERE lifecycle_status IN ('draft','approved') ORDER BY effective_from DESC LIMIT 1`);
+// Evidence requirements are raised for every rule in force, not for the newest one.
+//
+// This read took `LIMIT 1` and, separately, never filtered on the effective window at all — it ordered by
+// `effective_from DESC` and took the first row, so a rule dated into the future would have raised
+// requirements before it applied to anything. Both are corrected here: the same selection the assessment
+// pass uses decides which rules are in force, and each of them contributes its own requirements. The
+// insert stays `ON CONFLICT DO NOTHING` against the (packaging, evidence_type, rule, version) key, so two
+// rules asking for the same document produce one requirement per rule and no duplicates within a rule.
+async function insertPackaging(client, tenantId, payload, at = new Date()) {
+  const rule = await client.query(`SELECT rule_id, version, lifecycle_status, effective_from, effective_to, precedence, required_evidence, applicability FROM rule_versions WHERE lifecycle_status IN ('draft','approved')`);
+  const rulesInForce = selectApplicableRules(rule.rows.map((row) => ({
+    ruleId: row.rule_id,
+    version: row.version,
+    lifecycleStatus: row.lifecycle_status,
+    effectiveFrom: row.effective_from.toISOString().slice(0, 10),
+    effectiveTo: row.effective_to?.toISOString().slice(0, 10) || null,
+    precedence: row.precedence ?? 0,
+    row,
+  })), { at }).map((candidate) => candidate.row);
   for (const row of payload.packaging) {
-    await insertUnique(client, 'packaging', row.id, `INSERT INTO packaging (tenant_id,id,name,packaging_type,country,supplier_id,recycled_content_pct) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [tenantId,row.id,row.name,row.packagingType,row.country,row.supplierId,row.recycledContentPct]);
+    // `mass_g` is the mass of the packaging itself, without its contents (migration 041). A row that states
+    // no mass writes NULL, which reads afterwards as "not stated" — the balance treats that as indeterminate
+    // rather than as zero, and zero would make an unweighed packaging look balanced.
+    const declaredMass = packagingMass(row);
+    const mass = declaredMass && declaredMass !== 'invalid' ? declaredMass : null;
+    const declaredVolume = packagingVolume(row);
+    const volume = declaredVolume && declaredVolume !== 'invalid' ? declaredVolume : null;
+    const contentVolume = optionalNonNegative(row.contentVolumeCm3);
+    // `computed_from_composition` is not written here even when a composition arrives: the occupied volume
+    // is derived at assessment time from records that can be inspected, and a stored basis would be a second
+    // version of a number nothing keeps in step.
+    const contentVolumeBasis = contentVolume === null || contentVolume === 'invalid' ? null : 'declared';
+    await insertUnique(client, 'packaging', row.id, `INSERT INTO packaging (tenant_id,id,name,packaging_type,country,supplier_id,recycled_content_pct,mass_g,mass_source_unit,packaging_level,reusable,volume_cm3,volume_source_unit,content_volume_cm3,content_volume_basis,length_mm,width_mm,height_mm,recycled_content_basis,contact_sensitivity) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`, [
+      tenantId,row.id,row.name,row.packagingType,row.country,row.supplierId,row.recycledContentPct,
+      mass?.grams ?? null,mass?.sourceUnit ?? null,
+      row.packagingLevel ?? null, row.reusable ?? null,
+      volume?.cm3 ?? null, volume?.sourceUnit ?? null,
+      contentVolume === 'invalid' ? null : contentVolume, contentVolumeBasis,
+      optionalPositive(row.lengthMm) === 'invalid' ? null : optionalPositive(row.lengthMm),
+      optionalPositive(row.widthMm) === 'invalid' ? null : optionalPositive(row.widthMm),
+      optionalPositive(row.heightMm) === 'invalid' ? null : optionalPositive(row.heightMm),
+      // Defaulted to `declared` whenever a share is present and no basis was stated: every share that
+      // reached this product before this column existed was typed by a person, so that is the truthful
+      // reading. A share with no basis at all would make an assessment unable to tell a statement from a
+      // computation.
+      row.recycledContentBasis ?? (row.recycledContentPct === null || row.recycledContentPct === undefined ? null : 'declared'),
+      row.contactSensitivity ?? null,
+    ]);
     await insertUnique(client, 'bill of materials', row.bom.id, `INSERT INTO boms (tenant_id,id,packaging_id,version,status) VALUES ($1,$2,$3,$4,'approved')`, [tenantId,row.bom.id,row.id,row.bom.version]);
-    for (const line of row.bom.lines) await client.query(`INSERT INTO bom_lines (tenant_id,id,bom_id,component_id,quantity) VALUES ($1,$2,$3,$4,$5)`, [tenantId,randomUUID(),row.bom.id,line.componentId,line.quantity]);
-    if (rule.rowCount) {
-      const selected = rule.rows[0];
+    for (const line of row.bom.lines) {
+      // The unit was validated and then discarded until migration 041 gave it a column. `quantity` keeps the
+      // value as written, because a figure the operator recognises is what makes a report checkable;
+      // `quantity_base` and `quantity_kind` are what the arithmetic uses.
+      const normalised = normaliseQuantity(line.quantity, line.unit);
+      await client.query(
+        `INSERT INTO bom_lines (tenant_id,id,bom_id,component_id,quantity,quantity_unit,quantity_base,quantity_kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [tenantId,randomUUID(),row.bom.id,line.componentId,line.quantity,normalised.unit,normalised.base,normalised.kind],
+      );
+    }
+    for (const selected of rulesInForce) {
       const types = selected.applicability?.packagingTypes || [];
-      if (!types.length || types.includes(row.packagingType)) {
-        for (const evidenceType of selected.required_evidence) await client.query(
-          `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-          [tenantId,randomUUID(),row.id,row.supplierId,evidenceType,selected.rule_id,selected.version],
+      const countries = selected.applicability?.countries || [];
+      if (types.length && !types.includes(row.packagingType)) continue;
+      // The country scope was read by the assessment engine and ignored here, so a rule scoped to one
+      // country raised requirements for packaging placed in every other one.
+      if (countries.length && !countries.includes(row.country)) continue;
+      for (const evidenceType of selected.required_evidence) await client.query(
+        `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+        [tenantId,randomUUID(),row.id,row.supplierId,evidenceType,selected.rule_id,selected.version],
+      );
+    }
+  }
+  // A second pass, after every packaging row exists. A composition references two packaging records and one
+  // file may carry both a pallet and the cartons it holds, in either order; writing the edges inside the
+  // first loop would fail on whichever arrived first.
+  //
+  // Cycles are refused by the database (migration 042), not here. This insert lets that refusal surface as
+  // the import error it is, rather than pre-empting it with a check the database would have to repeat.
+  for (const row of payload.packaging) {
+    for (const entry of row.composition ?? []) {
+      try {
+        await client.query(
+          `INSERT INTO packaging_composition (tenant_id,id,parent_packaging_id,child_packaging_id,quantity) VALUES ($1,$2,$3,$4,$5)
+           ON CONFLICT (tenant_id,parent_packaging_id,child_packaging_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
+          [tenantId,randomUUID(),row.id,entry.packagingId,Number(entry.quantity)],
         );
+      } catch (error) {
+        // The trigger and the check constraint both raise 23514. Translated here so the operator reads what
+        // they did wrong instead of a database message, and refused with 422 rather than 500: the file was
+        // understood well enough to say precisely which edge cannot exist.
+        if (error?.code === '23514') {
+          throw Object.assign(new Error(`Packaging ${row.id} cannot contain ${entry.packagingId}: ${error.message}`), {
+            code: 'COMPOSITION_CYCLE', status: 422, conflict: { parent: row.id, child: entry.packagingId },
+          });
+        }
+        throw error;
       }
     }
   }
@@ -181,7 +367,7 @@ export async function executeImport(pool, identity, { raw, contentType, idempote
     );
     if (!rejected.length) {
       await insertCatalog(client, identity.tenantId, payload);
-      await insertPackaging(client, identity.tenantId, payload);
+      await insertPackaging(client, identity.tenantId, payload, now);
     }
     await appendAudit(client, { tenantId: identity.tenantId, actorId: identity.actorId, action: rejected.length ? 'import.rejected' : 'import.accepted', entityType: 'import_run', entityId: importId, payload: { checksum, totalRows: rows.length, rejectedRows: rejected.length }, occurredAt: createdAt });
     return { id: importId, status: rejected.length ? 'rejected' : 'accepted', totalRows: rows.length, acceptedRows: rejected.length ? 0 : rows.length, rejectedRows: rejected.length, errors: rejected, replayed: false };

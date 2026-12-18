@@ -10,12 +10,64 @@ import { reviewSerializationKey } from './assessment-service.mjs';
 function dossierError(code, message, status = 400) { return Object.assign(new Error(message), { code, status }); }
 function sha256(content) { return createHash('sha256').update(content).digest('hex'); }
 
-const explanationCatalog={
-  en:{minimum:'Recycled content meets the demonstrated minimum.',minimumFail:'Recycled content is below the demonstrated minimum.',required_input_missing:'A required input is missing.',required_evidence_missing:'Required evidence is missing.',packaging_type_out_of_scope:'The packaging type is outside this demonstration rule.',closed:'Closed',open:'Open'},
-  pl:{minimum:'Zawartość recyklatu spełnia demonstracyjne minimum.',minimumFail:'Zawartość recyklatu jest niższa od demonstracyjnego minimum.',required_input_missing:'Brakuje wymaganej danej.',required_evidence_missing:'Brakuje wymaganego dowodu.',packaging_type_out_of_scope:'Typ opakowania nie podlega tej regule demonstracyjnej.',closed:'Zamknięta',open:'Otwarta'},
-  de:{minimum:'Der Rezyklatanteil erfüllt den demonstrierten Mindestwert.',minimumFail:'Der Rezyklatanteil liegt unter dem demonstrierten Mindestwert.',required_input_missing:'Eine erforderliche Eingabe fehlt.',required_evidence_missing:'Ein erforderlicher Nachweis fehlt.',packaging_type_out_of_scope:'Der Verpackungstyp liegt außerhalb dieser Demonstrationsregel.',closed:'Geschlossen',open:'Offen'},
+// What a trace line says in the reader's language.
+//
+// Two kinds of message, and the distinction matters. A `code` is produced by the engine itself — a missing
+// input, a missing document, a rule that does not apply — so the product owns the sentence and translates
+// it. An `explanationKey` comes from the rule, and a rule can come from a package this repository never
+// saw; the product translates the keys its own example package uses and shows any other key verbatim.
+//
+// Showing the key verbatim is the honest fallback, not a defect. Inventing a sentence for a key whose
+// meaning we do not know would put words into a compliance document on behalf of a rule author who never
+// wrote them. It is visible, it names the rule that produced it, and a maintainer of that package can add
+// the sentence where the rest of its content lives.
+//
+// This replaced a single hardcoded comparison against one key, which was correct while exactly one rule
+// could exist and became a gap the moment a deployment could load a second one.
+const codeMessages={
+  en:{required_input_missing:'A required input is missing.',required_evidence_missing:'Required evidence is missing.',packaging_type_out_of_scope:'The packaging type is outside this rule.',country_out_of_scope:'The country is outside this rule.',before_effective_date:'The rule was not yet in force on the assessment date.',after_effective_date:'The rule was no longer in force on the assessment date.',withdrawn:'The rule has been withdrawn.',closed:'Closed',open:'Open'},
+  pl:{required_input_missing:'Brakuje wymaganej danej.',required_evidence_missing:'Brakuje wymaganego dowodu.',packaging_type_out_of_scope:'Typ opakowania nie podlega tej regule.',country_out_of_scope:'Państwo nie podlega tej regule.',before_effective_date:'Reguła nie obowiązywała jeszcze w dniu oceny.',after_effective_date:'Reguła nie obowiązywała już w dniu oceny.',withdrawn:'Reguła została wycofana.',closed:'Zamknięta',open:'Otwarta'},
+  de:{required_input_missing:'Eine erforderliche Eingabe fehlt.',required_evidence_missing:'Ein erforderlicher Nachweis fehlt.',packaging_type_out_of_scope:'Der Verpackungstyp liegt außerhalb dieser Regel.',country_out_of_scope:'Das Land liegt außerhalb dieser Regel.',before_effective_date:'Die Regel galt am Bewertungsstichtag noch nicht.',after_effective_date:'Die Regel galt am Bewertungsstichtag nicht mehr.',withdrawn:'Die Regel wurde zurückgezogen.',closed:'Geschlossen',open:'Offen'},
 };
-function localizedTrace(trace,locale){const catalog=explanationCatalog[locale]||explanationCatalog.en;return (trace||[]).map((item)=>({...item,message:item.explanationKey==='assessment.recycled_content.minimum'?(item.passed?catalog.minimum:catalog.minimumFail):(catalog[item.code]||item.explanationKey||item.code)}));}
+const explanationMessages={
+  'assessment.recycled_content.minimum':{
+    en:{pass:'Recycled content meets the demonstrated minimum.',fail:'Recycled content is below the demonstrated minimum.'},
+    pl:{pass:'Zawartość recyklatu spełnia demonstracyjne minimum.',fail:'Zawartość recyklatu jest niższa od demonstracyjnego minimum.'},
+    de:{pass:'Der Rezyklatanteil erfüllt den demonstrierten Mindestwert.',fail:'Der Rezyklatanteil liegt unter dem demonstrierten Mindestwert.'},
+  },
+  'assessment.mass_balance.within_tolerance':{
+    en:{pass:'The bill of materials agrees with the declared mass.',fail:'The bill of materials disagrees with the declared mass beyond the tolerance.'},
+    pl:{pass:'Zestawienie materiałowe zgadza się z masą deklarowaną.',fail:'Zestawienie materiałowe rozbiega się z masą deklarowaną poza tolerancję.'},
+    de:{pass:'Die Stückliste stimmt mit der deklarierten Masse überein.',fail:'Die Stückliste weicht über die Toleranz hinaus von der deklarierten Masse ab.'},
+  },
+  'assessment.recycled_content.declaration_matches_components':{
+    en:{pass:'The declared recycled share agrees with the components it is made of.',fail:'The declared recycled share disagrees with the components it is made of.'},
+    pl:{pass:'Deklarowany udział recyklatu zgadza się z komponentami.',fail:'Deklarowany udział recyklatu rozbiega się z komponentami.'},
+    de:{pass:'Der deklarierte Rezyklatanteil stimmt mit den Komponenten überein.',fail:'Der deklarierte Rezyklatanteil weicht von den Komponenten ab.'},
+  },
+  'assessment.empty_space.maximum':{
+    en:{pass:'The empty-space ratio is within the ratio this rule states.',fail:'The empty-space ratio exceeds the ratio this rule states.'},
+    pl:{pass:'Współczynnik pustej przestrzeni mieści się w wartości podanej przez regułę.',fail:'Współczynnik pustej przestrzeni przekracza wartość podaną przez regułę.'},
+    de:{pass:'Das Leerraumverhältnis liegt innerhalb des von dieser Regel genannten Werts.',fail:'Das Leerraumverhältnis überschreitet den von dieser Regel genannten Wert.'},
+  },
+  'assessment.containment.children_fit':{
+    en:{pass:'The packaging inside fits within the enclosing volume.',fail:'The packaging inside does not fit within the enclosing volume, which is a data error rather than a non-conformity.'},
+    pl:{pass:'Opakowania wewnątrz mieszczą się w objętości rodzica.',fail:'Opakowania wewnątrz nie mieszczą się w objętości rodzica — to błąd danych, nie niezgodność.'},
+    de:{pass:'Die enthaltenen Verpackungen passen in das umschließende Volumen.',fail:'Die enthaltenen Verpackungen passen nicht in das umschließende Volumen; das ist ein Datenfehler, keine Nichtkonformität.'},
+  },
+};
+// Exported so the fallback can be tested against the producer rather than against a copy of it. The
+// behaviour worth pinning is the one nobody sees until it happens: a key from a package this repository
+// never saw must reach the dossier verbatim, not as an invented sentence.
+export function localizedTrace(trace,locale){
+  const language=explanationMessages['assessment.recycled_content.minimum'][locale]?locale:'en';
+  const codes=codeMessages[language];
+  return (trace||[]).map((item)=>{
+    const explanation=explanationMessages[item.explanationKey]?.[language];
+    if(explanation)return {...item,message:item.passed?explanation.pass:explanation.fail};
+    return {...item,message:codes[item.code]||item.explanationKey||item.code};
+  });
+}
 
 function safeStoragePath(rootInput, key) {
   const root = resolve(rootInput);
@@ -149,7 +201,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       assessments:assessments.rows.map((row) => ({id:row.id,packagingId:row.packaging_id,ruleId:row.rule_id,ruleVersion:row.rule_version,supersedesId:row.supersedes_id,inputSnapshot:row.input_snapshot,evidenceSnapshot:row.evidence_snapshot,outcome:row.outcome,explanation:row.explanation,localizedExplanation:localizedTrace(row.explanation,locale),evidenceIds:row.evidence_ids,evaluatedAt:row.evaluated_at.toISOString()})),
       rules:rules.rows.map((row) => ({...row,publication_date:row.publication_date.toISOString().slice(0,10),effective_from:row.effective_from.toISOString().slice(0,10),effective_to:row.effective_to?.toISOString().slice(0,10) || null})),
       evidence:evidence.rows.map((row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:row.expires_at?.toISOString() || null,reviewedAt:row.reviewed_at?.toISOString() || null})),
-      gaps:gaps.rows.map((row)=>({...row,localizedStatus:(explanationCatalog[locale]||explanationCatalog.en)[row.status]||row.status})),
+      gaps:gaps.rows.map((row)=>({...row,localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status})),
       auditVerification:audit,
     };
     // Re-checked immediately before the row is written, against the same view the snapshot was built from.

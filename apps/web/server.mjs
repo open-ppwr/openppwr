@@ -2,8 +2,10 @@
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
+import https from 'node:https'; // HTTPS to a TLS-terminating API sidecar (internal TLS overlay)
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {notAClientRoute} from './src/client-routes.js';
 import { buildSecurityHeaders, WEB_CSP } from '@openppwr/security';
 import { canonicalHostRedirect, injectRuntimeConfig, isApiOnlyPath, legacyRedirect, marketingRedirect, parseHostMap, requestHostname, resolveSurface, runtimeConfig } from './src/surfaces.mjs';
 
@@ -112,7 +114,7 @@ function proxy(request,response){
   // Preserves the host the browser actually addressed, so the API can recognise its own
   // same-origin traffic on a self-hosted domain the CORS allowlist cannot know in advance.
   if(originalHost)headers['x-forwarded-host']=originalHost;
-  const upstream=http.request({protocol:apiOrigin.protocol,hostname:apiOrigin.hostname,port:apiOrigin.port,path:request.url,method:request.method,headers},(result)=>{
+  const upstream=(apiOrigin.protocol==='https:'?https:http).request({protocol:apiOrigin.protocol,hostname:apiOrigin.hostname,port:apiOrigin.port,path:request.url,method:request.method,headers},(result)=>{
     const passthrough=Object.fromEntries(Object.entries(result.headers).filter(([name])=>!hopHeaders.has(name.toLowerCase())));
     response.writeHead(result.statusCode||502,withSecurityHeaders(passthrough));
     result.pipe(response);
@@ -204,7 +206,24 @@ async function serve(request,response){
   try{relative=decodeURIComponent(url.pathname).replace(/^\/+/, '');}catch{response.writeHead(400,withSecurityHeaders({}));response.end();return;}
   let file=resolve(root,relative||'index.html');
   if(file!==root&&!file.startsWith(`${root}${sep}`)){response.writeHead(404,withSecurityHeaders({}));response.end();return;}
-  try{if(!(await stat(file)).isFile())throw new Error('not-file');}catch{file=resolve(root,'index.html');}
+  try{if(!(await stat(file)).isFile())throw new Error('not-file');}catch{
+    // A path that cannot be a client route gets a 404 rather than the document shell.
+    //
+    // Every unknown path used to fall through to `index.html` with 200, so `/.env`, `/.git/config`,
+    // `/admin` and `/metrics` all answered 200 with the same 924 bytes. A penetration test run against
+    // the deployment on 2026-08-29 recorded exactly that list, and the follow-up run had to hash the
+    // bodies to establish that all five were the same shell and nothing had leaked. Nothing had — but a
+    // server that answers 200 to `/.git/config` cannot be distinguished from one that is leaking except
+    // by comparing checksums, and that is a poor property to ship.
+    //
+    // Two shapes are refused, and only two, because a client route in this application is always an
+    // extension-less path:
+    //   * any segment beginning with a dot — `.env`, `.git/config`, `.htaccess`, `.aws/credentials`;
+    //   * any path carrying a file extension that resolved to no file — `/backup.sql`, `/index.php`.
+    // Everything else still receives the shell, so deep links into the client keep working.
+    if(notAClientRoute(relative)){response.writeHead(404,withSecurityHeaders({'content-type':'application/json'}));response.end(JSON.stringify({error:{code:'RESOURCE_NOT_FOUND',message:'Resource not found.'}}));return;}
+    file=resolve(root,'index.html');
+  }
   // The document shell carries the resolved surface, so it is generated rather than streamed. Every
   // other file is served untouched.
   if(file===resolve(root,'index.html')){

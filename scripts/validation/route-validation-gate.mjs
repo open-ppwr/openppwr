@@ -35,6 +35,7 @@ const INVENTORY = [
   { route: '/v1/gaps/:id/assign', param: 'id', table: 'gaps', type: 'text-format', validator: 'requireGapId' },
   { route: '/v1/gaps/:id/remediate', param: 'id', table: 'gaps', type: 'text-format', validator: 'requireGapId' },
   { route: '/v1/gaps/:id/reassess', param: 'id', table: 'gaps', type: 'text-format', validator: 'requireGapId' },
+  { route: '/v1/rules/:ruleId/versions/:version/withdraw', param: 'ruleId', table: 'rule_versions', type: 'text-format', validator: 'requireRule' },
   { route: '/v1/catalog/:resource', param: 'resource', table: null, type: 'enum', validator: 'allowlist' },
 ];
 
@@ -145,9 +146,16 @@ else {
 // 4. The error handler never echoes a code this codebase did not raise, and never suppresses one it
 // did. Both directions failed once: a PostgreSQL SQLSTATE reached a caller, and then the fix
 // flattened a deliberate 500 the caller is meant to see.
-const handler = /app\.use\(\(error, request, response, _next\)[\s\S]*?\n  \}\);/u.exec(source)?.[0] || '';
+// Matched by name, not by the shape of an inline closure. The handler used to be installed as an
+// anonymous `app.use((error, request, response, _next) => {…})` and this gate matched that literal text;
+// when the handler was lifted to a module-level function so its tests could mount it without reaching
+// into `app._router`, the gate correctly reported that it could no longer find it. The mounting is
+// asserted separately, so moving the body cannot quietly leave the application without a handler.
+const handler = /export function errorResponder\(error, request, response, _next\) \{[\s\S]*?\n\}/u.exec(source)?.[0] || '';
 if (!handler) findings.push('the global error handler was not found');
-else {
+else if (!/\n\s*app\.use\(errorResponder\);/u.test(source)) {
+  findings.push('the global error handler exists but the application does not mount it');
+} else {
   if (!handler.includes('Number.isInteger(Number(error.status))')) {
     findings.push('the error handler does not use an explicit status to decide whether a code is deliberate');
   }

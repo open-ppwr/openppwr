@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ResultsNotice } from './ResultsNotice.jsx';
+import { summarizeRules } from './results-notice.js';
 import { columnLabel, describeError, enumLabel, normalizeLocale, SUPPORTED_LOCALES, translate } from './i18n.js';
 import { appendPage, countLine, pagePath, SELECT_PAGE_SIZE } from './paging.js';
 import { Site } from './Site.jsx';
@@ -12,7 +14,7 @@ import { SampleDownloads } from './Downloads.jsx';
 // file imports that one; see the note at the top of `Locked.jsx`.
 import { Locked, lockOf } from './Locked.jsx';
 const steps=['importTitle','catalogTitle','evidenceTitle','assessmentTitle','gapsTitle','dossierTitle'];
-const catalogColumns={packaging:['id','name','packaging_type','country','supplier_id','status'],materials:['id','name','family','recycled_content_pct'],components:['id','name','material_id','supplier_id','mass_g'],boms:['id','packaging_id','version','status'],suppliers:['id','name','status']};
+const catalogColumns={packaging:['id','name','packaging_type','packaging_level','country','supplier_id','mass_g','volume_cm3','recycled_content_pct','recycled_content_basis','status'],materials:['id','name','family','polymer_code','is_plastic','recycled_content_pct'],components:['id','name','material_id','supplier_id','mass_g','recycled_content_pct'],boms:['id','packaging_id','version','status'],suppliers:['id','name','status']};
 
 // Business-readable artifact naming. The raw artifactType ('json', 'zip', 'manifest') is a storage
 // detail, not something a compliance user should have to interpret.
@@ -154,6 +156,13 @@ export function CommunityWorkbench({initialLocale}){
   const [evidence,setEvidence]=useState(null);
   const [evidenceMore,setEvidenceMore]=useState(false);
   const [assessment,setAssessment]=useState(null);
+  const [rules,setRules]=useState(null);
+  // The count shown in the permanent notice on the assessment and dossier screens (1.1.1). `undefined` means
+  // not asked yet, `null` means the answer could not be loaded; the notice says so rather than guessing.
+  const [rulesSummary,setRulesSummary]=useState(undefined);
+  const [ruleCollisions,setRuleCollisions]=useState([]);
+  const [rulePackages,setRulePackages]=useState(null);
+  const [rulePackagePayload,setRulePackagePayload]=useState('');
   const [gaps,setGaps]=useState(null);
   // `/v1/gaps` has reported `hasMore` since pagination was added to it; this screen discarded it.
   const [gapsMore,setGapsMore]=useState(false);
@@ -188,6 +197,12 @@ export function CommunityWorkbench({initialLocale}){
     return()=>{active=false;};
   },[]);
   const headers=useMemo(()=>({authorization:`Bearer ${token}`,'accept-language':locale}),[token,locale]);
+  useEffect(()=>{
+    if(!identity){setRulesSummary(undefined);return undefined;}
+    let active=true;
+    fetchOrNetworkError('/v1/rules',{headers}).then(parseResponse).then((result)=>{if(active)setRulesSummary(summarizeRules(result.items));}).catch(()=>{if(active)setRulesSummary(null);});
+    return()=>{active=false;};
+  },[identity,headers,assessment]);
   const act=async(label,operation)=>{
     setBusy(true);
     try{const result=await operation();setActivity({kind:'done',label,result});return result;}
@@ -251,6 +266,36 @@ export function CommunityWorkbench({initialLocale}){
     return {downloaded:row.normalized_filename,bytes:row.size_bytes,sha256:row.sha256};
   });
   const runAssessment=()=>act(t('runAssessment'),async()=>{const result=await api('/v1/assessments/run',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});setAssessment(result);return result;});
+  // The rule rows are reshaped to the column names this table already has labels for, and `in_force` is
+  // rendered through the enum labels so a Polish screen does not read "true".
+  const loadRules=()=>act(t('loadRules'),async()=>{
+    const result=await api('/v1/rules');
+    setRules(result.items.map((rule)=>({
+      id:`${rule.ruleId}@${rule.version}`,
+      rule_id:rule.ruleId,
+      version:rule.version,
+      status:rule.lifecycleStatus,
+      in_force:rule.inForce?'yes':'no',
+      legal_basis:rule.legalBasis?.article??null,
+      package_id:rule.packageId,
+    })));
+    setRuleCollisions(result.collisions||[]);
+    return result;
+  });
+  const loadRulePackages=()=>act(t('loadRulePackages'),async()=>{
+    const result=await api('/v1/rule-packages');
+    setRulePackages(result.items.map((item)=>({
+      id:`${item.packageId}@${item.packageVersion}`,
+      package_id:item.packageId,
+      version:item.packageVersion,
+      issuer:item.issuer,
+      signature_state:item.signatureState,
+      supported_until:item.state,
+    })));
+    return result;
+  });
+  const submitRulePackage=()=>act(t('loadRulePackage'),async()=>{const result=await api('/v1/rule-packages',{method:'POST',headers:{'content-type':'application/json'},body:rulePackagePayload});await loadRules();await loadRulePackages();return result;});
+  const withdrawRule=(row)=>act(t('withdrawRule'),async()=>{const result=await api(`/v1/rules/${encodeURIComponent(row.rule_id)}/versions/${encodeURIComponent(row.version)}/withdraw`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});await loadRules();return result;});
   const assign=(gap)=>act(t('assign'),async()=>{const result=await api(`/v1/gaps/${gap.id}/assign`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ownerId})});await loadGaps();return result;});
   // Both values are the operator's, and neither is invented here any more. This posted a fixed
   // `recycledContentPct: 40` and the literal note "Synthetic browser remediation": on a real
@@ -484,7 +529,17 @@ export function CommunityWorkbench({initialLocale}){
           {/* No total: `/v1/evidence` reports `hasMore` and no count, so the line states what is shown
               rather than inventing a denominator — the same choice the gaps table already makes. */}
           <TableFooter t={t} locale={locale} name="evidence" shown={evidence?.length} hasMore={evidenceMore} busy={busy} onMore={loadMoreEvidence}/></section>
-        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}</section>
+        <section id="rules"><SectionHead number="" title={t('rulesTitle')} help={t('rulesHelp')}/>
+          <div className="actions"><Locked t={t} id="load-rules" lock={lock({permission:needs('read')})} onClick={loadRules}>{t('loadRules')}</Locked><Locked t={t} id="load-rule-packages" className="quiet" lock={lock({permission:needs('read')})} onClick={loadRulePackages}>{t('loadRulePackages')}</Locked></div>
+          {/* Reported rather than resolved in silence: selection is deterministic, but a deployment whose
+              rules overlap should be told which version lost and why there was a choice at all. */}
+          {ruleCollisions.length>0&&<p className="table-empty" data-testid="rules-collision" role="status">{t('rulesCollision')} {ruleCollisions.map((item)=>`${item.ruleId}: ${item.selectedVersion}`).join(', ')}</p>}
+          <DataTable t={t} locale={locale} name="rules" empty={t('emptyRules')} columns={['rule_id','version','status','in_force','legal_basis','package_id']} rows={rules} actions={(row)=><Locked t={t} id={`withdraw-${row.id}`} className="quiet" lock={lock({permission:needs('rules:manage'),precondition:row.status==='withdrawn'&&'lockNeedsPayload'})} onClick={()=>withdrawRule(row)}>{t('withdrawRule')}</Locked>}/>
+          <DataTable t={t} locale={locale} name="rule-packages" empty={t('emptyRulePackages')} columns={['package_id','version','issuer','signature_state','supported_until']} rows={rulePackages} actions={()=>null}/>
+          {(!ready||can('rules:manage'))&&<><label>{t('rulePackagePayload')}<textarea data-testid="rule-package-payload" value={rulePackagePayload} onChange={(event)=>setRulePackagePayload(event.target.value)} rows="6"/></label>
+          <Locked t={t} id="load-rule-package" lock={lock({permission:needs('rules:manage'),precondition:!rulePackagePayload&&'lockNeedsPayload'})} onClick={submitRulePackage}>{t('loadRulePackage')}</Locked></>}
+        </section>
+        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&assessment.status==='NO_RULES_IN_FORCE'&&<p className="table-empty" data-testid="assessment-no-rules" role="status">{t('assessmentNoRules')}</p>}{assessment&&assessment.status!=='NO_RULES_IN_FORCE'&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}</section>
         <section id="gaps"><SectionHead number="05" title={t('gapsTitle')} help={t('gapsHelp')}/>
           <div className="form-grid">
             <label>{t('owner')}<input data-testid="gap-owner" value={ownerId} onChange={(event)=>{setOwnerId(event.target.value);setOwnerEdited(true);}}/></label>
@@ -520,7 +575,7 @@ export function CommunityWorkbench({initialLocale}){
             :null}/>
         </section>}
         <ResetPanel t={t} identity={identity} demo={demoAccounts} busy={busy} onReset={resetEnvironment}/>
-        <section id="dossier"><SectionHead number="06" title={t('dossierTitle')} help={t('dossierHelp')}/><div className="actions"><Locked t={t} id="freeze" lock={lock({permission:needs('review:freeze')})} onClick={freeze}>{t('freeze')}</Locked>{/* The step-order defect, stated. `dossier:generate` is held by the compliance manager, so nothing
+        <section id="dossier"><SectionHead number="06" title={t('dossierTitle')} help={t('dossierHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><div className="actions"><Locked t={t} id="freeze" lock={lock({permission:needs('review:freeze')})} onClick={freeze}>{t('freeze')}</Locked>{/* The step-order defect, stated. `dossier:generate` is held by the compliance manager, so nothing
             about the role explains this button being grey — the snapshot does, and the reason names the
             control that produces one. */}<Locked t={t} id="generate" lock={lock({permission:needs('dossier:generate'),precondition:!snapshot&&'lockNeedsSnapshot'})} onClick={generate}>{t('generate')}</Locked><Locked t={t} id="load-dossiers" className="quiet" lock={lock({permission:needs('dossier:download')})} onClick={loadDossiers}>{t('loadDossiers')}</Locked>{(!ready||can('audit:verify'))&&<Locked t={t} id="verify-audit" className="quiet" lock={lock({permission:needs('audit:verify')})} onClick={verifyAudit}>{t('verifyAudit')}</Locked>}</div>
           {/* The other half of the same incident, and it is not a disabled state: the freeze button is
@@ -603,7 +658,10 @@ function SectionHead({number,title,help}){return <div className="section-head"><
 // leaving it out printed the stored English words — "sales", "grouped", "transport" — into a Polish and a
 // German table. `family` is deliberately absent: the schema places no CHECK on it, so its values are the
 // operator's own material identifiers and must match the imported source data character for character.
-const enumColumns=new Set(['scan_status','review_status','status','currency','packaging_type']);
+// `is_plastic` is a boolean and `recycled_content_basis` a two-value enum; without them here a Polish screen
+// would read "true" and "declared" in the middle of translated columns — the same defect that put
+// `packaging_type` on this list.
+const enumColumns=new Set(['scan_status','review_status','status','currency','packaging_type','packaging_level','is_plastic','recycled_content_basis']);
 
 // What the table can account for, stated under it. A table that holds 100 of 480 rows and says nothing
 // is not a shorter answer than the whole catalog — it is a wrong one, and the summary tile above it was

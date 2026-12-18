@@ -52,7 +52,10 @@ try {
   code = await new Promise((settle, fail) => {
     child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...targets], {
       stdio: 'inherit',
-      env: { ...process.env, [SHARED_CLUSTER_VARIABLE]: cluster.url },
+      // Since 1.1.1 bootstrap installs no rule. The suites that exercise the assessment engine need one in
+      // force, so the runner asks for the legacy test rule through the explicit switch. Tests that assert the
+      // fresh-installation behaviour delete the variable themselves (apps/api/test/no-rule-bootstrap...).
+      env: { ...process.env, [SHARED_CLUSTER_VARIABLE]: cluster.url, OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE: 'legacy-demo-rule-not-for-production' },
     });
     child.on('error', fail);
     // A child killed by a signal reports a null exit code; that is a failure, not a success.

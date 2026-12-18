@@ -106,11 +106,13 @@ for (const locale of TRANSLATED_LOCALES) {
 // checked against the frozen constant the installer's own seeding test asserts against a real run. A
 // figure on the page that no longer matches any of them fails here rather than on someone's screen.
 
-const RULE_SOURCE = 'apps/api/src/app.mjs';
+// Since 1.1.1 bootstrap installs no rule. The figures the walkthrough quotes belong to the 30 % rule that the automated
+// demonstration test installs through an explicit switch, and that rule's one definition lives in this module.
+const RULE_SOURCE = 'apps/api/src/bootstrap-rule.mjs';
 const SEED_TEST = 'scripts/installer/seed-demonstration.test.mjs';
 const apiSource = readFileSync(RULE_SOURCE, 'utf8');
-const scopeMatch = /packagingTypes:\[([^\]]*)\]/u.exec(apiSource);
-const thresholdMatch = /id:'minimum-recycled-content',input:'recycledContentPct',operator:'gte',value:(\d+)/u.exec(apiSource);
+const scopeMatch = /packagingTypes:\s*Object\.freeze\(\[([^\]]*)\]/u.exec(apiSource);
+const thresholdMatch = /id:\s*'minimum-recycled-content',\s*input:\s*'recycledContentPct',\s*operator:\s*'gte',\s*value:\s*(\d+)/u.exec(apiSource);
 if (!scopeMatch || !thresholdMatch) findings.push(`could not read the demonstration rule from ${RULE_SOURCE}`);
 
 const ruleTypes = (scopeMatch?.[1] ?? '').split(',').map((entry) => entry.trim().replace(/^'|'$/gu, '')).filter(Boolean);

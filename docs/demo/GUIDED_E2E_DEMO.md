@@ -27,10 +27,11 @@ from step 1.
 
 The complete ACME portfolio is 32 packaging records: 28 in `acme-import-valid.json` and 4 more in
 `acme-import-supplemental.csv`. The rule set finds one hard failure and one item it cannot judge
-because a supplier document is missing. Both are fixed. The reassessed portfolio is fully compliant,
+because a supplier document is missing. Both are fixed. The reassessed portfolio meets the demonstration rule everywhere
+(this is a check of the sample data against a non-authoritative test rule, not a statement of legal compliance),
 and only then can the review be frozen and a dossier produced.
 
-| Stage | Compliant | Non-compliant | Not determined | Not applicable |
+| Stage | Rule check met | Rule check not met | Not determined | Not applicable |
 | --- | --- | --- | --- | --- |
 | First assessment | 20 | 1 | 1 | 10 |
 | After remediation | 22 | 0 | 0 | 10 |
@@ -39,7 +40,7 @@ These counts are for all 32 records. Import only the JSON file and the same run 
 and then 18 / 0 / 0 / 10: the 4 supplemental records are all in rule scope, so they add four passes and
 move nothing else.
 
-The two blocking outcomes become compliant; the ten not-applicable results stay not applicable,
+The two blocking outcomes move to the rule check met in the data; the ten not-applicable results stay not applicable,
 because a rule that does not apply to a packaging type does not become a pass when something else is
 fixed.
 
@@ -76,12 +77,12 @@ hiding buttons.
 ### 5. Assess — *compliance manager*
 
 Sign in as the compliance manager and run the assessment. The result is the first row of the table
-above: 20 compliant, 1 non-compliant, 1 not determined, 10 not applicable.
+above: 20 rule checks met in the data, 1 not met, 1 not determined, 10 not applicable.
 
 ### 6. Fix what failed — *compliance manager*
 
 Each blocking outcome becomes a gap. For each one: assign an owner, record the remediation, then
-reassess that gap. The outcome moves to compliant.
+reassess that gap. The outcome moves to "rule check met in the data".
 
 Reassessment is per gap and deliberate. Nothing is silently re-run in the background, so the record
 shows who decided that a specific finding was resolved, and when.

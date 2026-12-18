@@ -104,7 +104,7 @@ export function databaseDeadlines(environment = process.env) {
 export function createPool(connectionString = process.env.OPENPPWR_DATABASE_URL, environment = process.env) {
   if (!connectionString) throw new Error('OPENPPWR_DATABASE_URL is required.');
   const deadlines = databaseDeadlines(environment);
-  return new Pool({
+  const pool = new Pool({
     connectionString,
     max: 10,
     idleTimeoutMillis: 30_000,
@@ -112,6 +112,19 @@ export function createPool(connectionString = process.env.OPENPPWR_DATABASE_URL,
     // so the property is added only when there is a value to add.
     ...(deadlines.checkoutMs ? { connectionTimeoutMillis: deadlines.checkoutMs } : {}),
   });
+  // An error on an *idle* client — the database restarted, a backend was terminated (SQLSTATE 57P01), the
+  // network dropped — is re-emitted by `pg-pool` on the pool itself. An EventEmitter with no 'error' listener
+  // turns that into an uncaught exception, so an ordinary database restart killed the whole API or worker
+  // process instead of costing one dead connection: the pool has already discarded that client and opens a
+  // new one on the next checkout. In a deployment where the container's network namespace is shared with a
+  // sidecar, the process restart also orphaned the sidecar. The handler only reports, and reports a code
+  // from a closed shape — never the driver message, which names the host, the database and the role (the
+  // same reason `probeReadiness` answers with one code).
+  pool.on('error', (error) => {
+    const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,16}$/u.test(error.code) ? error.code : 'UNKNOWN';
+    console.error(JSON.stringify({ level: 'warn', event: 'database_pool_idle_client_error', code }));
+  });
+  return pool;
 }
 
 // The migration level the database actually carries, as opposed to the one the image was built claiming.

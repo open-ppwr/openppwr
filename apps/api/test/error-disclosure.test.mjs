@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
-import { createApp } from '../src/app.mjs';
+import { errorResponder } from '../src/app.mjs';
 
 // Regression tests for a finding from the Stage 3 live negative-test run.
 //
@@ -14,6 +14,17 @@ import { createApp } from '../src/app.mjs';
 // a resource is missing or merely not theirs, deliberately, so that error codes cannot be used to map
 // what exists. A 500 meaning "malformed" broke that symmetry.
 
+// Why this suite mounts `errorResponder` directly instead of building an application.
+//
+// It used to construct a bare express app, build a second application over a pool that throws, and then
+// push the last frame of that application's router stack onto the bare one. Two things were wrong with
+// that. It asserted on `app._router`, an Express 4 internal that Express 5 does not have — the four tests
+// below died with `TypeError: Cannot read properties of undefined (reading 'stack')` the moment a
+// dependency update proposed express 5, which is a test failing on the framework rather than on the
+// product. And "the last frame" is a position, not an identity: any middleware added after the handler
+// would have made the graft silently lift the wrong function and the tests would still have passed.
+//
+// Mounting the exported handler is the same object the application mounts, named rather than located.
 function requestTo(app, method, path, headers = {}) {
   return new Promise((resolve) => {
     const server = app.listen(0, async () => {
@@ -28,24 +39,12 @@ function requestTo(app, method, path, headers = {}) {
   });
 }
 
-// A pool that fails the way the real driver did, so the test exercises the handler rather than a mock
-// that politely returns nothing.
-const throwingPool = {
-  connect: async () => ({
-    query: async () => { throw Object.assign(new Error('invalid input syntax for type uuid'), { code: '22P02' }); },
-    release: () => {},
-  }),
-  query: async () => { throw Object.assign(new Error('invalid input syntax for type uuid'), { code: '22P02' }); },
-};
-
 test('a database error code is never echoed to the caller', async () => {
   const app = express();
   app.get('/boom', (_request, _response, next) => {
     next(Object.assign(new Error('invalid input syntax for type uuid'), { code: '22P02' }));
   });
-  // The same handler shape the application installs.
-  const built = createApp({ pool: throwingPool, bootstrapToken: 'x', rateLimiterFactory: () => () => (_q, _s, next) => next() });
-  app._router.stack.push(built._router.stack.at(-1));
+  app.use(errorResponder);
 
   const result = await requestTo(app, 'GET', '/boom');
   assert.equal(result.status, 500);
@@ -60,8 +59,7 @@ test('a deliberate error code still reaches the caller', async () => {
   app.get('/refused', (_request, _response, next) => {
     next(Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 }));
   });
-  const built = createApp({ pool: throwingPool, bootstrapToken: 'x', rateLimiterFactory: () => () => (_q, _s, next) => next() });
-  app._router.stack.push(built._router.stack.at(-1));
+  app.use(errorResponder);
 
   const result = await requestTo(app, 'GET', '/refused');
   assert.equal(result.status, 404);
@@ -73,8 +71,7 @@ test('a lowercase or numeric code is not treated as deliberate', async () => {
   for (const code of ['22P02', 'econnrefused', 'ETIMEDOUT ', '42P01']) {
     const app = express();
     app.get('/x', (_request, _response, next) => next(Object.assign(new Error('boom'), { code, status: 500 })));
-    const built = createApp({ pool: throwingPool, bootstrapToken: 'x', rateLimiterFactory: () => () => (_q, _s, next) => next() });
-    app._router.stack.push(built._router.stack.at(-1));
+    app.use(errorResponder);
     const result = await requestTo(app, 'GET', '/x');
     assert.equal(result.body.error.code, 'INTERNAL_ERROR', `${code} was echoed back`);
   }
@@ -90,8 +87,7 @@ test('a deliberate code with a 500 status still reaches the caller', async () =>
   app.get('/integrity', (_request, _response, next) => {
     next(Object.assign(new Error('Evidence integrity verification failed.'), { code: 'EVIDENCE_INTEGRITY_MISMATCH', status: 500 }));
   });
-  const built = createApp({ pool: throwingPool, bootstrapToken: 'x', rateLimiterFactory: () => () => (_q, _s, next) => next() });
-  app._router.stack.push(built._router.stack.at(-1));
+  app.use(errorResponder);
   const result = await requestTo(app, 'GET', '/integrity');
   assert.equal(result.status, 500);
   assert.equal(result.body.error.code, 'EVIDENCE_INTEGRITY_MISMATCH');

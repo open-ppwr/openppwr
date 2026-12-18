@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Host-managed ClamAV signatures: the scanner container gets no internet access and runs no freshclam daemon.
+#
+# What:   sets CLAMAV_NO_FRESHCLAMD=true (the image does not start `freshclam --daemon`) and attaches `clamav` to the
+#         internal `scanner` network only (the `scanner-egress` network is not used). The signature volume `clamav-data` is kept.
+# Who:    optional. Use it only when something outside the container refreshes the volume `clamav-data` on a schedule
+#         (for example a host timer that runs `freshclam` from a throw-away container of the same image against the volume,
+#         verifies the database and then runs `clamdscan --reload` inside `clamav`). Without such an updater the signatures
+#         go stale: do NOT use this overlay on a default installation. Default installations are unaffected.
+# Needs:  Docker Compose >= 2.24 (`!override`). A first start still downloads the initial database when the volume has no
+#         main.cvd, so seed the volume (or start once without this overlay) before enabling it.
+# Use:    docker compose --env-file <env> -f docker-compose.yml -f docker-compose.host-signatures.yml up -d --no-deps clamav
+#         (recreate any sidecar that shares the network namespace of `clamav` in the same command).
+services:
+  clamav:
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+    networks: !override [scanner]

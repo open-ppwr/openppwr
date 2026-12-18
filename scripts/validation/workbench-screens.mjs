@@ -30,9 +30,9 @@ import { countLine } from '../../apps/web/src/paging.js';
 // dropped from the catalog table would change both sides at once and assert nothing.
 export const CATALOG_RESOURCES = Object.freeze(['packaging', 'materials', 'components', 'boms', 'suppliers']);
 export const CATALOG_COLUMNS = Object.freeze({
-  packaging: ['id', 'name', 'packaging_type', 'country', 'supplier_id', 'status'],
-  materials: ['id', 'name', 'family', 'recycled_content_pct'],
-  components: ['id', 'name', 'material_id', 'supplier_id', 'mass_g'],
+  packaging: ['id', 'name', 'packaging_type', 'packaging_level', 'country', 'supplier_id', 'mass_g', 'volume_cm3', 'recycled_content_pct', 'recycled_content_basis', 'status'],
+  materials: ['id', 'name', 'family', 'polymer_code', 'is_plastic', 'recycled_content_pct'],
+  components: ['id', 'name', 'material_id', 'supplier_id', 'mass_g', 'recycled_content_pct'],
   boms: ['id', 'packaging_id', 'version', 'status'],
   suppliers: ['id', 'name', 'status'],
 });
@@ -47,6 +47,10 @@ export const SCAN_JOB_COLUMNS = Object.freeze(['evidence_id', 'status', 'attempt
 // weaker than one set per table and enough for the property being asserted.
 export const ENUM_VALUES = Object.freeze({
   packaging_type: Object.freeze(['sales', 'grouped', 'transport', 'ecommerce', 'reusable']),
+  // Closed by migrations 042 and 043. Listed for the same reason as the rest: these are how the database
+  // spells the value, and none of them may reach a screen unless a locale has spelled it for a reader.
+  packaging_level: Object.freeze(['sales', 'grouped', 'transport', 'ecommerce']),
+  recycled_content_basis: Object.freeze(['declared', 'computed_from_bom']),
   status: Object.freeze(['active', 'inactive', 'draft', 'approved', 'superseded', 'open', 'assigned',
     'remediated', 'closed', 'reopened', 'pending', 'running', 'completed', 'failed', 'dead']),
   scan_status: Object.freeze(['pending', 'clean', 'infected', 'error', 'timeout']),
@@ -113,7 +117,9 @@ export function checkedKeys() {
 export const SHARED_WITH_ENGLISH = Object.freeze({
   en: new Set(),
   pl: new Set(['col_status']),
-  de: new Set(['col_status', 'col_version', 'col_material_id']),
+  // `col_polymer_code` earns its place the same way the others did: German spells the word "Polymer" too,
+  // so English in that cell is German's own answer rather than a missing translation.
+  de: new Set(['col_status', 'col_version', 'col_material_id', 'col_polymer_code']),
 });
 
 // The text is this locale's, and it is English only where English is this locale's answer too.
@@ -145,8 +151,16 @@ function assertHeader({ locale, column, text, where }) {
   assertLocaleOwnsText({ locale, key, text, where: `${where} header` });
 }
 
-function assertEnumCell({ locale, column, cell, where }) {
+function assertEnumCell({ locale, column, cell, where, expected = undefined }) {
   const values = ENUM_VALUES[column];
+  // A nullable closed column renders the absence marker, which `enumLabel` produces in every locale and
+  // which is not a database string reaching a screen. Accepted only when the row really holds no value:
+  // a column the schema requires would be hiding a defect behind the same dash.
+  if (cell.text === '—') {
+    assert.ok(expected === null || expected === undefined || expected === '',
+      `${where}: the cell shows the absence marker while the record holds "${expected}"`);
+    return;
+  }
   assert.ok(cell.badge,
     `${where}: "${column}" holds a closed set of database values and must render a localized badge; this cell rendered "${cell.text}" outside one`);
   if (values.includes(cell.text)) {
@@ -212,7 +226,7 @@ export async function assertTable({ page, locale, section, columns, where, expec
     columns.forEach((column, index) => {
       const at = `${where} row ${rowIndex + 1} column "${column}"`;
       const cell = cells[index];
-      if (ENUM_VALUES[column]) { assertEnumCell({ locale, column, cell, where: at }); return; }
+      if (ENUM_VALUES[column]) { assertEnumCell({ locale, column, cell, where: at, expected: expectedRows ? expectedRows[rowIndex][column] : undefined }); return; }
       assert.ok(cell.text.length > 0, `${at}: the cell is empty; an absent value is stated as "—"`);
       if (expectedRows) {
         assert.equal(cell.text, String(expectedRows[rowIndex][column] ?? '—'),

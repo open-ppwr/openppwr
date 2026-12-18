@@ -142,7 +142,7 @@ requireMatch('Dockerfile names the Node interpreter as entrypoint', dockerfile, 
 // The build stage must stay on the same libc as the runtime, and the shipped tree must contain no
 // glibc-linked ELF. Without both, a native dependency would be resolved for glibc and the image would
 // fail to start on a deployment rather than in this build.
-requireMatch('Dockerfile musl build base', dockerfile, /^FROM\s+node:24-alpine@sha256:[a-f0-9]{64}\s+AS\s+build$/mu);
+requireMatch('Dockerfile musl build base', dockerfile, /^FROM\s+node:24(?:\.\d+\.\d+)?-alpine@sha256:[a-f0-9]{64}\s+AS\s+build$/mu);
 requireMatch('Dockerfile refuses glibc-linked binaries in the shipped tree', dockerfile, /scanelf\s+--recursive\s+--nobanner\s+--format\s+'%i %F'\s+\/workspace[\s\S]*?grep\s+'ld-linux'/u);
 requireMatch('Dockerfile numeric non-root runtime', dockerfile, /^USER\s+65532:65532\s*$/mu);
 requireMatch('Dockerfile version label', dockerfile, /org\.opencontainers\.image\.version="\$OPENPPWR_VERSION"/u);

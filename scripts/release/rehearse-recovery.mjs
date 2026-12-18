@@ -111,6 +111,8 @@ async function startApp({ runtimeUrl, authUrl, workerUrl, bootstrapToken, storag
   const pool = new Pool({ connectionString: runtimeUrl, max: 4 });
   const authPool = authUrl ? new Pool({ connectionString: authUrl, max: 2 }) : undefined;
   const workerPool = workerUrl ? new Pool({ connectionString: workerUrl, max: 2 }) : undefined;
+  // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
+  process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
   const app = createApp({ pool, authPool, bootstrapToken, storageRoot });
   const server = await new Promise((resolveServer) => {
     const instance = app.listen(0, '127.0.0.1', () => resolveServer(instance));

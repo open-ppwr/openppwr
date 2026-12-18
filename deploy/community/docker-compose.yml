@@ -32,7 +32,7 @@ x-app: &app
 
 services:
   postgres:
-    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: postgres:18.7-alpine@sha256:75dcac3dfb1cd01ca3536910bbc84128759362f8b118bf8c55b38a94f68f3b73
     restart: unless-stopped
     environment:
       POSTGRES_DB: openppwr
@@ -68,7 +68,14 @@ services:
       options: {tag: "${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}.postgres"}
 
   clamav:
-    image: clamav/clamav:1.4@sha256:6b7c8e09559250f25b0184516b0a2ae805136e57485260e16c780c9fd6e6aba9
+    image: clamav/clamav:1.5.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
+    # Concurrent database reload is switched off deliberately. With it on, clamd loads a second copy of the
+    # whole signature set before dropping the first, which roughly doubles its resident memory for the width
+    # of every scheduled reload — on a host running this stack beside others, that is where the scanner
+    # gets killed rather than where it gets faster. The cost is that scanning pauses for the reload instead
+    # of overlapping it, which for an evidence queue that is idle most of the time is not a cost at all.
+    environment:
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
     restart: unless-stopped
     volumes:
       - clamav-data:/var/lib/clamav

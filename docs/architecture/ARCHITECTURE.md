@@ -45,7 +45,7 @@ Further packages will be added only with tests and ADRs where boundaries change.
 
 ## Deployment boundary
 
-One tenant per deployment. Community Public Beta serves exactly one tenant per installed stack: `/v1/bootstrap`
+One tenant per deployment. Community serves exactly one tenant per installed stack: `/v1/bootstrap`
 refuses to create a second, and the worker refuses to start — and, on a periodic recheck, refuses to keep
 working — when the database holds more than one. The boundary is enforced, not merely documented, because a
 worker holding one tenant's identity would silently leave every other tenant's evidence pending. The data model

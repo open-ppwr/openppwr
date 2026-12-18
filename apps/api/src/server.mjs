@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import express from 'express';
 import { appliedMigrationLevel, createPool } from '@openppwr/database';
 import { assertStrongSecrets, buildInfo } from '@openppwr/security';
+import { fixtureSwitchFinding } from './bootstrap-rule.mjs';
 import { createApp, demoProfileFinding, forbiddenPrivilegedVariables, migrationLevelFinding } from './app.mjs';
 
 const databaseUrl=process.env.OPENPPWR_DATABASE_URL;
@@ -74,6 +75,9 @@ if(forbidden.length){
 // only that the resource does not exist. See `demoProfileFinding` for why this direction is fatal.
 const demoFinding=demoProfileFinding(process.env);
 if(demoFinding?.fatal)throw new Error(demoFinding.message);
+// The test-fixture rule switch is refused outright on any deployment channel (see `fixtureSwitchFinding`).
+const fixtureFinding=fixtureSwitchFinding(process.env);
+if(fixtureFinding?.fatal)throw new Error(fixtureFinding.message);
 
 await assertConnectedPrincipal(pool,'openppwr_app','OPENPPWR_DATABASE_URL');
 await assertConnectedPrincipal(authPool,'openppwr_auth','OPENPPWR_AUTH_DATABASE_URL');

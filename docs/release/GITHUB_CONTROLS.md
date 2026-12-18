@@ -1,10 +1,17 @@
 # GitHub control preparation
 
-No source has been pushed to GitHub. This document states the controls the public repository is to be
-configured with, so that the posture is reviewable before it exists rather than inferred from it
-afterwards.
+The source was pushed to GitHub on 2026-08-02: `https://github.com/open-ppwr/openppwr` is public under
+Apache-2.0 and carries the annotated tag `v1.0.0`. This document states the controls the public
+repository is configured with, written before the repository existed so that the posture was reviewable
+in advance rather than inferred from it afterwards.
 
-After owner approval, organization owners must verify 2FA, owners-only visibility/delete/transfer,
+**Which of these controls are actually in force is not asserted here and cannot be read from this
+repository** — that requires an authenticated read of the organization's settings. The controls
+confirmed by the publication run are the protected `public-release` environment, which held a dispatch
+for approval by the required reviewer, and the `v1.0.0` tag policy. Everything else in the list below
+is **to be determined (2026-08-29)**.
+
+Organization owners must verify 2FA, owners-only visibility/delete/transfer,
 protected `main`, PR plus one approval, CODEOWNER review, stale approval dismissal, required checks,
 conversation resolution, blocked force-push/deletion, secret scanning/push protection, Dependabot,
 dependency review, CodeQL, private vulnerability reporting, minimal Actions permissions and a protected
@@ -92,7 +99,7 @@ right and not an implied consequence of publishing the image.
 
 ## Refusing to overwrite a published tag
 
-The publish step inspects `ghcr.io/open-ppwr/openppwr:1.0.0` and refuses to proceed if it resolves, and
+The publish step inspects `ghcr.io/open-ppwr/openppwr:1.1.1` and refuses to proceed if it resolves, and
 it refuses equally if the inspection fails in a way that does not prove absence. This is a check followed
 by an act, not registry-enforced immutability, and the distinction matters: between the inspection and
 the push, nothing in the registry itself prevents the tag appearing. What actually closes that window is

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "rule-package-1",
+  "packageId": "openppwr-demonstration",
+  "packageVersion": "2026.12.1",
+  "issuer": "OpenPPWR demonstration package — not maintained regulatory content",
+  "issuedAt": "2026-12-18T00:00:00.000Z",
+  "jurisdiction": "EU",
+  "rules": [
+    {
+      "ruleId": "DEMO-MASS-BALANCE",
+      "version": "1.0.1",
+      "sourceReference": "Data-quality check defined by this package. NOT a regulatory requirement: Regulation (EU) 2025/40 sets no tolerance for a packaging mass balance, and the tolerance below is an engineering value. The article reference marks the documentation duty the data would feed (Article 15: technical documentation of the producer, Annex VII), not a limit. DEMONSTRATION RULE: requires legal review before any use beyond demonstrating the mechanism.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-12-18",
+      "effectiveFrom": "2026-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.massBalanceVarianceRatio"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": ["sales", "grouped", "transport", "ecommerce", "reusable"] },
+      "checks": [
+        {
+          "id": "mass-balance",
+          "input": "derived.massBalanceVarianceRatio",
+          "operator": "lte",
+          "value": 0.005,
+          "explanationKey": "assessment.mass_balance.within_tolerance"
+        }
+      ],
+      "explanationKeys": ["assessment.mass_balance.within_tolerance"]
+    },
+    {
+      "ruleId": "DEMO-RECYCLED-CONSISTENCY",
+      "version": "1.0.1",
+      "sourceReference": "Data-quality check defined by this package. It compares a declared recycled share against the same quantity recomputed from the bill of materials. It is NOT a compliance calculation. Article 7(1) of Regulation (EU) 2025/40 sets minimum recycled content for the plastic parts of packaging, with thresholds of 30 / 10 / 30 / 35 % depending on the kind of packaging, applicable from 1 January 2030 or three years after the implementing act of Article 7(8) on the calculation and verification methodology, whichever is later; that act does not exist as of 2026-12-18. This rule checks none of those thresholds. DEMONSTRATION RULE: requires legal review before any use beyond demonstrating the mechanism.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-12-18",
+      "effectiveFrom": "2026-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.recycledShareDeviation"],
+      "requiredEvidence": ["RECYCLED_CONTENT_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": ["sales", "grouped", "ecommerce"] },
+      "checks": [
+        {
+          "id": "declaration-matches-components",
+          "input": "derived.recycledShareDeviation",
+          "operator": "lte",
+          "value": 1,
+          "explanationKey": "assessment.recycled_content.declaration_matches_components"
+        }
+      ],
+      "explanationKeys": ["assessment.recycled_content.declaration_matches_components"]
+    },
+    {
+      "ruleId": "DEMO-EMPTY-SPACE",
+      "version": "1.0.1",
+      "sourceReference": "Article 24(1) of Regulation (EU) 2025/40 sets a maximum empty space ratio of 50 % for grouped, transport and e-commerce packaging; the value 0.5 below is that figure, applied to a ratio this product computes from volumes the user entered. What is missing is the calculation methodology of Article 24(2), an implementing act that does not exist as of 2026-12-18, so a result is NOT an assessment of conformity. The obligation applies from 1 January 2030 or three years after that act, whichever is later; the effectiveFrom date of this package is a demonstration value and does not reflect it. DEMONSTRATION RULE: requires legal review before any use beyond demonstrating the mechanism.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 24",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-12-18",
+      "effectiveFrom": "2026-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.emptySpaceRatio"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": ["grouped", "transport", "ecommerce"] },
+      "checks": [
+        {
+          "id": "empty-space",
+          "input": "derived.emptySpaceRatio",
+          "operator": "lte",
+          "value": 0.5,
+          "explanationKey": "assessment.empty_space.maximum"
+        }
+      ],
+      "explanationKeys": ["assessment.empty_space.maximum"]
+    },
+    {
+      "ruleId": "DEMO-CONTAINMENT",
+      "version": "1.0.1",
+      "sourceReference": "Data-quality check defined by this package. Children that do not fit inside their parent are a data error, never a non-conformity; it is kept separate from the empty-space rule (Article 24) so one verdict never covers two causes. It states no requirement of the Regulation. DEMONSTRATION RULE: requires legal review before any use beyond demonstrating the mechanism.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 24",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-12-18",
+      "effectiveFrom": "2026-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "internal_data_quality_check",
+      "requiredInputs": ["derived.containmentRatio"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": ["grouped", "transport", "ecommerce"] },
+      "checks": [
+        {
+          "id": "children-fit-inside-parent",
+          "input": "derived.containmentRatio",
+          "operator": "lte",
+          "value": 1,
+          "explanationKey": "assessment.containment.children_fit"
+        }
+      ],
+      "explanationKeys": ["assessment.containment.children_fit"]
+    }
+  ]
+}
