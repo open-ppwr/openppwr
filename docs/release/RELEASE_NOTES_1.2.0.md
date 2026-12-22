@@ -55,6 +55,15 @@ carried out. See `docs/release/KNOWN_LIMITATIONS.md`.
 
 ## Known limitations of this release
 
+Added on 2026-12-22, after publication:
+
+- **1.2.0: loading the K1 package after packaging has been imported leaves eight rules without a result and blocks the dossier.** Evidence requirements are created only while packaging is imported, for the rules in force at that moment. The rules for Article 5(1), 5(4), 5(5) points (a), (b) and (c), Article 14 (two rules) and Article 16 then have no requirement to attach a file to, stay `UNKNOWN`, and each opens a gap. A review cannot be frozen and a dossier cannot be generated while a gap is open. The same happens when a new version of one of these rules takes effect. Installations that did not load the K1 package are not affected; it is not installed by default. Workaround for a new installation: load the package before importing packaging. The Article 16 rule still cannot be satisfied for packaging with components from more than one supplier.
+- **1.2.0: some K1 rules report a wrong result.** (a) Article 5(4) does not know the derogations that Article 70(3) keeps in force, Decision 2001/171/EC for glass and Decision 2009/292/EC for plastic crates and pallets, and reports `FAIL` above 100 mg/kg. (b) Both Article 14 rules ask for evidence when the review recorded that there are no environmental claims. (c) The Article 15(6) and 18(3) rules report `FAIL` when a detail has not been entered, where `UNKNOWN` is right. (d) The Article 15(8) rule does not accept a corrective measure taken before the product first recorded the failure. Check such a result against the text of the Regulation before acting on it.
+- **The table "What the product can record and check" in the 1.2.0 release notes is too favourable.** A later review found the errors above in obligations counted as recorded and checked, and duties the register did not list, among them Articles 26 to 28 (re-use systems and refill) and Article 55 (information for end users).
+- These points are to be corrected in 1.3.0.
+
+Known at publication:
+
 - The demonstration reset leaves re-use systems and micro-enterprise statements in place.
 - The statement on what a mandate leaves out cannot be corrected for the same start date; record a mandate with a later one.
 - The date on which a distributor makes packaging available is not recorded, so its verifications are not judged by date.
