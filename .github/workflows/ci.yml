@@ -18,6 +18,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The test database runs initdb, which gives up its administrator rights before it touches its directory. The
+      # workspace grants access to administrators only, so the account itself is granted it here.
+      - run: icacls "$env:GITHUB_WORKSPACE" /grant "${env:USERNAME}:(OI)(CI)F" /Q
+        shell: pwsh
       - run: npm ci
       - run: npm run full-gate
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
