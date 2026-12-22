@@ -109,9 +109,11 @@ const app=createApp({pool,authPool,maintenancePool,rotationPool});
 if(process.env.OPENPPWR_SERVE_WEB!=='false'){
   const webRoot=resolve(process.env.OPENPPWR_WEB_ROOT||'apps/web/dist/client');
   app.use(express.static(webRoot,{index:false,maxAge:'1h'}));
-  app.get('*',(_request,response)=>response.sendFile(resolve(webRoot,'index.html')));
+  app.get('/{*path}',(_request,response)=>response.sendFile(resolve(webRoot,'index.html')));
 }
-const server=app.listen(port,host,()=>console.log(`OpenPPWR listening on ${host}:${port}`));
+// Express 5 hands a failed listen (a port already in use) to this callback instead of emitting it, so a callback
+// that ignores its argument would report a server that never started.
+const server=app.listen(port,host,(error)=>{if(error)throw error;console.log(`OpenPPWR listening on ${host}:${port}`);});
 async function shutdown(signal){console.log(`OpenPPWR received ${signal}`);server.close(async()=>{await pool.end();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();}
 process.on('SIGTERM',()=>shutdown('SIGTERM'));
 process.on('SIGINT',()=>shutdown('SIGINT'));

@@ -122,6 +122,6 @@ failing on absent rows.
 
 ## Tests
 
-`scripts/acme/demo-reset.test.mjs` covers every refusal above, the dry run leaving data untouched, a
+`scripts/acme/demo-reset.integration.test.mjs` covers every refusal above, the dry run leaving data untouched, a
 confirmed reset clearing domain data while preserving identities and the tenant, and a repeat run
 succeeding.

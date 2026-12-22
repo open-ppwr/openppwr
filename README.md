@@ -2,7 +2,7 @@
 
 OpenPPWR Community is an open-core, self-hosted platform under active development for structuring packaging data, evidence, assessments, remediation and review dossiers.
 
-Current status: Community 1.1.1 (hotfix release) under Apache-2.0; the previous public release is 1.0.0. A transactional ACME reference E2E covers import, evidence, assessment, gaps, reassessment, frozen JSON/PDF/ZIP dossiers and audit verification in EN, PL and DE. The release gates are automated; the human security review recorded for this project covers version 1.0.0 only and was internal rather than third-party, so 1.1.1 has had no human security review; legal and German regulatory review remain outstanding with the risk accepted and disclosed in the product itself. What is and is not supported is stated in [known limitations](docs/release/KNOWN_LIMITATIONS.md), and the gates a release must pass in [release gates](docs/release/RELEASE_GATES.md).
+Current status: Community 1.2.0 under Apache-2.0; the previous public release is 1.1.1. A transactional ACME reference E2E covers import, evidence, assessment, gaps, reassessment, frozen JSON/PDF/ZIP dossiers and audit verification in EN, PL and DE. The release gates are automated; the human security review recorded for this project covers version 1.0.0 only and was internal rather than third-party, so 1.1.1 and 1.2.0 have had no human security review; legal and German regulatory review remain outstanding with the risk accepted and disclosed in the product itself. What is and is not supported is stated in [known limitations](docs/release/KNOWN_LIMITATIONS.md), and the gates a release must pass in [release gates](docs/release/RELEASE_GATES.md).
 
 OpenPPWR supports PPWR readiness and packaging compliance processes. It does not certify or guarantee legal compliance.
 
@@ -17,7 +17,8 @@ showing how the mechanism works.
 Results compare data entered in OpenPPWR with the rules loaded in that deployment. They are not a legal assessment and
 not a declaration of conformity. OpenPPWR does **not**:
 
-- produce the technical documentation required by Annex VII of the Regulation, or the EU declaration of conformity of Annex VIII;
+- judge whether the technical documentation of Annex VII or the EU declaration of conformity of Annex VIII is right: since 1.2.0 it
+  assembles both from what you record and names what is missing, and the declaration remains yours;
 - generate, verify or print the labels of Article 12, or any harmonised label;
 - register producers, report to or file with any extended-producer-responsibility scheme, or interface with BDO or any national register;
 - verify supplier declarations beyond recording that a document was reviewed;

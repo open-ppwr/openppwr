@@ -23,6 +23,22 @@ export const RULE_LIFECYCLE_STATUSES = Object.freeze(['draft', 'approved', 'with
 // the database, because from there it would fail on real packaging records and look like a data defect.
 export const SUPPORTED_RULE_OPERATORS = Object.freeze(['eq', 'neq', 'gte', 'gt', 'lte', 'lt', 'includes']);
 
+// Applicability conditions on the inputs of an assessment (`applicability.inputConditions`).
+//
+// A condition is data, not code: an input name, an operator from the closed list below and a literal. There is
+// no expression language, no evaluation of strings and no reference to anything but the input of the one
+// packaging being assessed. The operators are the ones a check may use, so a rule author learns one list.
+//
+// What a condition decides is deliberately three-valued, because the data it reads is. An input that is null,
+// absent or empty is UNRESOLVED, and an unresolved condition never takes a rule out of scope: whether the
+// rule applies is not known, so the rule is evaluated and answers UNKNOWN (the condition input must be in
+// `requiredInputs`, which validation enforces, so the engine reports it as missing). NOT_APPLICABLE needs a
+// positive finding that the condition does not hold. Anything that cannot be compared with certainty - a
+// string where a boolean was expected, a non-number for `gte` - is unresolved too, never "does not hold":
+// the only way to remove an obligation from a packaging is to know that it does not apply.
+export const SUPPORTED_CONDITION_OPERATORS = SUPPORTED_RULE_OPERATORS;
+export const APPLICABILITY_KEYS = Object.freeze(['countries', 'packagingTypes', 'inputConditions']);
+
 const PACKAGE_REQUIRED_FIELDS = Object.freeze(['schemaVersion', 'packageId', 'packageVersion', 'issuer', 'issuedAt', 'jurisdiction', 'rules']);
 const RULE_REQUIRED_FIELDS = Object.freeze([
   'ruleId', 'version', 'sourceReference', 'legalBasis', 'publicationDate', 'effectiveFrom',
@@ -122,6 +138,104 @@ function validateCheck(check, ruleId, seen) {
   };
 }
 
+function validateInputCondition(condition, ruleId, seen, declaredInputs) {
+  if (!isPlainObject(condition)) fail('RULE_CONDITION_INVALID', `Rule ${ruleId} has an input condition that is not an object.`, { ruleId });
+  for (const field of ['id', 'input', 'operator']) {
+    if (typeof condition[field] !== 'string' || condition[field].length === 0) {
+      fail('RULE_CONDITION_INVALID', `Rule ${ruleId} has an input condition missing ${field}.`, { ruleId });
+    }
+  }
+  if (!SUPPORTED_CONDITION_OPERATORS.includes(condition.operator)) {
+    fail('RULE_CONDITION_OPERATOR_UNSUPPORTED', `Rule ${ruleId} condition ${condition.id} uses operator ${condition.operator}, which this version cannot evaluate.`, { ruleId, conditionId: condition.id, operator: condition.operator });
+  }
+  if (seen.has(condition.id)) fail('RULE_CONDITION_DUPLICATE', `Rule ${ruleId} declares input condition ${condition.id} twice.`, { ruleId, conditionId: condition.id });
+  seen.add(condition.id);
+  if (!declaredInputs.has(condition.input)) {
+    // A rule that is conditioned on something it does not ask for is inconsistent: when the input is
+    // missing the engine would not name it, and the rule would silently be evaluated as if applicable.
+    fail('RULE_CONDITION_INPUT_UNDECLARED', `Rule ${ruleId} condition ${condition.id} reads ${condition.input}, which is not in requiredInputs.`, { ruleId, conditionId: condition.id, input: condition.input });
+  }
+  const value = condition.value;
+  const numeric = ['gte', 'gt', 'lte', 'lt'].includes(condition.operator);
+  // null is excluded on purpose: a null input is "unknown", so a condition against null could never be decided.
+  const literal = typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+  if (!literal || (numeric && typeof value !== 'number')) {
+    fail('RULE_CONDITION_INVALID', `Rule ${ruleId} condition ${condition.id} needs a ${numeric ? 'finite number' : 'string, boolean or finite number'} as value.`, { ruleId, conditionId: condition.id });
+  }
+  return { id: condition.id, input: condition.input, operator: condition.operator, value };
+}
+
+function validateApplicability(applicability, ruleId, declaredInputs) {
+  if (!isPlainObject(applicability)) fail('RULE_SCHEMA_INVALID', `Rule ${ruleId} has an invalid applicability block.`, { ruleId });
+  // An unknown key is refused instead of ignored. A misspelt `inputCondition` would otherwise be dropped
+  // without a word and the rule would apply to every packaging, which is the defect this block exists to end.
+  const unknown = Object.keys(applicability).filter((key) => !APPLICABILITY_KEYS.includes(key));
+  if (unknown.length) fail('RULE_APPLICABILITY_KEY_UNKNOWN', `Rule ${ruleId} applicability has unknown keys: ${unknown.join(', ')}.`, { ruleId, keys: unknown });
+  const countries = applicability.countries ?? [];
+  const packagingTypes = applicability.packagingTypes ?? [];
+  const conditions = applicability.inputConditions ?? [];
+  if (!Array.isArray(countries) || !Array.isArray(packagingTypes) || !Array.isArray(conditions)) {
+    fail('RULE_SCHEMA_INVALID', `Rule ${ruleId} applicability lists must be arrays.`, { ruleId });
+  }
+  const seen = new Set();
+  const inputConditions = conditions.map((condition) => validateInputCondition(condition, ruleId, seen, declaredInputs));
+  return {
+    countries: countries.map(String),
+    packagingTypes: packagingTypes.map(String),
+    // Emitted only when present, so the canonical form (and digest) of a rule without conditions is unchanged.
+    ...(inputConditions.length ? { inputConditions } : {}),
+  };
+}
+
+function conditionComparison(actual, operator, expected) {
+  // Returns true, false, or null when the comparison cannot be made with certainty.
+  switch (operator) {
+    case 'eq': return typeof actual === typeof expected ? actual === expected : null;
+    case 'neq': return typeof actual === typeof expected ? actual !== expected : null;
+    case 'gte': case 'gt': case 'lte': case 'lt': {
+      if (typeof actual !== 'number' || !Number.isFinite(actual)) return null;
+      if (operator === 'gte') return actual >= expected;
+      if (operator === 'gt') return actual > expected;
+      if (operator === 'lte') return actual <= expected;
+      return actual < expected;
+    }
+    case 'includes': return Array.isArray(actual) ? actual.includes(expected) : null;
+    default: fail('RULE_CONDITION_OPERATOR_UNSUPPORTED', `Unsupported condition operator: ${operator}`, { operator });
+  }
+  return null;
+}
+
+// Evaluates `applicability.inputConditions` against the input of one packaging. All conditions must hold
+// (conjunction); the result is:
+//   NOT_MET     at least one condition is definitely false: the rule does not apply (reported even if another
+//               condition is unresolved, because a conjunction with a false member is false);
+//   UNRESOLVED  none is false, at least one cannot be decided: the rule's applicability is not known;
+//   MET         every condition holds, or there are none.
+// `failed` lists the conditions that are definitely false and `unresolvedInputs` the inputs that could not
+// be read, so the caller can make a rule report them as missing.
+export function evaluateInputConditions(applicability, input = {}) {
+  const conditions = Array.isArray(applicability?.inputConditions) ? applicability.inputConditions : [];
+  const evaluated = conditions.map((condition) => {
+    const actual = input?.[condition.input];
+    const unset = actual === undefined || actual === null || actual === '';
+    const holds = unset ? null : conditionComparison(actual, condition.operator, condition.value);
+    return {
+      conditionId: condition.id,
+      input: condition.input,
+      operator: condition.operator,
+      expected: condition.value,
+      actual: unset ? null : actual,
+      state: holds === null ? 'UNRESOLVED' : (holds ? 'HOLDS' : 'DOES_NOT_HOLD'),
+    };
+  });
+  const failed = evaluated.filter((item) => item.state === 'DOES_NOT_HOLD');
+  const unresolved = evaluated.filter((item) => item.state === 'UNRESOLVED');
+  let status = 'MET';
+  if (failed.length) status = 'NOT_MET';
+  else if (unresolved.length) status = 'UNRESOLVED';
+  return { status, conditions: evaluated, failed, unresolvedInputs: [...new Set(unresolved.map((item) => item.input))] };
+}
+
 function validateRule(rule, index) {
   if (!isPlainObject(rule)) fail('RULE_SCHEMA_INVALID', `Rule at position ${index} is not an object.`);
   const missing = RULE_REQUIRED_FIELDS.filter((field) => rule[field] === undefined || rule[field] === null);
@@ -152,17 +266,11 @@ function validateRule(rule, index) {
     // produce, so it is refused at the door rather than rendered.
     fail('RULE_WITHOUT_CHECKS', `Rule ${rule.ruleId} declares no checks and would pass everything.`, { ruleId: rule.ruleId });
   }
-  if (!isPlainObject(rule.applicability)) fail('RULE_SCHEMA_INVALID', `Rule ${rule.ruleId} has an invalid applicability block.`, { ruleId: rule.ruleId });
-
-  const countries = rule.applicability.countries ?? [];
-  const packagingTypes = rule.applicability.packagingTypes ?? [];
-  if (!Array.isArray(countries) || !Array.isArray(packagingTypes)) {
-    fail('RULE_SCHEMA_INVALID', `Rule ${rule.ruleId} applicability lists must be arrays.`, { ruleId: rule.ruleId });
-  }
+  const declaredInputs = new Set(rule.requiredInputs.map(String));
+  const applicability = validateApplicability(rule.applicability, rule.ruleId, declaredInputs);
 
   const seenChecks = new Set();
   const checks = rule.checks.map((check) => validateCheck(check, rule.ruleId, seenChecks));
-  const declaredInputs = new Set(rule.requiredInputs.map(String));
   for (const check of checks) {
     if (!declaredInputs.has(check.input)) {
       // Without this the rule silently evaluates an absent field: `compare(undefined, 'gte', 30)` is
@@ -185,7 +293,7 @@ function validateRule(rule, index) {
     precedence: Number.isFinite(Number(rule.precedence)) ? Number(rule.precedence) : 0,
     requiredInputs: rule.requiredInputs.map(String),
     requiredEvidence: rule.requiredEvidence.map(String),
-    applicability: { countries: countries.map(String), packagingTypes: packagingTypes.map(String) },
+    applicability,
     checks,
     explanationKeys: Array.isArray(rule.explanationKeys) ? rule.explanationKeys.map(String) : checks.map((check) => check.explanationKey),
   };

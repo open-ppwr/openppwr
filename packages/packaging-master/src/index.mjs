@@ -279,3 +279,1208 @@ function lineMassGrams(line) {
 export function compareVersions(a,b){const keys=['name','status','validFrom','validTo','changeReason','dataClassification'];const changes=[];for(const key of keys)if(JSON.stringify(a?.[key])!==JSON.stringify(b?.[key]))changes.push({field:key,from:a?.[key],to:b?.[key]});const al=a?.lines||[],bl=b?.lines||[];const map=x=>new Map(x.map(l=>[l.componentCode,l]));const am=map(al),bm=map(bl);for(const [k,v] of bm)if(!am.has(k))changes.push({field:'component',componentCode:k,type:'added',to:v});for(const [k,v] of am)if(!bm.has(k))changes.push({field:'component',componentCode:k,type:'removed',from:v});return changes;}
 export const PACKAGING_STATUSES=['draft','in_review','demo_reviewed','approved','superseded','rejected','archived'];
 export function canApprove(record){return record?.dataClassification==='PRODUCTION_APPROVED'&&record?.status==='in_review';}
+
+// ---------------------------------------------------------------------------------------------------------
+// Substances, environmental claims and identification: the inputs of the K1 rule package.
+//
+// One rule above every function below: **no data is null, never 0 and never false.** The assessment engine
+// compares with `lte` and `lt`, and zero satisfies both, so a figure that defaults to zero turns a packaging
+// nobody has tested into a packaging that passes. Null is what a rule's `requiredInputs` reads as missing; the
+// result is UNKNOWN and a gap that names the input. A zero in this file is always a value somebody reported.
+//
+// These functions only calculate. They read no database and apply no legal threshold except where an input is
+// meaningless without it (see `classifyBounds`); the comparison with the limit stays in the rule package.
+
+// Concentration units a laboratory report may use, as a factor to mg/kg. ppm is mg/kg and ppb is ug/kg by
+// definition; they are listed separately because the stored unit is the one the report used.
+const CONCENTRATION_TO_MG_PER_KG = Object.freeze({
+  'mg/kg': 1,
+  ppm: 1,
+  'ug/kg': 0.001,
+  ppb: 0.001,
+  'g/kg': 1000,
+  percent_mass: 10000,
+});
+
+export const CONCENTRATION_UNITS = Object.freeze(Object.keys(CONCENTRATION_TO_MG_PER_KG));
+
+// Legal figures this file needs in order to classify an interval. They are copies of what the K1 rule package
+// carries, kept here because an interval (a result "below 5") cannot be turned into a single comparable number
+// without knowing which side of the limit it lies on.
+export const SUBSTANCE_LIMITS = Object.freeze({
+  heavyMetalsSumMgPerKg: 100, // Article 5(4): must not exceed, so 100 passes
+  pfasSinglePpb: 25, // Article 5(5)(a): at or above is prohibited, so 25 fails
+  pfasTargetedSumPpb: 250, // Article 5(5)(b)
+  pfasTotalPpm: 50, // Article 5(5)(c)
+});
+
+export const HEAVY_METALS = Object.freeze(['lead', 'cadmium', 'mercury', 'hexavalent_chromium']);
+
+// Crystal glass derogation of Delegated Decision (EU) 2026/1948: until the end of 2029; manufacture of
+// packaging with lead only until the end of 2028.
+export const CRYSTAL_GLASS_DEROGATION = Object.freeze({ endsOn: '2029-12-31', leadManufactureEndsOn: '2028-12-31' });
+
+export function convertConcentration(value, fromUnit, toUnit) {
+  const from = CONCENTRATION_TO_MG_PER_KG[fromUnit];
+  const to = CONCENTRATION_TO_MG_PER_KG[toUnit];
+  if (from === undefined || to === undefined) {
+    throw Object.assign(new Error(`Unsupported concentration unit: ${from === undefined ? fromUnit : toUnit}`), { code: 'CONCENTRATION_UNIT_UNSUPPORTED' });
+  }
+  const number = Number(value);
+  if (value === null || value === undefined || !Number.isFinite(number) || number < 0) {
+    throw Object.assign(new Error('Concentration must be a non-negative number.'), { code: 'CONCENTRATION_INVALID' });
+  }
+  return Number(((number * from) / to).toFixed(9));
+}
+
+// The interval a reported result stands for, in `unit`. An exact result is a point; a result below the detection
+// limit is [0, limit], and nothing narrower may be inferred from it. Returns null when the row cannot be used:
+// an unusable row makes the figure indeterminate, it is never skipped, because skipping a row changes the sum.
+function resultInterval(row, unit) {
+  const qualifier = row?.valueQualifier ?? row?.value_qualifier ?? null;
+  const rowUnit = row?.valueUnit ?? row?.value_unit ?? null;
+  if (!CONCENTRATION_TO_MG_PER_KG[rowUnit]) return null;
+  const value = row?.value === null || row?.value === undefined ? null : Number(row.value);
+  const limit = (row?.detectionLimit ?? row?.detection_limit) === null || (row?.detectionLimit ?? row?.detection_limit) === undefined
+    ? null
+    : Number(row.detectionLimit ?? row.detection_limit);
+  try {
+    if (qualifier === 'below_detection_limit') {
+      if (!(limit > 0)) return null;
+      return { lower: 0, upper: convertConcentration(limit, rowUnit, unit) };
+    }
+    if (qualifier === 'measured' || qualifier === 'declared') {
+      if (value === null || !(value >= 0)) return null;
+      const converted = convertConcentration(value, rowUnit, unit);
+      return { lower: converted, upper: converted };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+// A result is current when no other row supersedes it and it has not expired on the assessment date. An expired
+// result is ignored, and ignoring it can only leave a hole, which reads as null: the safe direction.
+function currentResults(rows, atDate) {
+  const superseded = new Set();
+  for (const row of rows) {
+    const target = row?.supersedesId ?? row?.supersedes_id ?? null;
+    if (target) superseded.add(target);
+  }
+  return rows.filter((row) => {
+    if (superseded.has(row.id)) return false;
+    const expires = dateOnly(row?.expiresOn ?? row?.expires_on ?? null);
+    return !(expires && expires < atDate);
+  });
+}
+
+function dateOnly(value) {
+  if (value === null || value === undefined) return null;
+  // A DATE column arrives from the driver as local midnight, so its calendar day is read from the local
+  // components; going through `toISOString` would shift it by a day in any zone east of UTC.
+  if (value instanceof Date) {
+    if (Number.isNaN(value.valueOf())) return null;
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  }
+  return String(value).slice(0, 10);
+}
+
+// The assessment date is an instant, and its calendar day is the UTC day, the same convention the rule
+// selection uses for `effective_from` and `effective_to`.
+function atDateOf(at) {
+  const instant = at instanceof Date ? at : new Date(at);
+  return Number.isNaN(instant.valueOf()) ? new Date().toISOString().slice(0, 10) : instant.toISOString().slice(0, 10);
+}
+
+// Turns an interval into the single number a rule can compare, or null. `passes` is the rule's own test.
+//   * the upper end passes   -> the whole interval passes; emit the upper end (a number that passes)
+//   * the lower end fails    -> the whole interval fails; emit the lower end (a number that fails)
+//   * otherwise              -> the result is inconclusive; emit null, which is UNKNOWN, not PASS and not FAIL
+// A "below the detection limit" result whose limit lies above the legal limit therefore proves nothing.
+function classifyBounds(lower, upper, passes) {
+  if (lower === null || upper === null) return null;
+  if (passes(upper)) return Number(upper.toFixed(6));
+  if (!passes(lower)) return Number(lower.toFixed(6));
+  return null;
+}
+
+function maxOf(values) {
+  return values.reduce((best, value) => (best === null || value > best ? value : best), null);
+}
+
+// Article 5(4): the sum of lead, cadmium, mercury and hexavalent chromium, read per packaging component, and the
+// highest sum over the components. `componentIds` is the set of components the packaging is made of (its bill of
+// materials): a component with no result for any one of the four metals makes the whole figure indeterminate,
+// because the highest sum over some of the components is not the highest sum.
+export function computeHeavyMetals({ componentIds = [], results = [], at = new Date() } = {}) {
+  const atDate = atDateOf(at);
+  const components = [...new Set(componentIds.filter(Boolean))];
+  if (!components.length) return indeterminateMetals('no_components');
+  const current = currentResults(results, atDate);
+
+  const perComponent = [];
+  const missing = [];
+  for (const componentId of components) {
+    let lower = 0;
+    let upper = 0;
+    for (const metal of HEAVY_METALS) {
+      const rows = current.filter((row) => (row.componentId ?? row.component_id) === componentId && row.metal === metal);
+      if (!rows.length) { missing.push(`${componentId}:${metal}`); continue; }
+      const intervals = rows.map((row) => resultInterval(row, 'mg/kg'));
+      if (intervals.some((interval) => interval === null)) return indeterminateMetals('result_unusable', [`${componentId}:${metal}`]);
+      // Several current rows for one metal (none supersedes another) are read worst case: the highest bound.
+      lower += maxOf(intervals.map((interval) => interval.lower));
+      upper += maxOf(intervals.map((interval) => interval.upper));
+    }
+    perComponent.push({ componentId, lowerMgPerKg: Number(lower.toFixed(6)), upperMgPerKg: Number(upper.toFixed(6)) });
+  }
+  if (missing.length) return indeterminateMetals('metal_result_missing', missing.sort());
+
+  const lowest = maxOf(perComponent.map((entry) => entry.lowerMgPerKg));
+  const highest = maxOf(perComponent.map((entry) => entry.upperMgPerKg));
+  const sum = classifyBounds(lowest, highest, (x) => x <= SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg);
+  return {
+    sumMgPerKg: sum,
+    status: sum === null ? 'INDETERMINATE' : 'COMPUTED',
+    indeterminateReason: sum === null ? 'sum_straddles_limit' : null,
+    missing: [],
+    perComponent,
+  };
+}
+
+function indeterminateMetals(reason, missing = []) {
+  return { sumMgPerKg: null, status: 'INDETERMINATE', indeterminateReason: reason, missing, perComponent: [] };
+}
+
+// Article 5(5): three PFAS figures, only for packaging recorded as food contact. `foodContact` is three-valued:
+// anything other than the boolean true yields null figures. Unknown is not "no" (the limits would then be
+// skipped for packaging nobody classified) and not "yes" (a figure would be invented for packaging outside the
+// scope).
+//
+// Which packaging the limits apply to is decided by the rules, not here: from PFAS rule version 2.0.0 on, the
+// rule carries `applicability.inputConditions` on `substances.foodContact` (NOT_APPLICABLE when false, UNKNOWN
+// when not established). This guard is deliberately kept anyway, as defence in depth. Rule 1.0.0 has no
+// condition, and a deployment that holds only that version would read a figure for a packaging recorded as not
+// food contact as FAIL; with the guard the figure is null and the answer is UNKNOWN. Computing figures
+// unconditionally would make that case worse, not better, so it is not done.
+//
+//   single   highest single-PFAS result by targeted analysis, ppb
+//   sum      highest per-sample sum of PFAS by targeted analysis, ppb (a laboratory-reported `targeted_sum`)
+//   total    PFAS including polymeric PFAS, ppm: an organic-fluorine (pyrolysis) result when there is one, else
+//            a total-fluorine result used as the upper bound it is. Total fluorine is not PFAS: a value above
+//            the limit proves nothing and is never emitted.
+//
+// Results for one substance in one sample that disagree across the limit are a question for a person, so the
+// figure is null. Results that do not disagree are read worst case.
+export function computePfas({ foodContact = null, results = [], at = new Date() } = {}) {
+  const none = (reason) => ({ singleMaxPpb: null, targetedSumPpb: null, totalPpm: null, status: 'NOT_COMPUTED', reason });
+  if (foodContact !== true) return none(foodContact === false ? 'not_food_contact' : 'food_contact_not_established');
+  const atDate = atDateOf(at);
+  const current = currentResults(results, atDate);
+
+  const single = pfasFigure(current.filter((row) => row.analysis_type === 'single_pfas' || row.analysisType === 'single_pfas'), 'ppb', SUBSTANCE_LIMITS.pfasSinglePpb,
+    (row) => `${row.sampleId ?? row.sample_id}\u001f${(row.substanceName ?? row.substance_name ?? '').toLowerCase()}`);
+  const sum = pfasFigure(current.filter((row) => (row.analysisType ?? row.analysis_type) === 'targeted_sum'), 'ppb', SUBSTANCE_LIMITS.pfasTargetedSumPpb,
+    (row) => `${row.sampleId ?? row.sample_id}`);
+
+  // Per sample, an organic-fluorine result is more specific than total fluorine and replaces it.
+  const typeOf = (row) => row.analysisType ?? row.analysis_type;
+  const sampleOf = (row) => row.sampleId ?? row.sample_id;
+  const organic = current.filter((row) => typeOf(row) === 'organic_fluorine');
+  const organicSamples = new Set(organic.map(sampleOf));
+  const totalRows = [
+    ...organic,
+    ...current.filter((row) => typeOf(row) === 'total_fluorine' && !organicSamples.has(sampleOf(row))),
+  ];
+  const total = pfasFigure(totalRows, 'ppm', SUBSTANCE_LIMITS.pfasTotalPpm, (row) => `${sampleOf(row)}`, (row) => typeOf(row) === 'total_fluorine');
+
+  return { singleMaxPpb: single, targetedSumPpb: sum, totalPpm: total, status: 'COMPUTED', reason: null };
+}
+
+// One figure from the rows of one analysis kind: group the rows that describe the same thing, refuse a group
+// whose rows disagree across the limit, read each group worst case, then take the worst group.
+// `upperBoundOnly` marks total fluorine, whose value bounds PFAS from above and says nothing from below.
+function pfasFigure(rows, unit, limit, groupKey, upperBoundOnly = () => false) {
+  if (!rows.length) return null;
+  const passes = (x) => x < limit;
+  const groups = new Map();
+  for (const row of rows) {
+    const interval = resultInterval(row, unit);
+    if (interval === null) return null;
+    const bounded = upperBoundOnly(row) ? { lower: 0, upper: interval.upper } : interval;
+    const key = groupKey(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(bounded);
+  }
+  const lowers = [];
+  const uppers = [];
+  for (const intervals of groups.values()) {
+    // Disagreement: one result clears the limit and another does not.
+    if (intervals.some((a) => passes(a.upper)) && intervals.some((b) => !passes(b.lower))) return null;
+    lowers.push(maxOf(intervals.map((x) => x.lower)));
+    uppers.push(maxOf(intervals.map((x) => x.upper)));
+  }
+  return classifyBounds(maxOf(lowers), maxOf(uppers), passes);
+}
+
+// Article 14: the environmental claims register of one packaging.
+//
+// Counts exist only for a register that was reviewed, and a review is stale once a claim has been recorded after
+// it. An empty register that nobody attested to is not "no claims": reviewed is null and so are both counts,
+// which yields UNKNOWN. A reviewed empty register gives 0 and 0, which is a real answer.
+//   notBeyondMinimum  claims not explicitly declared beyond the minimum, or lacking the reference to the minimum
+//                     requirement or to the criterion or method (point (a))
+//   missingScope      claims whose scope is none of the three the text names (point (b)); a claim limited to a
+//                     part of the unit counts as stated even with no named part, because the text requires only
+//                     that the claim specify whether it relates to the unit, a part or all packaging
+export function computeEnvironmentalClaims({ claims = [], reviews = [], changes = [] } = {}) {
+  const times = reviews.map((review) => new Date(review?.reviewedAt ?? review?.reviewed_at ?? NaN).valueOf()).filter(Number.isFinite);
+  const latestReview = times.length ? Math.max(...times) : null;
+  // `claims` holds the claims that still stand; `changes` carries the moment each withdrawal happened. Both
+  // make a review stale, because a review attests to what was claimed at the time it was made. Withdrawals have
+  // to be passed in separately: a withdrawn claim is by definition not among the current ones, so its timestamp
+  // is nowhere in `claims`, and a packaging whose only claim was withdrawn would otherwise keep reporting the
+  // review that examined the claim it no longer makes.
+  const changedAt = changes
+    .map((change) => new Date(change?.changedAt ?? change?.changed_at ?? NaN).valueOf())
+    .filter(Number.isFinite);
+  const stale = latestReview !== null && (
+    claims.some((claim) => new Date(claim?.createdAt ?? claim?.created_at ?? NaN).valueOf() > latestReview)
+    || changedAt.some((time) => time > latestReview)
+  );
+  if (latestReview === null || stale) {
+    return { reviewed: null, notBeyondMinimumCount: null, missingScopeCount: null, status: latestReview === null ? 'NOT_REVIEWED' : 'REVIEW_STALE' };
+  }
+  const filled = (value) => typeof value === 'string' && value.trim().length > 0;
+  const scopes = ['packaging_unit', 'part_of_packaging_unit', 'all_packaging_of_operator'];
+  let notBeyondMinimumCount = 0;
+  let missingScopeCount = 0;
+  for (const claim of claims) {
+    const beyond = (claim?.declaredBeyondMinimum ?? claim?.declared_beyond_minimum) === true;
+    const minimum = claim?.minimumRequirementReference ?? claim?.minimum_requirement_reference;
+    const method = claim?.criterionOrMethodReference ?? claim?.criterion_or_method_reference;
+    if (!beyond || !filled(minimum) || !filled(method)) notBeyondMinimumCount += 1;
+    if (!scopes.includes(claim?.scope)) missingScopeCount += 1;
+  }
+  return { reviewed: true, notBeyondMinimumCount, missingScopeCount, status: 'COMPUTED' };
+}
+
+// Article 15(5). True when a type, batch, serial or other identification element is recorded on the packaging,
+// or in an accompanying document together with the reason the packaging cannot bear it. A data carrier does NOT
+// satisfy it: Article 15(5) names no carrier, unlike Article 15(6). False when elements are recorded and none
+// qualifies (this is a statement about recorded data, and it fails the rule); null when none is recorded.
+export function computeIdentification({ elements = [] } = {}) {
+  if (!elements.length) return { declared: null, status: 'NOT_RECORDED' };
+  const filled = (value) => typeof value === 'string' && value.trim().length > 0;
+  const satisfied = elements.some((element) => {
+    if (!filled(element?.element)) return false;
+    const medium = element?.medium;
+    if (medium === 'on_packaging') return true;
+    if (medium === 'accompanying_document') return filled(element?.accompanyingDocumentReason ?? element?.accompanying_document_reason);
+    return false;
+  });
+  return { declared: satisfied, status: satisfied ? 'SATISFIED' : 'NOT_SATISFIED' };
+}
+
+// Article 15(6). `links` are the manufacturer links of the packaging in force on the assessment date, each with
+// the party's name data and postal address, where the details appear, and whether the postal address is the
+// single point at which the manufacturer can be contacted (`singlePointOfContact`, migration 048).
+//
+//   true   a link names the party, gives a whole postal address, says where the details appear, and the address is
+//          stated to be the single point of contact
+//   false  a manufacturer is linked and no link qualifies: the data is incomplete, or every otherwise complete
+//          link states that its address is NOT the single point of contact
+//   null   no manufacturer is linked, or a link is otherwise complete and the single point of contact has not
+//          been stated. Not stated is neither true nor false: the Article asks for it, so the answer is UNKNOWN
+//          until somebody records it (the statement lives in `economic_operator_contact_points`)
+//
+// Migration 045 refuses the manufacturer role to a party without a postal address, so the address is rechecked
+// here only as a boundary.
+export function computeManufacturerDetails({ links = [] } = {}) {
+  if (!links.length) return { complete: null, status: 'NO_MANUFACTURER' };
+  const filled = (value) => typeof value === 'string' && value.trim().length > 0;
+  const otherwiseComplete = links.filter((link) => (
+    (filled(link?.legalName) || filled(link?.registeredTradeName) || filled(link?.trademark))
+    && filled(link?.addressLine) && filled(link?.city) && filled(link?.countryCode)
+    && ['on_packaging', 'in_code'].includes(link?.detailsLocation)));
+  if (otherwiseComplete.length === 0) return { complete: false, status: 'INCOMPLETE' };
+  if (otherwiseComplete.some((link) => link?.singlePointOfContact === true)) return { complete: true, status: 'COMPLETE' };
+  if (otherwiseComplete.some((link) => link?.singlePointOfContact !== false)) {
+    return { complete: null, status: 'SINGLE_POINT_OF_CONTACT_NOT_STATED' };
+  }
+  return { complete: false, status: 'NOT_SINGLE_POINT_OF_CONTACT' };
+}
+
+// The Article 5(4) limit as the rule version 2.0.0 reads it: `true` when it applies without the crystal glass
+// derogation on the assessment date, `null` otherwise. NEVER false. The engine turns a false input into a failed
+// check, and a crystal glass packaging inside the derogation is not non-compliant with the limit, it is outside
+// it. Null gives UNKNOWN naming the input, which is the only honest answer there.
+//
+// True: recorded as not crystal glass; or crystal glass for which the derogation does not apply (after its last
+// day, conditions of Articles 5b and 5c recorded as not met, or manufactured after the last day on which lead may
+// be introduced; crystal glass is lead glass, so every crystal packaging is treated as containing lead).
+// Null: the derogation applies, or it is not recorded whether the packaging is crystal glass, or it is crystal
+// glass and the conditions are not established. Partly crystal packaging counts as crystal glass packaging in
+// full; whether the derogation shelters its non-crystal parts is open for legal review.
+export function computeHeavyMetalsLimitEnforceable({ crystalGlass = null, conditionsMet = null, manufacturedOn = null, at = new Date() } = {}) {
+  if (crystalGlass === null || crystalGlass === undefined) return null;
+  if (crystalGlass === 'none') return true;
+  if (crystalGlass !== 'partial' && crystalGlass !== 'entire') return null;
+  const atDate = atDateOf(at);
+  if (atDate > CRYSTAL_GLASS_DEROGATION.endsOn) return true;
+  if (conditionsMet === false) return true;
+  const made = dateOnly(manufacturedOn);
+  if (made && made > CRYSTAL_GLASS_DEROGATION.leadManufactureEndsOn) return true;
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Derived inputs of Articles 15 to 21 (input contract of 2026-12-21).
+//
+// Every function below is pure: records in, values out, no reads. A value the product does not have is null and
+// never 0 or false, because the engine cannot tell "no data" from "measured zero", and a false that means
+// "unknown" would turn an absent record into a finding against the operator. False is returned only as a
+// statement about records that exist and do not satisfy the Article.
+// ---------------------------------------------------------------------------------------------------------
+
+const isFilled = (value) => typeof value === 'string' && value.trim().length > 0;
+
+// Rows that no other row replaced. The service reads the `*_current` views, so this is a boundary guard for a
+// caller that hands over raw rows: a corrected record and its correction must never both be counted.
+function currentRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const replaced = new Set(list.map((row) => row?.supersedesId ?? null).filter(Boolean));
+  return list.filter((row) => row && !replaced.has(row.id));
+}
+
+// Calendar years added to a date, clamping 29 February to 28 February the way PostgreSQL does, so this agrees
+// with the generated column `technical_documentation.retain_until` (migration 053).
+function addYears(date, years) {
+  const day = dateOnly(date);
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/u.test(day)) return null;
+  const [year, month, dom] = day.split('-').map(Number);
+  const target = year + years;
+  const lastDay = new Date(Date.UTC(target, month, 0)).getUTCDate();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${target}-${pad(month)}-${pad(Math.min(dom, lastDay))}`;
+}
+
+const RETENTION_YEARS = Object.freeze({ single_use: 5, reusable: 10 });
+
+// Article 15(3): the technical documentation and the EU declaration are kept for 5 years (single-use) or 10 years
+// (reusable) from the date the packaging was placed on the market. Not a flat 5 years.
+//
+//   null   no documentation record, or no date of placing on the market, or reusability not recorded: the period
+//          cannot be computed, and a default would be a period nobody established
+//   false  the record schedules its retention (`retainUntil`) to end before the legal period does
+//   true   the period is computed and the record's retention covers it
+//
+// The documentation is append-only, so a record that exists is a record that is kept; the only way the product
+// can show a breach of Article 15(3) is a retention date shorter than the Article allows.
+export function computeDocumentationRetention({ documentation = null } = {}) {
+  if (!documentation) return { observed: null, retainUntil: null, status: 'NO_DOCUMENTATION' };
+  const years = RETENTION_YEARS[documentation.reusability];
+  const required = years === undefined ? null : addYears(documentation.placedOnMarketOn, years);
+  if (!required) return { observed: null, retainUntil: null, status: 'PERIOD_NOT_ESTABLISHED' };
+  const recorded = dateOnly(documentation.retainUntil ?? null);
+  if (recorded && recorded < required) return { observed: false, retainUntil: required, status: 'RETENTION_SHORTER_THAN_ARTICLE_15_3' };
+  return { observed: true, retainUntil: required, status: 'RETAINED' };
+}
+
+// Annex VII point 2 lists the elements the technical documentation contains; point 3 the manufacturing control.
+// The annex says "wherever applicable, at least": the product tests that each element is recorded, not that it is
+// adequate. (d)(i) to (iv) is a list, so one entry satisfies it; where no standard is applied, (d)(v) asks for the
+// solutions adopted instead, and either one counts.
+export const ANNEX_VII_ELEMENTS = Object.freeze([
+  'applicable_requirements', 'risk_analysis', 'general_description', 'intended_use', 'conceptual_design',
+  'manufacturing_drawings', 'materials_of_components', 'drawings_explanations', 'specifications_list',
+  'assessments_description', 'test_reports', 'manufacturing_control',
+]);
+
+// Annex VII (documentation elements) and Annex VIII with Article 39 (declaration).
+//
+//   technicalDocumentationComplete  null: no documentation record. false: a record exists and lists missing elements.
+//   euDeclarationSigned             null: no declaration record at all. false: declarations exist but none belongs
+//                                   to the current documentation version, or the latest one carries no signature
+//                                   with a date and a signatory.
+export function computeTechnicalDocumentationCompleteness({
+  documentation = null, drawings = [], standards = [], testReports = [], declarations = [], signatures = [],
+} = {}) {
+  let missing = null;
+  let complete = null;
+  if (documentation) {
+    const drawingOfKind = (kind) => drawings.some((drawing) => drawing?.drawingKind === kind && isFilled(drawing?.reference));
+    const checks = {
+      applicable_requirements: isFilled(documentation.applicableRequirementsStatement),
+      risk_analysis: isFilled(documentation.riskAnalysisOfNonConformity),
+      general_description: isFilled(documentation.generalDescription),
+      intended_use: isFilled(documentation.intendedUse),
+      conceptual_design: isFilled(documentation.conceptualDesignDescription) || drawingOfKind('conceptual_design'),
+      manufacturing_drawings: drawingOfKind('manufacturing_drawing'),
+      materials_of_components: isFilled(documentation.materialsOfComponentsDescription),
+      drawings_explanations: isFilled(documentation.drawingsExplanations),
+      specifications_list: standards.some((entry) => isFilled(entry?.reference)) || isFilled(documentation.standardsNotAppliedSolutionsDescription),
+      assessments_description: isFilled(documentation.assessmentsDescription),
+      test_reports: testReports.some((report) => isFilled(report?.reportReference)),
+      manufacturing_control: isFilled(documentation.manufacturingControlDescription),
+    };
+    missing = ANNEX_VII_ELEMENTS.filter((element) => !checks[element]);
+    complete = missing.length === 0;
+  }
+
+  let signed = null;
+  if (declarations.length && documentation) {
+    const forCurrent = declarations.filter((declaration) => declaration?.documentationId === documentation.id);
+    if (!forCurrent.length) {
+      signed = false;
+    } else {
+      const latest = forCurrent.reduce((best, declaration) => (best === null || declaration.version > best.version ? declaration : best), null);
+      signed = signatures.some((signature) => signature?.declarationId === latest.id
+        && dateOnly(signature?.dateOfIssue ?? null) !== null && isFilled(signature?.signatoryName));
+    }
+  }
+  return { complete, missing, signed, status: documentation ? (complete ? 'COMPLETE' : 'ELEMENTS_MISSING') : 'NO_DOCUMENTATION' };
+}
+
+// The date from which each rule's failing streak runs. For every rule whose latest result is FAIL, the date of
+// the first FAIL in the unbroken run of FAILs that ends at the latest result. A measure is judged against the
+// moment the finding was identified, and that moment is the start of the run: judging against the latest
+// assessment would make every re-run after the measure was taken move the date past the measure.
+// `null` when there is no result at all (no assessment has run); `[]` when nothing is failing.
+//
+// `articles` limits the findings to rules whose legal basis is an Article in that inclusive range. Article 15(8)
+// is triggered by non-conformity with "Articles 5 to 12" and by nothing else, so a failing importer verification
+// (Article 18) or empty-space ratio (Article 24) must not demand a corrective measure. A rule whose legal basis
+// names no Article cannot be placed in the range and is left out.
+export function computeFailingFindings({ results = [], excludeRuleIds = [], articles = null } = {}) {
+  const excluded = new Set(excludeRuleIds);
+  const inRange = (row) => {
+    if (!articles) return true;
+    const number = Number(/^Article\s+(\d+)/u.exec(row.legalArticle ?? '')?.[1] ?? NaN);
+    return number >= articles.from && number <= articles.to;
+  };
+  const considered = results.filter((row) => row?.ruleId && !excluded.has(row.ruleId) && inRange(row) && dateOnly(row.evaluatedAt ?? null));
+  if (!considered.length) return null;
+  const byRule = new Map();
+  for (const row of considered) {
+    if (!byRule.has(row.ruleId)) byRule.set(row.ruleId, []);
+    byRule.get(row.ruleId).push(row);
+  }
+  const findings = [];
+  for (const [ruleId, rows] of byRule) {
+    rows.sort((a, b) => (new Date(a.evaluatedAt).valueOf() - new Date(b.evaluatedAt).valueOf()));
+    if (rows[rows.length - 1].outcome !== 'FAIL') continue;
+    let start = rows.length - 1;
+    while (start > 0 && rows[start - 1].outcome === 'FAIL') start -= 1;
+    findings.push({ ruleId, failingSince: dateOnly(rows[start].evaluatedAt) });
+  }
+  return findings.sort((a, b) => a.ruleId.localeCompare(b.ruleId));
+}
+
+// Article 15(8). `findings` is the output of computeFailingFindings. `markets` is the Member States in which the
+// packaging was made available; until a market register exists the caller passes the country recorded on the
+// packaging, which is the only market the product knows.
+//
+//   correctiveMeasureCount                   a count, 0 when none: 0 is a real answer here
+//   correctiveMeasureRecordedForFinding      null: no assessment or nothing failing. true: every failing rule has a
+//                                            measure taken on or after the day its finding began. null as well when
+//                                            nothing is recorded or the only candidate has no date. false: only
+//                                            measures that precede the finding
+//   correctiveMeasureAuthoritiesInformed     null: no measure, or the market is not established. true: every
+//                                            measure has a notification, stating both the suspected non-compliance
+//                                            and the measure, for every market. false: a notification exists and
+//                                            states only one of the two. null as well when a market has none
+export function computeCorrectiveMeasures({ measures = [], notifications = [], findings = null, markets = null } = {}) {
+  const current = currentRows(measures);
+  const count = current.length;
+
+  let recorded = null;
+  if (Array.isArray(findings) && findings.length) {
+    const outcomes = findings.map((finding) => {
+      const since = dateOnly(finding.failingSince);
+      if (!current.length) return null;
+      if (current.some((measure) => { const taken = dateOnly(measure.measureTakenOn ?? null); return taken && taken >= since; })) return true;
+      return current.some((measure) => !dateOnly(measure.measureTakenOn ?? null)) ? null : false;
+    });
+    recorded = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+  }
+
+  let informed = null;
+  const marketList = Array.isArray(markets) ? [...new Set(markets)] : [];
+  if (count && marketList.length && marketList.every((market) => /^[A-Z]{2}$/u.test(market ?? ''))) {
+    const live = currentRows(notifications);
+    const outcomes = current.flatMap((measure) => marketList.map((market) => {
+      const sent = live.filter((notification) => notification.measureId === measure.id && notification.authorityMemberState === market);
+      if (!sent.length) return null;
+      return sent.some((notification) => notification.informedOfNonCompliance === true && notification.informedOfMeasures === true);
+    }));
+    informed = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+  }
+  return { count, recorded, informed };
+}
+
+// Article 15(10): a reasoned request from a national authority is answered within 10 days (the due date is
+// computed by the database from the receipt date and the period).
+//
+//   authorityRequestCount             a count; 0 means the duty does not apply, which is not "unknown"
+//   authorityRequestsAnsweredInTime   null: no request. false: a request is answered late, or is still open past
+//                                     its due date. A request still open and not yet due is not a breach.
+//   authorityResponsesComplete        per request: true once a complete response exists, whatever partial ones came
+//                                     before it. false: no complete response and the due date has passed. null: not
+//                                     complete yet and not due, whether or not a partial response was sent. The due date is what turns an absent answer into a
+//                                     finding here; no other absent record does.
+export function computeAuthorityRequests({ requests = [], responses = [], at = new Date() } = {}) {
+  const live = currentRows(requests);
+  const liveResponses = currentRows(responses);
+  const count = live.length;
+  const atDate = atDateOf(at);
+
+  const judged = live.map((request) => {
+    const received = dateOnly(request.receivedOn);
+    const due = dateOnly(request.responseDueOn ?? null) ?? (received && Number.isInteger(request.responsePeriodDays)
+      ? new Date(Date.parse(`${received}T00:00:00Z`) + request.responsePeriodDays * 86400000).toISOString().slice(0, 10) : null);
+    const answers = liveResponses.filter((response) => response.requestId === request.id);
+    const full = answers.filter((response) => response.completeness === 'complete');
+    const overdue = Boolean(due) && atDate > due;
+    // A complete answer is what the Article asks for, so its date counts; a partial one in time does not excuse it.
+    const counted = full.length ? full : answers;
+    const breached = Boolean(due) && (counted.length ? counted.every((response) => dateOnly(response.respondedOn) > due) : overdue);
+    return { breached, complete: full.length ? true : (overdue ? false : null) };
+  });
+  const inTime = count ? !judged.some((request) => request.breached) : null;
+  const completeness = judged.map((request) => request.complete);
+  const complete = completeness.includes(false) ? false : (!count || completeness.includes(null) ? null : true);
+  return { count, inTime, complete };
+}
+
+// Article 15(4): where the manufacturer finds that a change could affect conformity it "shall carry out a
+// re-assessment". `changes` are the current rows of the change log (migration 055); `assessments` are the
+// assessment runs those rows link to, each with the instant it was evaluated.
+//
+//   count   the current entries whose re-assessment is required; 0 is a real answer. No entry in the log is not
+//           proof that nothing changed: the log holds what the operator recorded, so 0 means "no required
+//           re-assessment recorded", never "no change happened"
+//   linked  null: no entry requires a re-assessment, or a required entry links to an assessment whose date is
+//           unknown and no other entry is definitely false. false: a required entry has no linked assessment, or
+//           the linked assessment is dated before the change. true: every required entry links to an assessment
+//           dated on or after the change.
+//
+// The link is the operator's statement. The text sets no period for the re-assessment and requires it to follow
+// the procedure of Article 38; neither is tested.
+export function computeChangeReassessment({ changes = [], assessments = [] } = {}) {
+  const required = currentRows(changes).filter((change) => change.reassessmentRequired === true);
+  const count = required.length;
+  if (!count) return { count: 0, linked: null };
+  const dayOf = (value) => {
+    if (value === null || value === undefined) return null;
+    const instant = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(instant.valueOf()) ? null : instant.toISOString().slice(0, 10);
+  };
+  const known = Array.isArray(assessments) ? assessments : [];
+  const outcomes = required.map((change) => {
+    if (!change.reassessmentAssessmentId) return false;
+    const changedOn = dateOnly(change.changedAt ?? null);
+    const assessedOn = dayOf(known.find((row) => row?.id === change.reassessmentAssessmentId)?.evaluatedAt ?? null);
+    if (!changedOn || !assessedOn) return null;
+    return assessedOn >= changedOn;
+  });
+  return { count, linked: outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true) };
+}
+
+// Article 16(1): every supplier of a component of the packaging has provided the information, evidenced by a
+// SUPPLIER_ART16_INFORMATION file that was scanned clean, accepted, and has not expired on the assessment date.
+// null when the packaging has no components, a component has no supplier (there is nobody to ask) or a supplier has
+// provided nothing yet; false when what a supplier provided was refused or has expired.
+export const SUPPLIER_INFORMATION_EVIDENCE_TYPE = 'SUPPLIER_ART16_INFORMATION';
+
+export function computeSupplierInformation({ componentSupplierIds = [], evidence = [], at = new Date() } = {}) {
+  if (!componentSupplierIds.length || componentSupplierIds.some((id) => !isFilled(id))) return null;
+  const instant = at instanceof Date ? at : new Date(at);
+  const valid = evidence.filter((row) => row?.type === SUPPLIER_INFORMATION_EVIDENCE_TYPE
+    && row.status === 'accepted' && (row.scanStatus === undefined || row.scanStatus === 'clean')
+    && (!row.expiresAt || new Date(row.expiresAt) > instant));
+  const outcomes = [...new Set(componentSupplierIds)].map((supplierId) => {
+    if (valid.some((row) => row.supplierId === supplierId)) return true;
+    const own = evidence.filter((row) => row?.type === SUPPLIER_INFORMATION_EVIDENCE_TYPE && row.supplierId === supplierId);
+    // Only a file that was refused, found infected or has expired is a finding. None at all, or one still under
+    // review, is not known.
+    const refused = own.length > 0 && own.every((row) => row.status === 'rejected' || row.scanStatus === 'infected' || (row.expiresAt && new Date(row.expiresAt) <= instant));
+    return refused ? false : null;
+  });
+  return outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+}
+
+// Article 17(2), last subparagraph: Article 15(1) and the drawing up of the Annex VII documentation cannot form
+// part of the mandate. Whether they do is the statement of the person who recorded the mandate (migration 063). The
+// scope is free text in any language and is not interpreted: a search for the two tasks passed "writes the documentation"
+// and failed "keeps the documentation drawn up by the manufacturer".
+//
+// One contradiction is still caught. A scope that cites Article 15(1) without a negation, next to a statement that the
+// mandate leaves it out, is for a person to resolve and is neither lawful nor a finding.
+const MANDATE_CITES_ART_15_1 = /\b15\s*(?:\(\s*1\s*\)|,?\s*(?:ust\p{L}*|abs\p{L}*|par\p{L}*|§)\s*1(?!\d))/iu;
+const MANDATE_NEGATION = /\b(?:not|no|never)\b|\bexclud|\bexcept|\bnie\b|wyłącz|\bohne\b|ausgenommen|ausgeschlossen|\bkein/iu;
+const MANDATE_ABBREVIATION = /(?<!\p{L})(art|ust|abs|par)\./giu;
+
+export function mandateScopeLawful({ scope = null, excludesReservedTasks = null } = {}) {
+  if (excludesReservedTasks !== true) return excludesReservedTasks === false ? false : null;
+  const text = isFilled(scope) ? scope.replace(MANDATE_ABBREVIATION, '$1 ') : '';
+  return text.split(/[.;\n]+/u).some((sentence) => MANDATE_CITES_ART_15_1.test(sentence) && !MANDATE_NEGATION.test(sentence)) ? null : true;
+}
+
+// Article 17. `operators` are the role links of the packaging in force on the assessment date; `mandates` are the
+// mandates of the tenant.
+//
+//   designated   null: no role recorded for the packaging. Drives applicability: appointing a representative is a
+//                choice, so "none" is false and the rules are NOT_APPLICABLE, not failed.
+//   mandateCurrent  null: no representative, no manufacturer recorded, or no mandate between the two. false: mandate records exist and none is in
+//                   force on the assessment date with a written reference.
+//   scopeLawful     the statement about the reserved tasks (see mandateScopeLawful). Mandates are not rewritten, so a
+//                   later one between the same two parties replaces what an earlier one said.
+export function computeAuthorisedRepresentative({ operators = [], mandates = [], at = new Date() } = {}) {
+  if (!operators.length) return { designated: null, mandateCurrent: null, scopeLawful: null };
+  const representatives = new Set(operators.filter((link) => link?.role === 'authorised_representative').map((link) => link.operatorId));
+  if (!representatives.size) return { designated: false, mandateCurrent: null, scopeLawful: null };
+  const atDate = atDateOf(at);
+  // Only a mandate from a manufacturer of this packaging speaks for it: one representative can act for several
+  // manufacturers. With no manufacturer recorded nobody can say whose mandate applies.
+  const manufacturers = new Set(operators.filter((link) => link?.role === 'manufacturer').map((link) => link.operatorId));
+  const own = mandates.filter((mandate) => representatives.has(mandate?.representativeOperatorId) && manufacturers.has(mandate.representedOperatorId));
+  if (!own.length) return { designated: true, mandateCurrent: null, scopeLawful: null };
+  const inForce = own.filter((mandate) => isFilled(mandate.writtenMandateReference)
+    && dateOnly(mandate.validFrom) <= atDate && (!mandate.validTo || dateOnly(mandate.validTo) >= atDate));
+  const judged = inForce.length ? inForce : own;
+  const latest = new Map();
+  for (const mandate of judged) {
+    const key = `${mandate.representedOperatorId ?? ''}|${mandate.representativeOperatorId}`;
+    const held = latest.get(key);
+    if (!held || dateOnly(mandate.validFrom) >= dateOnly(held.validFrom)) latest.set(key, mandate);
+  }
+  const answers = [...latest.values()].map(mandateScopeLawful);
+  const scopeLawful = answers.includes(false) ? false : (answers.includes(null) ? null : true);
+  return { designated: true, mandateCurrent: inForce.length > 0, scopeLawful };
+}
+
+export const IMPORTER_VERIFICATION_KINDS = Object.freeze([
+  'art_18_2_a_assessment_and_documentation', 'art_18_2_b_labelling', 'art_18_2_c_accompanying_documents', 'art_18_2_d_manufacturer_marking',
+]);
+export const DISTRIBUTOR_VERIFICATION_KINDS = Object.freeze([
+  'art_19_2_a_producer_registered', 'art_19_2_b_labelling', 'art_19_2_c_manufacturer_and_importer_marking',
+]);
+const DETAIL_MEDIA = Object.freeze(['on_packaging', 'digital_data_carrier', 'accompanying_document']);
+
+// Per operator of one role and per required check. An absent record is null and never false: nobody said the check
+// failed. The latest statement decides, because an operator who found an item unsatisfied verifies it again once it has
+// been put right; on one day a "not confirmed" outweighs a "confirmed".
+//
+//   true   the latest statement confirms the item and a confirmation was made no later than the placing on the market
+//   false  the latest statement says not confirmed, or every confirmation came after the placing on the market
+//   null   no statement about the item
+function verificationKindOutcome(rows, placedOn) {
+  if (!rows.length) return null;
+  const dated = rows.map((row) => ({ confirmed: row.outcome === 'confirmed', on: dateOnly(row.verifiedOn ?? null) ?? '' }));
+  // Article 18(2) asks the importer to verify before placing on the market, so what stood on that day decides. A
+  // later "not confirmed" is a finding of its own; a later confirmation cannot repair the placing.
+  const standing = (candidates) => {
+    const last = candidates.reduce((day, row) => (row.on > day ? row.on : day), '');
+    return candidates.filter((row) => row.on === last).every((row) => row.confirmed);
+  };
+  if (!standing(dated)) return false;
+  if (!placedOn) return true;
+  const before = dated.filter((row) => row.on <= placedOn);
+  return before.length > 0 && standing(before);
+}
+
+function verificationOutcome(links, rows, kinds, placedOn) {
+  const outcomes = links.flatMap((link) => {
+    const own = currentRows(rows.filter((row) => row?.operatorId === link.operatorId));
+    return kinds.map((kind) => verificationKindOutcome(own.filter((row) => row.verificationKind === kind), placedOn));
+  });
+  if (outcomes.includes(false)) return false;
+  if (outcomes.includes(null)) return null;
+  return true;
+}
+
+// Articles 18(2), 18(3) and 19(2).
+//
+//   importerDetailsComplete   name, trade name or trademark and a whole postal address (Article 18(3)). The medium
+//                             that carries them is stated on the importer link (migration 062); a complete set whose
+//                             medium nobody stated is null, never false. An operator linked twice is judged once, by
+//                             any of its links that states the medium: links are append-only, so a second link is how
+//                             a missing statement is added.
+// Article 19(2) asks the distributor to verify before making the packaging available, which comes after the placing on
+// the market. The product records no date for it, so a distributor's verification is not judged by any date.
+export function computeOperatorVerifications({ operators = [], verifications = [], placedOnMarketOn = null } = {}) {
+  if (!operators.length) {
+    return { importerDesignated: null, importerVerificationsRecorded: null, importerDetailsComplete: null, distributorDesignated: null, distributorVerificationsRecorded: null };
+  }
+  const placedOn = dateOnly(placedOnMarketOn);
+  const importers = operators.filter((link) => link?.role === 'importer');
+  const distributors = operators.filter((link) => link?.role === 'distributor');
+  const rowsOf = (role) => verifications.filter((row) => row?.operatorRole === role);
+
+  let details = null;
+  if (importers.length) {
+    const outcomes = importers.map((importer) => {
+      const trade = isFilled(importer.registeredTradeName) || isFilled(importer.trademark);
+      const address = isFilled(importer.addressLine) && isFilled(importer.city) && isFilled(importer.countryCode);
+      const medium = importers.some((link) => link.operatorId === importer.operatorId && DETAIL_MEDIA.includes(link.detailsLocation));
+      if (!isFilled(importer.legalName) && !trade && !address && !medium) return null;
+      if (!isFilled(importer.legalName) || !trade || !address) return false;
+      return medium ? true : null;
+    });
+    details = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+  }
+  return {
+    importerDesignated: importers.length > 0,
+    importerVerificationsRecorded: importers.length ? verificationOutcome(importers, rowsOf('importer'), IMPORTER_VERIFICATION_KINDS, placedOn) : null,
+    importerDetailsComplete: details,
+    distributorDesignated: distributors.length > 0,
+    distributorVerificationsRecorded: distributors.length ? verificationOutcome(distributors, rowsOf('distributor'), DISTRIBUTOR_VERIFICATION_KINDS, null) : null,
+  };
+}
+
+export const EU_MEMBER_STATES = Object.freeze([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+]);
+const DEEMED_MANUFACTURER_BASES = Object.freeze(['own_name_or_trademark', 'modification']);
+
+
+// Article 21, second subparagraph: whether an operator "falls within the definition of micro-enterprise set out in
+// Recommendation 2003/361/EC as applicable on 11 February 2025". The register (migration 057) holds the operator's own
+// statement and the period it holds for; nothing here applies the Recommendation's headcount or financial limits.
+//
+//   true / false   a statement covers the assessment day (valid_from <= day <= valid_to) and all covering statements agree
+//   null           no statement covers the day, the covering ones disagree, or the only candidate has no end date
+//
+// A statement with no end date is NOT read as "still valid": the migration says so in the comment of `valid_to`, and a
+// status that changes with the business cannot be assumed to hold on a day nobody vouched for.
+export function resolveMicroEnterpriseStatus({ statements = [], operatorId = null, at = new Date() } = {}) {
+  if (!operatorId) return null;
+  const day = atDateOf(at);
+  const covering = currentRows(statements).filter((row) => {
+    if (row?.operatorId !== operatorId || typeof row.isMicroEnterprise !== 'boolean') return false;
+    const from = dateOnly(row.validFrom ?? null);
+    const to = dateOnly(row.validTo ?? null);
+    return from !== null && to !== null && from <= day && day <= to;
+  });
+  if (!covering.length) return null;
+  const values = new Set(covering.map((row) => row.isMicroEnterprise));
+  return values.size === 1 ? [...values][0] : null;
+}
+
+// Article 21. `operators` are the role links in force; each may carry `designationBasis` and `countryCode`. `chain` is
+// the chain of custody, used to find the supplier of an importer or distributor. `facts` are the current rows of the
+// deemed-manufacturer register (migration 057) and `microStatements` the current micro-enterprise statements.
+//
+// Where the trigger comes from. The register is the source: an importer or distributor states that it places the
+// packaging on the market under its own name or trademark, or that it modified packaging already placed on the market
+// "in a way that could affect compliance". `packaging_operators.designation_basis` (migration 045) can be set on a
+// manufacturer link only, so it can never sit on the importer's or distributor's own link; it is still read, for a
+// party that holds a manufacturer link with a basis, because that is what the column was written to say.
+//
+//   trigger        true:  a fact of the first kind is recorded, or a modification is recorded with the operator's
+//                         statement that it could affect compliance, or a manufacturer link carries a basis.
+//                  false: roles are recorded and no importer or distributor is among them and no fact is recorded, or
+//                         every importer/distributor is stated not to have triggered it (a modification recorded with
+//                         "could not affect compliance", or basis 'none').
+//                  null:  no role and no fact recorded, or an importer/distributor with nothing stated, or a
+//                         modification whose effect is not stated. Drives applicability.
+//   assigned       null when the trigger does not hold or no operator role is recorded. Otherwise the manufacturer role
+//                  must sit with the importer/distributor itself or, where it is a micro-enterprise and its supplier is
+//                  in the Union, with the supplier. Where the micro-enterprise status is not established and the two
+//                  readings disagree, null.
+//   factCount      number of current facts that bear on the assessment day (a real count; 0 = none). No rule compares
+//                  it; it is recorded so the snapshot shows what the trigger rests on.
+export function computeDeemedManufacturer({ operators = [], chain = [], facts = [], microStatements = [], at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const recorded = currentRows(facts).filter((fact) => {
+    if (!fact || !fact.operatorId) return false;
+    const occurred = dateOnly(fact.occurredOn ?? null);
+    return occurred === null || occurred <= day;
+  });
+  const factCount = recorded.length;
+  if (!operators.length && !factCount) return { trigger: null, assigned: null, factCount };
+
+  // One entry per importer or distributor, from the role links and from the facts.
+  const parties = new Map();
+  const party = (operatorId) => {
+    if (!parties.has(operatorId)) parties.set(operatorId, { operatorId, positive: false, negative: false, undecided: false, link: null });
+    return parties.get(operatorId);
+  };
+  for (const link of operators) {
+    if (link?.role === 'importer' || link?.role === 'distributor') {
+      const entry = party(link.operatorId);
+      entry.link = entry.link ?? link;
+      if (DEEMED_MANUFACTURER_BASES.includes(link.designationBasis)) entry.positive = true;
+      else if (link.designationBasis === 'none') entry.negative = true;
+      else if (!recorded.some((fact) => fact.operatorId === link.operatorId)) entry.undecided = true;
+    } else if (link?.role === 'manufacturer' && DEEMED_MANUFACTURER_BASES.includes(link.designationBasis)) {
+      party(link.operatorId).positive = true;
+    }
+  }
+  for (const fact of recorded) {
+    const entry = party(fact.operatorId);
+    if (fact.triggerKind === 'own_name_or_trademark') entry.positive = true;
+    else if (fact.triggerKind === 'modification_of_placed_packaging') {
+      if (fact.modificationCouldAffectCompliance === true) entry.positive = true;
+      else if (fact.modificationCouldAffectCompliance === false) entry.negative = true;
+      else entry.undecided = true;
+    }
+  }
+  const entries = [...parties.values()];
+  const triggering = entries.filter((entry) => entry.positive);
+  let trigger = null;
+  if (triggering.length) trigger = true;
+  else if (!entries.length) trigger = false;
+  else if (entries.every((entry) => entry.negative && !entry.undecided)) trigger = false;
+  if (trigger !== true || !operators.length) return { trigger, assigned: null, factCount };
+
+  const manufacturerIds = new Set(operators.filter((link) => link.role === 'manufacturer').map((link) => link.operatorId));
+  const outcomes = triggering.map((reseller) => {
+    const itself = manufacturerIds.has(reseller.operatorId);
+    const supply = chain.filter((step) => step?.toOperatorId === reseller.operatorId)
+      .sort((a, b) => String(dateOnly(b.transferredOn)).localeCompare(String(dateOnly(a.transferredOn))))[0] ?? null;
+    const supplier = supply ? operators.find((link) => link.operatorId === supply.fromOperatorId) ?? null : null;
+    const supplierCountry = supplier?.countryCode ?? supply?.fromCountryCode ?? null;
+    const supplierInUnion = !supply ? null : (supplierCountry ? EU_MEMBER_STATES.includes(supplierCountry) : null);
+    const supplierHoldsRole = supply ? manufacturerIds.has(supply.fromOperatorId) : false;
+    // The statement register decides; a status carried on the link itself (older callers) is the fallback.
+    const statement = resolveMicroEnterpriseStatus({ statements: microStatements, operatorId: reseller.operatorId, at });
+    const micro = statement ?? (typeof reseller.link?.isMicroEnterprise === 'boolean' ? reseller.link.isMicroEnterprise : null);
+    if (micro === false) return itself;
+    const microReading = supplierInUnion === false ? itself : (supplierInUnion === true ? supplierHoldsRole : null);
+    if (micro === true) return microReading;
+    return microReading === itself ? itself : null;
+  });
+  const assigned = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+  return { trigger, assigned, factCount };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Article 22: identification of economic operators
+// ---------------------------------------------------------------------------------------------------------
+
+// Article 22(1): an economic operator provides, on request, the identity of whoever supplied it with the packaging and
+// whoever it supplied. Article 22(2): it must be able to do so for 5 years (single-use) or 10 years (reusable) from the
+// date of the supply. Migration 058 stores `reusability` on each transfer and generates `retain_until` from it.
+//
+// `transfers` are the chain-of-custody rows (the table has no corrections, so every row counts); `operators` are the role
+// links in force; `reusable` is what the packaging record states (true / false / null).
+//
+//   recorded            null   no transfer is recorded on or before the assessment day: nothing to judge, not a finding
+//                       false  transfers exist but an importer or a distributor linked to the packaging receives none:
+//                              the identity of whoever supplied that operator (Article 22(1)(a)) is not recorded
+//                       true   transfers exist and every importer and distributor linked to the packaging receives one
+//   retentionObserved   null   no transfer, or a transfer whose reusability is not stated (no period is computed, and
+//                              none is invented) and none is shorter than required
+//                       false  a transfer's recorded period ends before the period the packaging's reusability requires
+//                              (a packaging stated reusable whose transfer was recorded single-use gets 5 years, not 10)
+//                       true   every transfer carries a period at least as long as required
+//   transferCount       real count of the transfers considered
+//
+// What this cannot show: that the identity can in fact be produced "upon request", that the record is accurate, or
+// that every supply the operator made is recorded. The table is append-only, so a record that exists is kept; the only
+// breach the product can see is a period recorded shorter than the Article allows.
+export function computeChainOfCustody({ transfers = [], operators = [], reusable = null, at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const considered = (Array.isArray(transfers) ? transfers : []).filter((row) => {
+    const on = dateOnly(row?.transferredOn ?? null);
+    return on !== null && on <= day;
+  });
+  const transferCount = considered.length;
+  if (!transferCount) return { recorded: null, retentionObserved: null, transferCount };
+
+  const receivers = new Set(considered.map((row) => row.toOperatorId));
+  const downstream = operators.filter((link) => link?.role === 'importer' || link?.role === 'distributor');
+  const recorded = downstream.every((link) => receivers.has(link.operatorId));
+
+  const required = reusable === true ? 10 : (reusable === false ? 5 : null);
+  const outcomes = considered.map((row) => {
+    const years = row.reusability === 'reusable' ? 10 : (row.reusability === 'single_use' ? 5 : null);
+    if (years === null) return null;
+    const end = dateOnly(row.retainUntil ?? null);
+    const needed = addYears(row.transferredOn, required ?? years);
+    if (!end || !needed) return null;
+    return end >= needed;
+  });
+  const retentionObserved = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
+  return { recorded, retentionObserved, transferCount };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Article 5(1): an assessment of substances of concern exists
+// ---------------------------------------------------------------------------------------------------------
+
+export const SUBSTANCES_ASSESSMENT_EVIDENCE_TYPE = 'SUBSTANCES_OF_CONCERN_ASSESSMENT';
+
+// Article 5(1) sets a duty of result without a number ("minimised"), so the product tests that an assessment is on
+// record and says what it concluded, never that the conclusion is right.
+//
+// `assessments` and `items` are the current rows of migration 060; `evidence` the files they point to
+// ({ id, type, status, scanStatus, expiresAt }). The latest assessment dated on or before the assessment day decides.
+//
+//   null   no assessment is recorded, or the file it points to is still waiting for review or a scan
+//   false  the record is incomplete on its own terms: no file is linked, the file is of another type, rejected, infected
+//          or expired, or the outcome is "substances identified" while no substance is named or no measure is stated
+//   true   an assessment is recorded, backed by an accepted, clean, unexpired file of the Article 5(1) type, and an
+//          outcome of "substances identified" names its substances and the measures taken
+export function computeSubstancesAssessment({ assessments = [], items = [], evidence = [], at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const candidates = currentRows(assessments)
+    .filter((row) => { const on = dateOnly(row?.assessedOn ?? null); return on !== null && on <= day; })
+    .sort((a, b) => String(dateOnly(a.assessedOn)).localeCompare(String(dateOnly(b.assessedOn))) || Number(a.seq ?? 0) - Number(b.seq ?? 0));
+  const latest = candidates[candidates.length - 1] ?? null;
+  if (!latest) return null;
+  if (latest.outcome === 'substances_identified') {
+    const named = currentRows(items).filter((item) => item?.assessmentId === latest.id);
+    if (!named.length || !isFilled(latest.measuresDescription)) return false;
+  }
+  if (!latest.evidenceId) return false;
+  const file = evidence.find((row) => row?.id === latest.evidenceId) ?? null;
+  if (!file || file.type !== SUBSTANCES_ASSESSMENT_EVIDENCE_TYPE) return false;
+  if (file.status === 'rejected' || file.scanStatus === 'infected' || (file.expiresAt && new Date(file.expiresAt) <= new Date(`${day}T00:00:00.000Z`))) return false;
+  if (file.status !== 'accepted' || file.scanStatus !== 'clean') return null;
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Article 11(1): conditions for packaging to be considered reusable
+// ---------------------------------------------------------------------------------------------------------
+
+export const REUSE_CONDITION_KINDS = Object.freeze([
+  'art_11_1_a_reuse_objective', 'art_11_1_b_rotations_designed', 'art_11_1_c_health_safety_hygiene', 'art_11_1_d_emptied_without_damage',
+  'art_11_1_e_refill_keeps_quality_and_safety', 'art_11_1_f_reconditioning_annex_vi_part_b', 'art_11_1_g_labels_and_information',
+  'art_11_1_h_handling_without_risk', 'art_11_1_i_recyclable_art_6',
+]);
+
+// Article 11(1): packaging "shall be considered to be reusable where it fulfils all of the following requirements" (a)
+// to (i). `conditions` are the current rows of migration 059, one per condition, each the operator's statement that the
+// condition is met or not. The minimum number of rotations that point (b) will need comes from a delegated act under
+// Article 11(2); nothing here compares a number of rotations, and none is invented.
+//
+//   allMet null   none is stated as not met and at least one of the nine is not recorded: an absent statement is not a
+//                 statement that the condition fails
+//          false  a recorded condition is stated as not met
+//          true   all nine conditions are recorded as met
+export function computeReuseConditions({ conditions = [], at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const stated = currentRows(conditions).filter((row) => { const on = dateOnly(row?.statedOn ?? null); return on !== null && on <= day; });
+  if (!stated.length) return { allMet: null, recordedCount: 0 };
+  const byKind = new Map(stated.map((row) => [row.conditionKind, row.conditionMet]));
+  const anyNotMet = [...byKind.values()].some((met) => met === false);
+  const complete = REUSE_CONDITION_KINDS.every((kind) => byKind.get(kind) === true);
+  return { allMet: anyNotMet ? false : (complete ? true : null), recordedCount: byKind.size };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Article 7(1): the category that selects the recycled-content minimum
+// ---------------------------------------------------------------------------------------------------------
+
+// The vocabulary of `packaging.contact_sensitivity`. The column has no CHECK on purpose (migration 043: "the vocabulary
+// belongs to a rule package"), so this is the vocabulary of the K1 package; any other text is "not established".
+export const CONTACT_SENSITIVITY_VOCABULARY = Object.freeze({
+  sensitive: Object.freeze(['contact-sensitive', 'sensitive']),
+  nonSensitive: Object.freeze(['non-sensitive', 'not-sensitive', 'not-contact-sensitive', 'non-contact-sensitive']),
+});
+
+function contactSensitivityOf(value) {
+  if (typeof value !== 'string') return null;
+  const normal = value.trim().toLowerCase().replace(/[\s_]+/gu, '-');
+  if (CONTACT_SENSITIVITY_VOCABULARY.sensitive.includes(normal)) return true;
+  if (CONTACT_SENSITIVITY_VOCABULARY.nonSensitive.includes(normal)) return false;
+  return null;
+}
+
+// Whether the packaging has a plastic part: true when a component of a plastic material is on the approved bill of
+// materials, false when every component is stated not to be plastic, null when the bill is empty or a component's
+// plastic status is not stated and no plastic component is known. Used by Annex V (Article 25) and by Article 7.
+export function computePlasticPresence({ lines = [] } = {}) {
+  if (lines.some((line) => line?.isPlastic === true)) return true;
+  if (!lines.length || lines.some((line) => line?.isPlastic === null || line?.isPlastic === undefined)) return null;
+  return false;
+}
+
+// Whether PET is "the major component" of the plastic part. "Major" is not defined in the text, so two readings are
+// computed - a majority of the plastic mass, and the largest single polymer - and a value is returned only where both
+// agree. Polymer codes are matched as the text "PET" (case-insensitive); a plastic line with no polymer code is
+// "not established" and can only be ignored when the answer is the same whatever it turns out to be.
+function petIsMajor(plasticLines) {
+  let total = 0;
+  let pet = 0;
+  let unknown = 0;
+  const others = new Map();
+  for (const line of plasticLines) {
+    const mass = lineMassGrams(line);
+    if (mass === null) return null;
+    total += mass;
+    const code = typeof line.polymerCode === 'string' ? line.polymerCode.trim().toUpperCase() : '';
+    if (!code) unknown += mass;
+    else if (code === 'PET') pet += mass;
+    else others.set(code, (others.get(code) ?? 0) + mass);
+  }
+  const maxOther = Math.max(0, ...others.values());
+  if (pet * 2 > total) return true;
+  if ((pet + unknown) * 2 <= total && pet + unknown < maxOther) return false;
+  return null;
+}
+
+// Article 7(1) fixes four minimum shares by category and the engine compares one check with one literal, so the K1
+// package carries one rule per category and each rule applies only where this value is its own.
+//
+//   'contact_sensitive_pet'                    (a) contact-sensitive, PET the major component, not a bottle
+//   'contact_sensitive_other_plastic'          (b) contact-sensitive, other plastic, not a bottle
+//   'single_use_plastic_beverage_bottle'       (c)
+//   'other_plastic'                            (d) plastic packaging that is none of (a) to (c)
+//   'excluded_no_plastic_part'                 Article 7(1) speaks of "any plastic part": there is none
+//   'excluded_plastic_below_5_percent'         Article 7(5), point (b): plastic part "representing less than 5 % of the
+//                                              total weight of the whole packaging unit"
+//   null                                       the data does not decide it: a component's plastic status or mass, the
+//                                              total mass, the beverage-bottle fact, the contact sensitivity or the
+//                                              polymer of a plastic component is not established
+//
+// The exclusions of Article 7(4) (medicinal products, medical devices, compostable plastic, dangerous goods, infant
+// food) and of Article 7(5), point (a) (food contact where the recycled content threatens health) are not in the data
+// and are not applied; the K1 rules say so.
+export function computeRecycledContentCategory({ lines = [], totalMassG = null, singleUseBeverageBottle = null, contactSensitivity = null } = {}) {
+  if (!lines.length) return { category: null, reason: 'no_bill_of_materials' };
+  if (lines.some((line) => line?.isPlastic === null || line?.isPlastic === undefined)) return { category: null, reason: 'plastic_status_not_stated' };
+  const plasticLines = lines.filter((line) => line.isPlastic === true);
+  if (!plasticLines.length) return { category: 'excluded_no_plastic_part', reason: null };
+  const plasticMass = plasticLines.map(lineMassGrams);
+  if (plasticMass.includes(null)) return { category: null, reason: 'line_mass_missing' };
+  const plasticTotal = plasticMass.reduce((sum, mass) => sum + mass, 0);
+  const total = Number(totalMassG);
+  if (!(total > 0)) return { category: null, reason: 'total_mass_not_established' };
+  if (plasticTotal / total < 0.05) return { category: 'excluded_plastic_below_5_percent', reason: null };
+  if (singleUseBeverageBottle === true) return { category: 'single_use_plastic_beverage_bottle', reason: null };
+  if (singleUseBeverageBottle !== false) return { category: null, reason: 'single_use_beverage_bottle_not_stated' };
+  const sensitive = contactSensitivityOf(contactSensitivity);
+  if (sensitive === null) return { category: null, reason: 'contact_sensitivity_not_established' };
+  if (sensitive === false) return { category: 'other_plastic', reason: null };
+  const pet = petIsMajor(plasticLines);
+  if (pet === null) return { category: null, reason: 'pet_major_component_not_established' };
+  return { category: pet ? 'contact_sensitive_pet' : 'contact_sensitive_other_plastic', reason: null };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Article 25 and Annex V: restricted packaging formats
+// ---------------------------------------------------------------------------------------------------------
+
+const and3 = (...values) => (values.includes(false) ? false : (values.includes(null) || values.includes(undefined) ? null : true));
+const or3 = (...values) => (values.includes(true) ? true : (values.includes(null) || values.includes(undefined) ? null : false));
+const not3 = (value) => (value === null || value === undefined ? null : !value);
+const boolOrNull = (value) => (typeof value === 'boolean' ? value : null);
+
+// Annex V row 2 "less than 1,5 kg"; Article 3: very lightweight plastic carrier bags have a "wall thickness below 15
+// microns". Both figures are the text's own, read here because the register stores the raw numbers.
+const ANNEX_V_ROW_2_LIMIT_G = 1500;
+const VERY_LIGHTWEIGHT_LIMIT_MICRONS = 15;
+
+export const FORMAT_CLASS_ROWS = Object.freeze({
+  annex_v_1_single_use_plastic_grouped: 1,
+  annex_v_2_fresh_fruit_vegetables_unprocessed: 2,
+  annex_v_3_horeca_filled_and_consumed_on_premises: 3,
+  annex_v_4_horeca_individual_portions: 4,
+  annex_v_5_accommodation_individual_booking: 5,
+  annex_v_6_very_lightweight_carrier_bag: 6,
+});
+
+// Whether one classification row describes a packaging in a format Annex V restricts: true, false, or null where the
+// features the row needs are not stated. Three-valued throughout: a feature nobody stated never counts as "no".
+// Rows 1 to 4 and 6 are about single-use plastic and row 5 about single-use packaging of any material, so the
+// packaging's own `reusable` flag and plastic presence are read here and not copied into the register.
+function annexVRowRestricted(row, { singleUse, plastic }) {
+  if (row.formatClass === 'not_listed_in_annex_v') return false;
+  const number = FORMAT_CLASS_ROWS[row.formatClass];
+  if (!number) return null;
+  const prerequisites = number === 5 ? [singleUse] : [singleUse, plastic];
+  let features;
+  switch (number) {
+    case 1: features = [boolOrNull(row.groupedForConveniencePurchase), not3(boolOrNull(row.groupedNecessaryForHandling))]; break;
+    case 2: {
+      const mass = row.prepackedContentMassG === null || row.prepackedContentMassG === undefined ? null : Number(row.prepackedContentMassG);
+      features = [boolOrNull(row.unprocessedFreshFruitVegetables), mass === null || !Number.isFinite(mass) ? null : mass < ANNEX_V_ROW_2_LIMIT_G];
+      break;
+    }
+    case 3: features = [boolOrNull(row.filledAndConsumedOnPremises), boolOrNull(row.horecaEstablishmentHasDrinkingWater)]; break;
+    case 4: features = [boolOrNull(row.individualPortionCondiment), not3(boolOrNull(row.providedWithTakeawayReadyFood)), not3(boolOrNull(row.medicalIndividualisedCareSetting))]; break;
+    case 5: features = [boolOrNull(row.accommodationIndividualBookingOnly)]; break;
+    default: {
+      // The class itself says "very lightweight carrier bag"; a stated thickness can only contradict it.
+      const thickness = row.wallThicknessMicrons === null || row.wallThicknessMicrons === undefined ? null : Number(row.wallThicknessMicrons);
+      const below = thickness === null || !Number.isFinite(thickness) ? true : thickness < VERY_LIGHTWEIGHT_LIMIT_MICRONS;
+      features = [below, not3(boolOrNull(row.requiredForHygiene)), not3(boolOrNull(row.looseFoodWastagePrevention))];
+    }
+  }
+  return and3(...prerequisites, ...features);
+}
+
+// Whether one derogation record allows the packaging to be placed on the market on the assessment day. Only the two
+// kinds whose effect is `placing_on_market_permitted` can: Article 25(2) records a Member State keeping a restriction,
+// which restricts and never allows. A national measure with no start or no end date cannot be shown to be in force on
+// the day (migration 061: "NULL = no end stated, which is not read as still in force"), so it is `null`.
+function derogationAllows(derogation, { statements, day, at }) {
+  if (derogation.effect !== 'placing_on_market_permitted') return false;
+  const from = dateOnly(derogation.inForceFrom ?? null);
+  const to = dateOnly(derogation.inForceTo ?? null);
+  let period = null;
+  if ((from !== null && from > day) || (to !== null && to < day)) period = false;
+  else if (from !== null && to !== null) period = true;
+  if (derogation.kind !== 'art_25_4_micro_enterprise_allowance') return period;
+  // Article 25(4): the allowance is for a micro-enterprise, and only where it "has been demonstrated that it is not
+  // technically feasible not to use such packaging or to obtain access to infrastructure that is necessary for the
+  // functioning of a re-use system". The text joins the two limbs with "or".
+  const micro = resolveMicroEnterpriseStatus({ statements, operatorId: derogation.microEnterpriseOperatorId, at });
+  const avoid = boolOrNull(derogation.technicallyInfeasibleToAvoid);
+  const access = boolOrNull(derogation.technicallyInfeasibleToAccessReuseInfrastructure);
+  return and3(period, micro, or3(avoid, access));
+}
+
+// Article 25(1) with Annex V: from 1 January 2030 economic operators "shall not place on the market packaging in the
+// formats and for the uses listed in Annex V". One verdict per packaging: it is the packaging that is in a restricted
+// format, and a Member State's derogation covers only that State, so the verdict is built State by State and a single
+// uncovered State decides FAIL.
+//
+//   restricted            true / false / null: whether the packaging is in a format Annex V restricts
+//   unexemptedMarkets     the Member States where it is placed on the market in a restricted format with no derogation
+//                         that is shown to be in force; [] when none; null when the answer is not established
+//   unexemptedMarketCount the length of the list, or null (a State whose derogation cannot be shown makes the count null
+//                         unless another State is already uncovered, in which case the uncovered States are the finding)
+//   undeterminedMarkets   the States whose derogation could not be established either way (named, never counted as covered)
+//
+// Not modelled: Article 25(2) (a State maintaining a restriction on packaging of a material Annex V does not list - a
+// national rule, not this Regulation's), Article 25(3) (without prejudice to Article 9(2), point (b)), and which fruits
+// and vegetables the Article 25(6) guidelines exclude from row 2.
+export function computeProhibitedFormats({ classifications = [], derogations = [], markets = [], reusable = null, plasticPresent = null, microStatements = [], at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const rows = currentRows(classifications);
+  const context = { singleUse: reusable === null || reusable === undefined ? null : !reusable, plastic: plasticPresent };
+  const states = rows.map((row) => ({ row, restricted: annexVRowRestricted(row, context) }));
+  let restricted = null;
+  if (states.some((entry) => entry.restricted === true)) restricted = true;
+  else if (states.length && states.every((entry) => entry.restricted === false)) restricted = false;
+  if (restricted === false) return { restricted, unexemptedMarkets: [], unexemptedMarketCount: 0, undeterminedMarkets: [] };
+  if (restricted === null) return { restricted, unexemptedMarkets: null, unexemptedMarketCount: null, undeterminedMarkets: [] };
+
+  const countries = [...new Set((Array.isArray(markets) ? markets : []).filter((code) => EU_MEMBER_STATES.includes(code)))].sort();
+  if (!countries.length) return { restricted, unexemptedMarkets: null, unexemptedMarketCount: null, undeterminedMarkets: [] };
+  const current = currentRows(derogations);
+  const unexempted = [];
+  const undetermined = [];
+  for (const country of countries) {
+    // A row that may be restricted counts as well: it is covered only by a derogation, and without one the State is
+    // undetermined. Leaving it out let an exempted row hide an undecided one.
+    const rowStates = states.map((entry) => {
+      const number = FORMAT_CLASS_ROWS[entry.row.formatClass];
+      const candidates = current.filter((item) => item.countryCode === country && Number(item.annexVRow) === number);
+      return or3(not3(entry.restricted), ...candidates.map((item) => derogationAllows(item, { statements: microStatements, day, at })));
+    });
+    const state = and3(...rowStates);
+    if (state === false) unexempted.push(country);
+    else if (state === null) undetermined.push(country);
+  }
+  const count = unexempted.length ? unexempted.length : (undetermined.length ? null : 0);
+  return { restricted, unexemptedMarkets: count === null ? null : unexempted, unexemptedMarketCount: count, undeterminedMarkets: undetermined };
+}

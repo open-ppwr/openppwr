@@ -177,6 +177,33 @@ test('demo reset clears domain data, preserves identities, and is refused for a 
 // a 500. The original test reset an empty tenant, which is precisely the state in which the bug is
 // invisible: the demonstration only produces gaps once an assessment has failed, which is exactly
 // when a user wants to start over.
+// A rule that fails on the ACME data on purpose, so the reset test has gaps to clear. It is a deployment
+// data-completeness check, not a regulatory requirement, and says so in its own source reference: the
+// recycled share this product computes is not a compliance calculation and the Article 7 methodology does
+// not exist.
+const resetGapRule = {
+  schemaVersion: 'rule-package-1',
+  packageId: 'reset-test-gap',
+  packageVersion: '2026.12.1',
+  issuer: 'OpenPPWR integration test',
+  issuedAt: '2026-12-21T00:00:00.000Z',
+  jurisdiction: 'EU',
+  rules: [{
+    ruleId: 'RESET-TEST-RECYCLED-DECLARED',
+    version: '1.0.0',
+    sourceReference: 'Data-completeness check defined by this test; not a regulatory requirement and not a threshold from any act',
+    legalBasis: { act: 'Regulation (EU) 2025/40', article: 'Article 7' },
+    publicationDate: '2026-12-21',
+    effectiveFrom: '2026-08-12',
+    lifecycleStatus: 'approved',
+    reviewerStatus: 'internal_data_quality_check',
+    requiredInputs: ['packaging.recycledContentPct'],
+    requiredEvidence: [],
+    applicability: { countries: [], packagingTypes: ['sales'] },
+    checks: [{ id: 'recycled-declared', input: 'packaging.recycledContentPct', operator: 'gte', value: 101, explanationKey: 'assessment.recycled_content.minimum' }],
+  }],
+};
+
 test('demo reset works on a tenant that has produced assessments and gaps', async () => {
   const admin = await login(`tenant-admin@${DOMAIN}`, 'demo');
   const editorToken = identities.packaging_editor.token;
@@ -188,6 +215,19 @@ test('demo reset works on a tenant that has produced assessments and gaps', asyn
     body: JSON.stringify(createAcmeValidJsonImport()),
   });
   assert.equal(imported.status, 201);
+
+  // A rule has to be in force for this test to mean anything. Until 1.1.0 bootstrap installed one, so an
+  // assessment produced results and gaps on a fresh deployment. Migration 044 withdrew that rule because it
+  // had no basis in the Regulation, and with no rule in force an assessment now answers 200 with
+  // NO_RULES_IN_FORCE and produces nothing at all. From then until now this test asserted a reset of an
+  // effectively empty tenant while its name claimed a tenant holding gaps — the same weakness that let the
+  // deletion-order defect of migration 006 ship in the first place.
+  const ruleLoaded = await jsonRequest('/v1/rule-packages', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${admin.body.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(resetGapRule),
+  });
+  assert.equal(ruleLoaded.response.status, 201, 'the reset test needs a rule in force to produce gaps');
 
   const assessed = await jsonRequest('/v1/assessments/run', {
     method: 'POST',

@@ -46,9 +46,9 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `1.1.1` |
+| Verified against version | `1.2.0` |
 | First migration | `001` |
-| Last migration | `044` |
+| Last migration | `063` |
 | Named permissions | `17` |
 | Login principals | `5` |
 | Roles in the registry | `9` |
@@ -59,8 +59,8 @@ answer by following the citations, which is what they are for.
 **These figures track the source tree, not the published artifact.** The gate that checks them runs against
 the working tree, so they move when the tree moves — and they have. What `1.0.0` itself carried, published
 on 2026-08-02, is recorded here so that correcting the table never erases what was promised at the time:
-last migration `039`, named permissions `16`, runtime-unreachable packages `3`. Nothing in the promises
-below was withdrawn; the difference is additions that have not been released.
+last migration `039`, named permissions `16`, runtime-unreachable packages `3`. `1.1.1`, published on
+2026-12-18, carried last migration `044`. Nothing in the promises below was withdrawn; the difference is additions that have not been released.
 
 1.0 was published on 2026-08-02 — `https://github.com/open-ppwr/openppwr`, public, Apache-2.0,
 annotated tag `v1.0.0`, image `ghcr.io/open-ppwr/openppwr` at tag `1.0.0`. This contract was verified against the

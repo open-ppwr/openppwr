@@ -1,19 +1,24 @@
 {
   "name": "@openppwr/dossier",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "exports": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./technical-documentation": "./src/technical-documentation.mjs",
+    "./declaration-of-conformity": "./src/declaration-of-conformity.mjs"
+  },
   "dependencies": {
-    "@openppwr/evidence": "1.1.1",
+    "@openppwr/evidence": "1.2.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "pdfkit": "^0.19.1"
   },
   "scripts": {
-    "lint": "node --check src/index.mjs",
-    "typecheck": "node --check src/index.mjs",
-    "test:unit": "node --test test/index.test.mjs test/locale-glyphs.test.mjs",
-    "build": "node --check src/index.mjs"
+    "lint": "node ../../scripts/validation/syntax-check.mjs src",
+    "typecheck": "node ../../scripts/validation/syntax-check.mjs src",
+    "test:unit": "node ../../scripts/testing/run-unit-tests.mjs test",
+    "build": "node ../../scripts/validation/syntax-check.mjs src",
+    "test:integration": "node ../../scripts/testing/run-integration-tests.mjs dossier test/*.integration.test.mjs"
   }
 }

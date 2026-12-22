@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { notAClientRoute } from '../src/client-routes.js';
 
@@ -178,10 +181,16 @@ test('the rule itself: dotfiles and extensions are refused, client routes are no
 });
 
 test('an unknown path that looks like a file or a dotfile answers 404, not the shell',async()=>{
+  // Its own web root. The built bundle does not exist yet when a clean checkout runs the unit tests, so relying on
+  // dist/client made this test pass only where somebody had built before.
+  const webRoot=await mkdtemp(join(tmpdir(),'openppwr-web-root-'));
+  await mkdir(join(webRoot,'downloads'));
+  await writeFile(join(webRoot,'index.html'),'<!doctype html><html lang="en"><head><title>shell</title></head><body><div id="root"></div></body></html>');
+  await writeFile(join(webRoot,'downloads','acme-import-valid.json'),'{"shipped":true}');
   const reservation=http.createServer();
   const webPort=await listen(reservation);
   await new Promise((resolve)=>reservation.close(resolve));
-  const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,OPENPPWR_WEB_HOST:'127.0.0.1',OPENPPWR_WEB_PORT:String(webPort)},stdio:'ignore'});
+  const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,OPENPPWR_WEB_HOST:'127.0.0.1',OPENPPWR_WEB_PORT:String(webPort),OPENPPWR_WEB_ROOT:webRoot},stdio:'ignore'});
   try{
     await waitFor(`http://127.0.0.1:${webPort}/health`);
     for(const path of ['/.env','/.git/config','/backup.sql','/index.php']){
@@ -197,7 +206,9 @@ test('an unknown path that looks like a file or a dotfile answers 404, not the s
     // And a real shipped file is still a real file.
     const sample=await fetch(`http://127.0.0.1:${webPort}/downloads/acme-import-valid.json`);
     assert.equal(sample.status,200);
+    assert.deepEqual(await sample.json(),{shipped:true});
   }finally{
     child.kill();
+    await rm(webRoot,{recursive:true,force:true});
   }
 });

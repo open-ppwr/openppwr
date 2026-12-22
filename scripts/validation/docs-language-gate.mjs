@@ -109,7 +109,7 @@ for (const locale of TRANSLATED_LOCALES) {
 // Since 1.1.1 bootstrap installs no rule. The figures the walkthrough quotes belong to the 30 % rule that the automated
 // demonstration test installs through an explicit switch, and that rule's one definition lives in this module.
 const RULE_SOURCE = 'apps/api/src/bootstrap-rule.mjs';
-const SEED_TEST = 'scripts/installer/seed-demonstration.test.mjs';
+const SEED_TEST = 'scripts/installer/seed-demonstration.integration.test.mjs';
 const apiSource = readFileSync(RULE_SOURCE, 'utf8');
 const scopeMatch = /packagingTypes:\s*Object\.freeze\(\[([^\]]*)\]/u.exec(apiSource);
 const thresholdMatch = /id:\s*'minimum-recycled-content',\s*input:\s*'recycledContentPct',\s*operator:\s*'gte',\s*value:\s*(\d+)/u.exec(apiSource);

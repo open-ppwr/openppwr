@@ -20,6 +20,10 @@ import {
   SCAN_JOB_COLUMNS, waitForTableShape,
 } from './workbench-screens.mjs';
 
+const chooseRegisterReadOnly=async(page,registerId,packagingId)=>{
+  await page.getByTestId('reg-register').selectOption(registerId);
+  await page.getByTestId('reg-packaging').selectOption(packagingId);
+};
 const locale=process.argv[2]||'en';
 assert.ok(['en','pl','de'].includes(locale),'Unsupported browser E2E locale.');
 const outputRoot=resolve('artifacts','e2e','browser',locale);
@@ -497,6 +501,154 @@ try{
   const catalogScreenshotPath=resolve(outputRoot,'catalog-packaging.png');
   await page.locator('#catalog').screenshot({path:catalogScreenshotPath});
 
+  // ------------------------------------------------------------------------------------------------
+  // The operator registers, driven the way a person drives them.
+  //
+  // Twenty-two registers had API routes and no screen, so a user without an API client could not enter the data
+  // the duty rules ask for. This journey records an entry in five of them (operator with a role, market, importer
+  // verification, corrective measure with its authority notification, change log), corrects one entry, shows the
+  // screen of a role that may only read, and provokes a refusal to read it in the language of the screen.
+  const registersStarted=Date.now();
+  await page.getByTestId('sign-out').click();
+  await page.getByTestId('locked-hint').waitFor();
+  await setCredential(identities.tenant_admin.token);
+  const registerCatalog=(await import('../../apps/web/src/i18n.js')).catalogs[locale];
+  const fillIn=async(registerId,name,value)=>{
+    const field=page.locator(`#${registerId}-${name}`);
+    const tag=await field.evaluate((element)=>element.tagName);
+    if(tag==='SELECT')await field.selectOption(value);else await field.fill(value);
+  };
+  const chooseRegister=async(registerId)=>{await page.getByTestId('reg-register').selectOption(registerId);await page.getByTestId(`reg-form-${registerId}`).waitFor({timeout:15000});};
+  const recordEntry=async(registerId,values)=>{
+    for(const [name,value] of Object.entries(values))await fillIn(registerId,name,value);
+    await page.getByTestId(`reg-save-${registerId}`).click();
+    const outcome=await Promise.race([
+      page.getByTestId('reg-recorded').waitFor({timeout:15000}).then(()=>'recorded'),
+      page.getByTestId('reg-problem').waitFor({timeout:15000}).then(()=>'refused'),
+    ]);
+    assert.equal(outcome,'recorded',`registers (${locale}) ${registerId}: ${outcome==='refused'?await page.getByTestId('reg-problem').textContent():'nothing happened'}`);
+  };
+  const waitRows=async(registerId,count)=>page.waitForFunction(({id,expected})=>document.querySelectorAll(`[data-testid="reg-rows-${id}"] tbody tr`).length===expected,{id:registerId,expected:count},{timeout:15000});
+  const adminHeaders2={authorization:`Bearer ${identities.tenant_admin.token}`,'accept-language':locale};
+  const registerPackagingId=(await apiJson('/v1/catalog/packaging?limit=1&offset=0',{headers:adminHeaders2})).body.items[0].id;
+  await page.locator('#registers').scrollIntoViewIfNeeded();
+  // The packaging chooser is filled from the catalog once the session is verified.
+  await page.waitForFunction((id)=>[...document.querySelectorAll('#reg-packaging option')].some((option)=>option.value===id)||!document.querySelector('#reg-packaging'),registerPackagingId,{timeout:15000}).catch(()=>{});
+
+  // 1. An operator, then its role.
+  await chooseRegister('operators');
+  await recordEntry('operators',{legalName:'ACME Packaging GmbH','address-line':'Musterstrasse 1','address-postalCode':'10115','address-city':'Berlin','address-countryCode':'DE'});
+  await waitRows('operators',1);
+  await chooseRegister('operator-roles');
+  await page.getByTestId('reg-operator').selectOption({index:1});
+  await recordEntry('operator-roles',{role:'importer'});
+  await waitRows('operator-roles',1);
+  const operatorsApi=(await apiJson('/v1/economic-operators',{headers:adminHeaders2})).body.items;
+  assert.equal(operatorsApi.length,1);
+  assert.deepEqual(operatorsApi[0].roles,['importer'],'the role recorded on the screen is the role the API holds');
+  const operatorId=operatorsApi[0].id;
+
+  // 2. A market, then a correction of that entry: a new entry that names the one it replaces.
+  await chooseRegister('markets');
+  await page.getByTestId('reg-packaging').selectOption(registerPackagingId);
+  await page.getByTestId('reg-empty').waitFor();
+  await recordEntry('markets',{countryCode:'DE',marketRole:'first_market',firstMadeAvailableOn:'2026-11-01'});
+  await waitRows('markets',1);
+  await page.locator('[data-testid^="reg-correct-"]').first().click();
+  await page.getByTestId('reg-correcting').waitFor();
+  assert.equal(await page.locator('#markets-countryCode').inputValue(),'DE','a correction starts from the entry it replaces');
+  await recordEntry('markets',{withdrawnOn:'2026-12-10'});
+  await waitRows('markets',2);
+  assert.equal(await page.locator('[data-testid="reg-rows-markets"] tr[data-currency="superseded"]').count(),1,'the replaced entry stays and reads as replaced');
+  const marketsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items;
+  assert.equal(marketsApi.length,2);
+  assert.equal(marketsApi.filter((row)=>row.supersedesId).length,1,'exactly one entry names the one it replaces');
+  assert.equal(await page.locator('[data-testid="reg-rows-markets"]').getByText(/^(Edit|Delete|Edytuj|Usuń|Bearbeiten|Löschen)$/u).count(),0,'no edit or delete control');
+
+  // 3. An importer verification.
+  await chooseRegister('operator-verifications');
+  await page.getByTestId('reg-empty').waitFor();
+  await recordEntry('operator-verifications',{operatorId,operatorRole:'importer',verificationKind:'art_18_2_a_assessment_and_documentation',verifiedOn:'2026-12-01',outcome:'confirmed'});
+  await waitRows('operator-verifications',1);
+
+  // 4. A corrective measure and the notification of an authority about it.
+  await chooseRegister('corrective-measures');
+  await recordEntry('corrective-measures',{nonconformityDescription:'ACME sample label lacks the batch number.',nonconformityIdentifiedOn:'2026-11-20',measureKind:'bring_into_conformity'});
+  await waitRows('corrective-measures',1);
+  await page.locator('[data-testid^="reg-open-measure-notifications-"]').first().click();
+  await page.getByTestId('reg-form-measure-notifications').waitFor();
+  await recordEntry('measure-notifications',{authorityMemberState:'DE',notifiedOn:'2026-11-25',informedOfNonCompliance:'true',informedOfMeasures:'true'});
+  await waitRows('measure-notifications',1);
+
+  // 5. A change-log entry, both findings stated.
+  await chooseRegister('change-log');
+  await recordEntry('change-log',{changedAt:'2026-12-02',changeKind:'design',changeDescription:'ACME lid geometry changed.',conformityMayBeAffected:'false',reassessmentRequired:'false'});
+  await waitRows('change-log',1);
+
+  // 6. Migrations 057 to 061. A format class and the derogation of a Member State: only the features of the chosen row are
+  //    on the screen, the computed effect is read back and never typed. Then an assessment of substances of concern with
+  //    the substance it names, and the single-use beverage bottle fact, which is a PATCH.
+  await chooseRegister('format-classifications');
+  await fillIn('format-classifications','formatClass','annex_v_6_very_lightweight_carrier_bag');
+  assert.equal(await page.locator('#format-classifications-wallThicknessMicrons').count(),1,`registers (${locale}): the features of the chosen row are asked for`);
+  assert.equal(await page.locator('#format-classifications-groupedForConveniencePurchase').count(),0,`registers (${locale}): a feature of another row is not asked for`);
+  await recordEntry('format-classifications',{statedOn:'2026-12-03',wallThicknessMicrons:'15',requiredForHygiene:'true'});
+  await waitRows('format-classifications',1);
+  const classesApi=(await apiJson(`/v1/packaging/${registerPackagingId}/format-classifications`,{headers:adminHeaders2})).body.items;
+  assert.equal(classesApi.length,1);
+  assert.equal(classesApi[0].wallThicknessMicrons,15);
+  assert.equal(classesApi[0].requiredForHygiene,true);
+  assert.equal(classesApi[0].groupedForConveniencePurchase,null,'a feature of another row stays unestablished');
+  await chooseRegister('format-derogations');
+  await recordEntry('format-derogations',{countryCode:'DE',derogationKind:'art_25_4_micro_enterprise_allowance',annexVRow:'3',microEnterpriseOperatorId:operatorId,technicallyInfeasibleToAvoid:'true',inForceFrom:'2026-12-01'});
+  await waitRows('format-derogations',1);
+  const derogationsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/format-derogations`,{headers:adminHeaders2})).body.items;
+  assert.equal(derogationsApi.length,1);
+  assert.equal(derogationsApi[0].derogationEffect,'placing_on_market_permitted');
+  assert.equal(derogationsApi[0].annexVRow,3);
+  assert.ok((await page.locator('[data-testid="reg-rows-format-derogations"]').textContent()).includes(registerCatalog.rv_placing_on_market_permitted),`registers (${locale}): the computed effect is shown in the language of the screen`);
+  await chooseRegister('substances-assessments');
+  await recordEntry('substances-assessments',{assessedOn:'2026-12-03',outcome:'substances_identified'});
+  await waitRows('substances-assessments',1);
+  await page.locator('[data-testid^="reg-open-substance-entries-"]').first().click();
+  await page.getByTestId('reg-form-substance-entries').waitFor();
+  await recordEntry('substance-entries',{substanceName:'ACME test substance',casNumber:'50-00-0',concentrationValue:'12',concentrationUnit:'mg/kg'});
+  await waitRows('substance-entries',1);
+  const assessmentsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/substances-assessments`,{headers:adminHeaders2})).body.items;
+  assert.equal(assessmentsApi.length,1);
+  assert.equal(assessmentsApi[0].substances.length,1,'the substance named on the screen is on the assessment');
+  assert.equal(assessmentsApi[0].substances[0].concentrationValue,12);
+  await chooseRegister('beverage-bottle-fact');
+  await recordEntry('beverage-bottle-fact',{singleUseBeverageBottle:'true'});
+  assert.equal((await apiJson(`/v1/packaging/${registerPackagingId}/beverage-bottle-fact`,{headers:adminHeaders2})).body.singleUseBeverageBottle,true);
+
+  // A refusal is explained at the form in the language of the screen, with the server's English left out.
+  await chooseRegister('markets');
+  await page.getByTestId('reg-packaging').selectOption(registerPackagingId);
+  await fillIn('markets','countryCode','FR');
+  await fillIn('markets','firstMadeAvailableOn','2999-01-01');
+  await page.getByTestId('reg-save-markets').click();
+  await page.getByTestId('reg-problem').waitFor({timeout:15000});
+  const refusedText=(await page.getByTestId('reg-problem').textContent()).replace(/\s+/gu,' ');
+  const expectedRefusal=registerCatalog.regErrDate.replace('{field}',registerCatalog.rf_firstMadeAvailableOn);
+  assert.ok(refusedText.includes(registerCatalog.regErrTitle),`registers (${locale}): the refusal has a title in the language of the screen: ${refusedText}`);
+  assert.ok(refusedText.includes(expectedRefusal),`registers (${locale}): the refusal is explained in the language of the screen: ${refusedText}`);
+  assert.equal(await page.getByTestId('reg-problem').getAttribute('role'),'alert');
+  assert.equal((await apiJson(`/v1/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items.length,2,'the refused entry was not recorded');
+
+  // The role that may only read sees the entries and no way to record one.
+  await page.getByTestId('sign-out').click();
+  await page.getByTestId('locked-hint').waitFor();
+  await setCredential(identities.read_only_auditor.token);
+  await chooseRegisterReadOnly(page,'markets',registerPackagingId);
+  assert.equal(await page.getByTestId('reg-save-markets').count(),0,`registers (${locale}): a read-only role is offered a save button`);
+  assert.equal(await page.locator('[data-testid^="reg-correct-"]').count(),0,`registers (${locale}): a read-only role is offered a correction`);
+  await page.getByTestId('reg-read-only').waitFor();
+  await waitRows('markets',2);
+  const registersSeconds=Number(((Date.now()-registersStarted)/1000).toFixed(3));
+  const registersScreenshotPath=resolve(outputRoot,'registers.png');
+  await page.locator('#registers').screenshot({path:registersScreenshotPath});
+
   assert.deepEqual(pageErrors,[]);
   const dossier=JSON.parse(await (await import('node:fs/promises')).readFile(downloadPath,'utf8'));
   assert.equal(dossier.locale,locale);
@@ -506,6 +658,7 @@ try{
       evidenceRowsRendered:auditorEvidence.length,gapRowsRendered:auditorGaps.items.length,scanJobRowsRendered:scanJobs.length,
       truncation:{resource:'packaging',total:totalPackaging,firstPage:100,reachedTotal:totalPackaging},
       disabledControlsExplained:disabledReasons,catalogScreenshotPath},
+    registers:{secondsSpent:registersSeconds,recorded:['operators','operator-roles','markets','operator-verifications','corrective-measures','measure-notifications','change-log','format-classifications','format-derogations','substances-assessments','substance-entries','beverage-bottle-fact'],corrected:'markets',refusalShown:expectedRefusal,readOnlyOffersNoSave:true,screenshotPath:registersScreenshotPath},
     // The three states that had no browser coverage in any locale until now: the screen before the data,
     // the screen of a refused operation, and the screen of the only role with a narrowed view.
     emptyStates:{secondsSpent:emptyStatesSeconds,rendered:emptyStateTexts},

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
-import { selectApplicableRules } from '@openppwr/rule-packages';
+import { evaluateInputConditions, selectApplicableRules } from '@openppwr/rule-packages';
 import { normaliseQuantity } from '@openppwr/packaging-domain';
 
 const supportedTypes = new Set(['sales','grouped','transport','ecommerce','reusable']);
@@ -8,7 +8,7 @@ const supportedTypes = new Set(['sales','grouped','transport','ecommerce','reusa
 // that states 1.1 may carry `packaging[].mass` and any supported `bom.lines[].unit`; neither field is
 // required in either version, because a deployment that has never weighed its packaging must keep importing.
 const supportedSchema = '1.0';
-const supportedSchemas = new Set(['1.0', '1.1']);
+const supportedSchemas = new Set(['1.0', '1.1', '1.2']);
 // The units the import accepts for a bill-of-materials quantity. Until this list existed the contract
 // validated `unit` and accepted only `piece`, then discarded the value because there was no column for it —
 // so a component supplied by mass could not be expressed at all.
@@ -16,6 +16,11 @@ const supportedQuantityUnits = new Set(['piece', 'mg', 'g', 'kg', 'ml', 'l', 'cm
 const supportedMassUnits = new Set(['mg', 'g', 'kg']);
 const supportedVolumeUnits = new Set(['ml', 'l', 'cm3', 'm3']);
 const supportedPackagingLevels = new Set(['sales', 'grouped', 'transport', 'ecommerce']);
+// What `bom_lines` can store: `quantity numeric(14,6)` and the normalised `quantity_base numeric(16,6)`. A
+// figure outside either, or one that rounds to zero at six decimals, used to pass validation and then fail in
+// the database, which `app.mjs` reports as a 500 — advice to retry a file that can never import.
+const maxBomQuantity = 99999999.999999;
+const maxBomQuantityBase = 9999999999.999999;
 
 // Leading `#` lines are skipped before the header is read.
 //
@@ -38,22 +43,34 @@ function parseCsv(text) {
   const firstDataLine = allLines.findIndex((line) => !line.startsWith('#'));
   const lines = firstDataLine === -1 ? [] : allLines.slice(firstDataLine);
   if (lines.length < 2) throw Object.assign(new Error('CSV contains no rows.'), { code: 'IMPORT_CSV_EMPTY', status: 422 });
-  // Two accepted headers rather than one. The 1.0 shape is unchanged, down to column order, because three
-  // sample files and every operator's existing export are written to it; the 1.1 shape appends the two
-  // columns a mass needs and nothing else. A version is inferred from the header rather than asked for in a
-  // CSV, which has nowhere to state one.
-  const expected = ['id','name','packagingType','country','supplierId','recycledContentPct','bomId','bomVersion','componentIds'];
-  const expectedWithMass = [...expected,'massValue','massUnit'];
+  // Four accepted headers, each an exact match in a fixed column order. The 1.0 shape is unchanged, down to
+  // column order, because three sample files and every operator's existing export are written to it. The two
+  // optional column groups are appended to it and never inserted into it: the mass pair (`massValue`,
+  // `massUnit`) and the bill-of-materials pair (`componentQuantities`, `componentUnits`). A group is whole or
+  // absent — a header carrying `componentQuantities` without `componentUnits` is refused, because a quantity
+  // with no unit is the figure this contract exists to stop accepting. A version is inferred from the header
+  // rather than asked for in a CSV, which has nowhere to state one.
   const headers = lines[0].split(',').map((item) => item.trim());
-  const carriesMass = JSON.stringify(headers) === JSON.stringify(expectedWithMass);
-  if (!carriesMass && JSON.stringify(headers) !== JSON.stringify(expected)) throw Object.assign(new Error('CSV header does not match schema 1.0 or 1.1.'), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
+  const shape = csvHeaderShapes.find((candidate) => JSON.stringify(candidate) === JSON.stringify(headers));
+  if (!shape) throw Object.assign(new Error(`CSV header does not match schema 1.0, 1.1 or 1.2. Required columns: ${csvBaseColumns.join(',')}. Optional, appended in this order: ${csvMassColumns.join(',')} and/or ${csvQuantityColumns.join(',')} and/or ${csvFoodContactColumns.join(',')}.`), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
+  const carriesMass = shape.includes('massValue');
+  const carriesQuantities = shape.includes('componentQuantities');
+  const carriesFoodContact = shape.includes('foodContact');
   return {
-    schemaVersion: carriesMass ? '1.1' : supportedSchema,
+    // The version a header implies, not a version anybody declared: a CSV has nowhere to state one. Food
+    // contact is the only 1.2 column, so its presence is what distinguishes 1.2 from 1.1.
+    schemaVersion: carriesFoodContact ? '1.2' : (carriesMass || carriesQuantities ? '1.1' : supportedSchema),
     suppliers: [], materials: [], components: [],
     packaging: lines.slice(1).map((line) => {
       const values = line.split(',').map((item) => item.trim());
       const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? '']));
-      return {
+      const findings = [];
+      // A header with the quantity columns is a promise that every cell is where the header says. A cell
+      // beyond the last column is a sign it is not — typically a decimal comma inside a quantity, which
+      // splits one number into two cells and would otherwise be dropped without a word. The 1.0 and mass-only
+      // shapes keep ignoring trailing cells, exactly as before.
+      if (carriesQuantities && values.length > headers.length) findings.push(error('CSV_ROW_COLUMN_COUNT_INVALID', 'row'));
+      const packagingRow = {
         id: row.id,
         name: row.name,
         packagingType: row.packagingType,
@@ -62,10 +79,88 @@ function parseCsv(text) {
         recycledContentPct: row.recycledContentPct === '' ? null : Number(row.recycledContentPct),
         // An empty mass column is "not stated", which is a legitimate state and must not become a zero.
         mass: carriesMass && row.massValue !== '' ? { value: Number(row.massValue), unit: row.massUnit || 'g' } : null,
-        bom: { id: row.bomId, version: Number(row.bomVersion), lines: row.componentIds.split('|').filter(Boolean).map((componentId) => ({ componentId, quantity: 1, unit: 'piece' })) },
+        foodContact: carriesFoodContact ? parseCsvFoodContact(row.foodContact, findings) : null,
+        bom: { id: row.bomId, version: Number(row.bomVersion), lines: carriesQuantities ? parseBomLines(row, findings) : row.componentIds.split('|').filter(Boolean).map((componentId) => ({ componentId, quantity: 1, unit: 'piece' })) },
       };
+      if (findings.length) csvRowFindings.set(packagingRow, findings);
+      return packagingRow;
     }),
   };
+}
+
+// Food contact as a CSV cell. Three states, and the third one is the point: an empty cell is "not
+// established", which keeps the PFAS evidence requirement, while `false` removes it. Anything else is a
+// finding rather than a guess — `yes`, `1`, `Y` and a stray space each mean something to somebody, and a
+// parser that accepts them all decides on the operator's behalf which of those meant "no".
+//
+// The values are deliberately the two JSON literals and nothing else, so a file exported from this product
+// and a file hand-written against the documentation agree.
+export function parseCsvFoodContact(cell, findings = []) {
+  const value = (cell ?? '').trim();
+  if (value === '') return null;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  findings.push(error('CSV_FOOD_CONTACT_INVALID', 'foodContact'));
+  return null;
+}
+
+// Findings the parser makes while it still has the raw cells, keyed by the row object it built. Kept beside
+// the payload rather than on it: a JSON payload is input a client shapes, and a property on the row would
+// let that client write its own findings into the report. Only an object this module created is a key.
+const csvRowFindings = new WeakMap();
+
+const csvBaseColumns = ['id','name','packagingType','country','supplierId','recycledContentPct','bomId','bomVersion','componentIds'];
+const csvMassColumns = ['massValue','massUnit'];
+const csvQuantityColumns = ['componentQuantities','componentUnits'];
+// Schema 1.2, added 2026-12-21 by owner decision. Food contact decides whether the PFAS restriction of
+// Article 5(5) applies at all, and a CSV had no way to say it: every packaging imported from a file therefore
+// kept a PFAS evidence requirement, industrial packaging included, because absent data is "not established"
+// and must never be read as "no food contact". An operator importing five hundred industrial packagings got
+// five hundred gaps that could only be closed one at a time through the API, and a gap that cannot
+// conveniently be closed teaches people to ignore gaps.
+//
+// A single column, not a pair: it carries one fact. Empty means not stated and stays `null`.
+const csvFoodContactColumns = ['foodContact'];
+// The shapes are generated from the optional groups rather than listed, so adding a fourth group does not mean
+// writing out sixteen headers and getting one of them subtly wrong. The order of the groups in this array is
+// the order they must appear in a header: a group is appended to the 1.0 shape and never inserted into it,
+// because three sample files and every operator's existing export are written to that shape.
+const csvOptionalGroups = [csvMassColumns, csvQuantityColumns, csvFoodContactColumns];
+const csvHeaderShapes = (() => {
+  const shapes = [];
+  for (let mask = 0; mask < 2 ** csvOptionalGroups.length; mask += 1) {
+    const shape = [...csvBaseColumns];
+    for (const [index, group] of csvOptionalGroups.entries()) {
+      if (mask & (1 << index)) shape.push(...group);
+    }
+    shapes.push(shape);
+  }
+  return shapes;
+})();
+
+// A plain decimal and nothing else: at most eight integer digits and six decimals, which is what
+// `bom_lines.quantity numeric(14,6)` holds. Not `Number(cell)`, which reads `''` as 0, `'0x10'` as 16 and
+// `'1e3'` as 1000 — each a quantity the operator did not write. Anything that is not this shape becomes NaN,
+// which the validator reports as BOM_QUANTITY_INVALID with the rest of the row's findings.
+const csvDecimalPattern = /^(?:\d{1,8}(?:\.\d{1,6})?|\.\d{1,6})$/u;
+function parseCsvDecimal(cell) { return csvDecimalPattern.test(cell) ? Number(cell) : Number.NaN; }
+
+function splitCsvList(cell) { return cell === '' ? [] : cell.split('|').map((item) => item.trim()); }
+
+// The three lists are positional: the n-th identifier takes the n-th quantity and the n-th unit. Nothing is
+// dropped on the way — an empty segment is a component with no identifier, a missing quantity is NaN and a
+// missing unit is the empty string, and each is reported by the validator under the same code the JSON
+// contract uses. There is no default unit: a quantity with no unit is a row error, not `piece`.
+//
+// A list that is stated but a different length from the identifiers is a finding of its own, because the
+// positions no longer mean anything. A cell that is entirely empty is not: it states nothing, so each
+// component is simply missing its quantity or its unit, and that is what is reported.
+function parseBomLines(row, findings) {
+  const ids = splitCsvList(row.componentIds);
+  const quantities = splitCsvList(row.componentQuantities);
+  const units = splitCsvList(row.componentUnits);
+  if ([quantities, units].some((list) => list.length > 0 && list.length !== ids.length)) findings.push(error('BOM_LIST_LENGTH_MISMATCH', 'bom.lines'));
+  return ids.map((componentId, index) => ({ componentId, quantity: parseCsvDecimal(quantities[index] ?? ''), unit: units[index] ?? '' }));
 }
 
 // Exported so a test can assert against the sample files this project actually publishes, rather than
@@ -120,9 +215,28 @@ function packagingMass(row) {
   }
   const value = Number(row.mass?.value);
   const unit = row.mass?.unit;
-  if (!(value > 0) || !supportedMassUnits.has(unit)) return 'invalid';
+  // `Infinity` is > 0 and reaches `normaliseQuantity`, which refuses it with a plain error — a 500 for a
+  // value a CSV cell can carry as text.
+  if (!Number.isFinite(value) || !(value > 0) || !supportedMassUnits.has(unit)) return 'invalid';
   return { grams: normaliseQuantity(value, unit).base, sourceUnit: unit };
 }
+
+// Shape and range of a bill-of-materials quantity, shared by JSON and CSV: finite, positive, and storable —
+// inside the column at six decimals, still above zero once normalised to the base unit and inside that
+// column too. Whether the unit is acceptable is a separate finding; with an unsupported unit only the first
+// half can be decided, since there is no factor to normalise by.
+function isStorableBomQuantity(line) {
+  const quantity = Number(line.quantity);
+  if (!Number.isFinite(quantity) || !(Number(quantity.toFixed(6)) > 0) || quantity > maxBomQuantity) return false;
+  if (!supportedQuantityUnits.has(line.unit)) return true;
+  const { base } = normaliseQuantity(quantity, line.unit);
+  return base > 0 && base <= maxBomQuantityBase;
+}
+
+// Exported for the unit test of the row report: the validator needs a client that answers four catalogue
+// queries, so a test states exactly which suppliers, materials, components and packaging exist without a
+// database.
+export { validatePayload as validateImportPayload };
 
 async function validatePayload(client, payload) {
   const existing = await Promise.all([
@@ -153,7 +267,7 @@ async function validatePayload(client, payload) {
   const counts = new Map();
   rows.forEach((row) => counts.set(row.id, (counts.get(row.id) || 0) + 1));
   const rowResults = rows.map((row, index) => {
-    const errors = [...catalogErrors];
+    const errors = [...catalogErrors, ...(csvRowFindings.get(row) ?? [])];
     if (!supportedSchemas.has(payload.schemaVersion)) errors.push(error('SCHEMA_VERSION_UNSUPPORTED', 'schemaVersion'));
     if (!row.id) errors.push(error('PACKAGING_ID_REQUIRED', 'id'));
     if (row.id && counts.get(row.id) > 1) errors.push(error('PACKAGING_ID_DUPLICATE', 'id'));
@@ -176,6 +290,9 @@ async function validatePayload(client, payload) {
     if (row.packagingLevel !== null && row.packagingLevel !== undefined && !supportedPackagingLevels.has(row.packagingLevel)) {
       errors.push(error('PACKAGING_LEVEL_INVALID', 'packagingLevel'));
     }
+    if (row.foodContact !== null && row.foodContact !== undefined && typeof row.foodContact !== 'boolean') {
+      errors.push(error('PACKAGING_FOOD_CONTACT_INVALID', 'foodContact'));
+    }
     if (row.reusable !== null && row.reusable !== undefined && typeof row.reusable !== 'boolean') {
       errors.push(error('PACKAGING_REUSABLE_INVALID', 'reusable'));
     }
@@ -197,7 +314,7 @@ async function validatePayload(client, payload) {
     if (!row.bom?.id || !Number.isInteger(Number(row.bom?.version)) || !Array.isArray(row.bom?.lines) || !row.bom.lines.length) errors.push(error('BOM_INVALID', 'bom'));
     for (const line of row.bom?.lines || []) {
       if (!componentIds.has(line.componentId)) errors.push(error('BOM_COMPONENT_UNKNOWN', 'bom.lines.componentId'));
-      if (!(Number(line.quantity) > 0)) errors.push(error('BOM_QUANTITY_INVALID', 'bom.lines.quantity'));
+      if (!isStorableBomQuantity(line)) errors.push(error('BOM_QUANTITY_INVALID', 'bom.lines.quantity'));
       if (!supportedQuantityUnits.has(line.unit)) errors.push(error('BOM_UNIT_INVALID', 'bom.lines.unit'));
     }
     return { rowNumber: index + 1, errors };
@@ -241,6 +358,34 @@ async function insertUnique(client, description, id, text, values) {
   }
 }
 
+// Decides whether a rule in force raises its evidence requirements for one imported packaging row.
+//
+// Scope has three parts: packaging type, country and `applicability.inputConditions`. The last was read by
+// the assessment pass and ignored here, so PFAS_FOOD_CONTACT_DECLARATION (Article 5(5) of Regulation (EU)
+// 2025/40, which concerns food-contact packaging only) was requested for every imported packaging, including
+// industrial packaging whose supplier has nothing to declare - a gap that can never be closed, and a gap
+// nobody can close teaches the operator to ignore gaps.
+//
+// The condition input is read from the row exactly as the assessment reads it from the stored packaging
+// (`substances.foodContact`), and the three-valued result is kept:
+//   * food contact stated false -> NOT_MET: the duty does not apply, no requirement is raised;
+//   * food contact stated true  -> MET: the requirement is raised;
+//   * food contact not stated (null/absent) -> UNRESOLVED: the requirement IS raised. Not knowing whether a
+//     duty applies is not knowing that it does not; the assessment answers UNKNOWN with a gap naming
+//     `substances.foodContact` for the same packaging, and the declaration is the document that settles
+//     the question. Dropping the requirement here would give false calm, and treating silence as `false`
+//     would break the product rule that missing data is null, never false.
+export function ruleRaisesRequirements(applicability, row) {
+  const types = applicability?.packagingTypes || [];
+  const countries = applicability?.countries || [];
+  if (types.length && !types.includes(row.packagingType)) return false;
+  // The country scope was read by the assessment engine and ignored here, so a rule scoped to one
+  // country raised requirements for packaging placed in every other one.
+  if (countries.length && !countries.includes(row.country)) return false;
+  const foodContact = typeof row.foodContact === 'boolean' ? row.foodContact : null;
+  return evaluateInputConditions(applicability, { 'substances.foodContact': foodContact }).status !== 'NOT_MET';
+}
+
 // Evidence requirements are raised for every rule in force, not for the newest one.
 //
 // This read took `LIMIT 1` and, separately, never filtered on the effective window at all — it ordered by
@@ -273,7 +418,7 @@ async function insertPackaging(client, tenantId, payload, at = new Date()) {
     // is derived at assessment time from records that can be inspected, and a stored basis would be a second
     // version of a number nothing keeps in step.
     const contentVolumeBasis = contentVolume === null || contentVolume === 'invalid' ? null : 'declared';
-    await insertUnique(client, 'packaging', row.id, `INSERT INTO packaging (tenant_id,id,name,packaging_type,country,supplier_id,recycled_content_pct,mass_g,mass_source_unit,packaging_level,reusable,volume_cm3,volume_source_unit,content_volume_cm3,content_volume_basis,length_mm,width_mm,height_mm,recycled_content_basis,contact_sensitivity) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`, [
+    await insertUnique(client, 'packaging', row.id, `INSERT INTO packaging (tenant_id,id,name,packaging_type,country,supplier_id,recycled_content_pct,mass_g,mass_source_unit,packaging_level,reusable,volume_cm3,volume_source_unit,content_volume_cm3,content_volume_basis,length_mm,width_mm,height_mm,recycled_content_basis,contact_sensitivity,food_contact) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`, [
       tenantId,row.id,row.name,row.packagingType,row.country,row.supplierId,row.recycledContentPct,
       mass?.grams ?? null,mass?.sourceUnit ?? null,
       row.packagingLevel ?? null, row.reusable ?? null,
@@ -288,6 +433,7 @@ async function insertPackaging(client, tenantId, payload, at = new Date()) {
       // computation.
       row.recycledContentBasis ?? (row.recycledContentPct === null || row.recycledContentPct === undefined ? null : 'declared'),
       row.contactSensitivity ?? null,
+      typeof row.foodContact === 'boolean' ? row.foodContact : null,
     ]);
     await insertUnique(client, 'bill of materials', row.bom.id, `INSERT INTO boms (tenant_id,id,packaging_id,version,status) VALUES ($1,$2,$3,$4,'approved')`, [tenantId,row.bom.id,row.id,row.bom.version]);
     for (const line of row.bom.lines) {
@@ -301,12 +447,7 @@ async function insertPackaging(client, tenantId, payload, at = new Date()) {
       );
     }
     for (const selected of rulesInForce) {
-      const types = selected.applicability?.packagingTypes || [];
-      const countries = selected.applicability?.countries || [];
-      if (types.length && !types.includes(row.packagingType)) continue;
-      // The country scope was read by the assessment engine and ignored here, so a rule scoped to one
-      // country raised requirements for packaging placed in every other one.
-      if (countries.length && !countries.includes(row.country)) continue;
+      if (!ruleRaisesRequirements(selected.applicability, row)) continue;
       for (const evidenceType of selected.required_evidence) await client.query(
         `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
         [tenantId,randomUUID(),row.id,row.supplierId,evidenceType,selected.rule_id,selected.version],

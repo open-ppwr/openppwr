@@ -805,11 +805,65 @@ test('AUDIT_ACTION_REGISTRY_EQUALS_EMITTER_CENSUS — no historical literal gran
     ['openppwr_worker', 'evidence.scan.requires_attention'],
     ['openppwr_worker', 'evidence.scan.timeout'],
   ];
-  const actual = (await database.admin.query(
-    `SELECT allowed_principal, action_pattern FROM audit_action_registry
-      ORDER BY allowed_principal, action_pattern`,
-  )).rows.map((row) => [row.allowed_principal, row.action_pattern]);
-  assert.deepEqual(actual, expected);
+  // Migrations 045 to 062: the registers of the operator duties. Every one is written by a person through the API,
+  // so all belong to the request-serving principal. Each is named by a service in apps/api/src.
+  const registerActions = [
+    'economic_operator.contact_point_recorded',
+    'economic_operator.created',
+    'economic_operator.mandate_recorded',
+    'economic_operator.micro_enterprise_statement_corrected',
+    'economic_operator.micro_enterprise_statement_recorded',
+    'economic_operator.role_assigned',
+    'packaging.authority_notification_corrected',
+    'packaging.authority_notification_recorded',
+    'packaging.authority_request_corrected',
+    'packaging.authority_request_recorded',
+    'packaging.authority_response_corrected',
+    'packaging.authority_response_recorded',
+    'packaging.change_log_entry_corrected',
+    'packaging.change_log_entry_recorded',
+    'packaging.claims_review_recorded',
+    'packaging.corrective_measure_corrected',
+    'packaging.corrective_measure_recorded',
+    'packaging.custody_recorded',
+    'packaging.declaration_of_conformity_recorded',
+    'packaging.declaration_signature_recorded',
+    'packaging.deemed_manufacturer_fact_corrected',
+    'packaging.deemed_manufacturer_fact_recorded',
+    'packaging.environmental_claim_corrected',
+    'packaging.environmental_claim_recorded',
+    'packaging.environmental_claim_withdrawn',
+    'packaging.epr_reference_corrected',
+    'packaging.epr_reference_recorded',
+    'packaging.format_classification_corrected',
+    'packaging.format_classification_recorded',
+    'packaging.format_derogation_corrected',
+    'packaging.format_derogation_recorded',
+    'packaging.heavy_metal_result_recorded',
+    'packaging.identification_recorded',
+    'packaging.market_corrected',
+    'packaging.market_recorded',
+    'packaging.operator_linked',
+    'packaging.operator_verification_corrected',
+    'packaging.operator_verification_recorded',
+    'packaging.pfas_result_recorded',
+    'packaging.reuse_condition_corrected',
+    'packaging.reuse_condition_recorded',
+    'packaging.reuse_declaration_corrected',
+    'packaging.reuse_declaration_recorded',
+    'packaging.substance_facts_recorded',
+    'packaging.substance_of_concern_corrected',
+    'packaging.substance_of_concern_recorded',
+    'packaging.substances_assessment_corrected',
+    'packaging.substances_assessment_recorded',
+    'packaging.technical_documentation_recorded',
+    'reuse_system.corrected',
+    'reuse_system.recorded',
+  ];
+  const order = (left, right) => (left.join() < right.join() ? -1 : 1);
+  const actual = (await database.admin.query('SELECT allowed_principal, action_pattern FROM audit_action_registry')).rows
+    .map((row) => [row.allowed_principal, row.action_pattern]);
+  assert.deepEqual(actual.sort(order), [...expected, ...registerActions.map((action) => ['openppwr_app', action])].sort(order));
 });
 
 test('AUDIT_ACTIONS_WITHOUT_APPEND_EMITTERS_ARE_DENIED — valid credentials cannot revive guessed authority', async () => {

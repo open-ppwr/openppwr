@@ -81,13 +81,59 @@ try {
   // locked workflow section are exactly what a first-time user meets.
   for (const locale of locales) await scan(`${locale}/workbench`, `${baseUrl}/${locale}/app`);
 
+  // The operator registers after sign-in. The signed-out workbench shows none of them, so the screen that takes the
+  // most input (selectors, a form with required fields, a table with a correction control, the refusal region) was
+  // never audited. The API is answered from fixtures here: this gate judges markup, and the journey that talks to
+  // a real API and database is scripts/validation/browser-e2e.mjs.
+  const ACME_PACKAGING = '11111111-1111-4111-8111-111111111111';
+  const ACME_OPERATOR = '22222222-2222-4222-8222-222222222222';
+  const ACME_MARKET = '33333333-3333-4333-8333-333333333333';
+  const fixture = (path) => {
+    if (path === '/v1/session') {
+      return { actorId: '44444444-4444-4444-8444-444444444444', tenantId: '55555555-5555-4555-8555-555555555555', role: 'tenant_admin',
+        permissions: ['read', 'packaging:write', 'gap:manage'], expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+    }
+    if (path.startsWith('/v1/catalog/packaging')) return { items: [{ id: ACME_PACKAGING, name: 'ACME sample packaging' }], hasMore: false };
+    if (path.startsWith('/v1/economic-operators')) return { items: [{ id: ACME_OPERATOR, legalName: 'ACME Packaging GmbH', roles: ['importer'], mandates: [] }], hasMore: false };
+    if (path.includes('/markets')) {
+      return { items: [{ id: ACME_MARKET, countryCode: 'DE', marketRole: 'first_market', firstMadeAvailableOn: '2026-11-01', withdrawnOn: null, origin: 'recorded', superseded: false, supersedesId: null }], hasMore: false };
+    }
+    return { items: [], hasMore: false };
+  };
+  const scanRegisters = async (locale) => {
+    const registerPage = await context.newPage();
+    await registerPage.route('**/v1/**', (route) => {
+      const url = new URL(route.request().url());
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture(url.pathname)) });
+    });
+    await registerPage.goto(`${baseUrl}/${locale}/app`, { waitUntil: 'networkidle', timeout: 30_000 });
+    await registerPage.evaluate(() => { const details = document.querySelector('details.advanced-token'); if (details) details.open = true; });
+    await registerPage.getByTestId('credential').fill('accessibility-gate-fixture');
+    await registerPage.getByTestId('sign-in-action').click();
+    await registerPage.waitForFunction(() => document.querySelector('[data-testid="sign-in-status"]')?.classList.contains('ok'), null, { timeout: 15_000 });
+    await registerPage.getByTestId('reg-register').selectOption('markets');
+    await registerPage.getByTestId('reg-packaging').selectOption(ACME_PACKAGING);
+    await registerPage.getByTestId('reg-rows-markets').waitFor({ timeout: 15_000 });
+    // The form, a correction in progress and a refusal are the three states with the most markup in them.
+    await registerPage.locator('[data-testid^="reg-correct-"]').first().click();
+    await registerPage.getByTestId('reg-correcting').waitFor();
+    const results = await new AxeBuilder({ page: registerPage }).include('#registers').withTags(TAGS).analyze();
+    checked += 1;
+    for (const violation of results.violations) {
+      if (!BLOCKING_IMPACTS.has(violation.impact)) continue;
+      findings.push({ surface: `${locale}/registers`, rule: violation.id, impact: violation.impact, help: violation.help, nodes: violation.nodes.slice(0, 3).map((node) => node.target.join(' ')) });
+    }
+    await registerPage.close();
+  };
+  for (const locale of locales) await scanRegisters(locale);
+
   // Asserted before the verdict is composed, not after it is printed. This check already existed, but it
   // sat below the console.log, so a run that scanned nothing still printed
   // `ACCESSIBILITY_GATE_PASS surfaces=0` and wrote a report saying `status: PASS` before throwing. The exit
   // code was honest; the line and the artifact it left behind were not, and those are what get read.
-  const expected = locales.length * (routes.length + 1);
+  const expected = locales.length * (routes.length + 2);
   assert.ok(checked > 0, 'the gate must actually visit something');
-  assert.equal(checked, expected, `scanned ${checked} surfaces but the matrix is ${locales.length} locales x ${routes.length + 1} surfaces = ${expected}`);
+  assert.equal(checked, expected, `scanned ${checked} surfaces but the matrix is ${locales.length} locales x ${routes.length + 2} surfaces = ${expected}`);
 
   const report = {
     status: findings.length ? 'FAIL' : 'PASS',

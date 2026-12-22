@@ -5,6 +5,14 @@ What the checksum manifest proves, what it does not, and why the artifacts are n
 Status: decided 2026-08-01 for OpenPPWR Community `0.2.0-beta.1`. This is a scope decision, not a
 deferral — the conditions that would reopen it are listed at the end.
 
+**Update 2026-12-21 (owner decision D-AI-75).** The decision below stands as the reasoning for the
+**default**: out of the box, artifacts are still not signed. What changes is that a deployment may now
+switch on an **optional** digital signature made with a key it owns — see
+[Optional signature with a deployment key](#optional-signature-with-a-deployment-key-from-2026-12-21).
+The mechanism is off unless the operator configures a key. The earlier text is kept as written because it
+remains the explanation for why signing is not on by default and for what a signature can and cannot be
+worth to a recipient.
+
 ## What is produced
 
 Generating a dossier from a frozen review snapshot produces four artifacts, described in
@@ -104,6 +112,106 @@ regenerate the artifact from the snapshot — evidence that is available to an a
 deployment, which is exactly the party who would ever push a challenge that far. A signature would have
 told the same person something they can already establish, and told everyone else nothing.
 
+## Optional signature with a deployment key (from 2026-12-21)
+
+Owner decision D-AI-75 of 2026-12-21: dossier artifacts may carry an **optional digital signature made
+with a key owned by the deployment, switched off by default**. Introducing the mechanism is a technical
+change. It is not a claim of conformity, and the statement that the demonstration data is fictional
+(ACME) stays exactly where it is.
+
+Status of the code: the signing and verification primitives are implemented in
+`packages/dossier/src/signature.mjs` (tests: `packages/dossier/test/signature.test.mjs`). Connecting them
+to the dossier generation path is a separate change; until it is part of a release, setting the variable
+below has no effect on generated dossiers.
+
+### What the signature covers
+
+The signature covers a **manifest of the artifacts, not the artifact files**. The manifest binds:
+
+| Field | Meaning |
+| --- | --- |
+| `schemaVersion` | `dossier-signature-1` |
+| `snapshotId` | identifier of the frozen review snapshot the artifacts were built from |
+| `artifacts[]` | one entry per artifact: `type` (`json`, `pdf`, `manifest`, `zip`), `sizeBytes`, `sha256` |
+| `signedAt` | signing time, UTC, ISO 8601 |
+| `keyId` | SHA-256 of the SPKI DER encoding of the public key (fingerprint) |
+
+The signature itself is Ed25519 (Node `node:crypto`, the same primitive and conventions as the signature on
+rule packages) over the canonical serialisation of that manifest: keys sorted at every depth and artifacts
+ordered by type, so neither the order in which fields were written nor the order in which artifacts were
+listed can change the signed bytes. The signed byte string carries a fixed domain prefix
+(`openppwr.dossier.signature.v1`), so a signature made here cannot be replayed as a rule-package signature
+or the reverse. The envelope is `{ manifest, signature: { algorithm, keyId, value } }`.
+
+Because the files are bound only through their digests, **the signature never modifies an artifact**. It is
+stored beside the artifacts as a detached envelope and is not placed inside the ZIP or the JSON. Dossier
+generation stays byte-deterministic, and the three locale variants still share one digest. Changing one
+byte of any artifact changes its SHA-256, which then no longer matches the signed manifest.
+
+### Three outcomes of verification
+
+| State | Meaning |
+| --- | --- |
+| `VALID` | A signature is present, it verifies against the supplied public key, and (when supplied) the artifacts and snapshot id match what was signed. |
+| `INVALID` | A signature is present and something is wrong: altered manifest, different key, unsupported algorithm, malformed envelope, or an artifact that no longer matches its signed digest. |
+| `ABSENT` | No signature is present. |
+
+`ABSENT` is the **normal** state of every deployment that does not sign and is not evidence of tampering.
+It must not be reported as `INVALID`, and `INVALID` must not be softened to `ABSENT`. Because an attacker
+could strip a signature to turn a forgery into `ABSENT`, a recipient whose policy says artifacts must be
+signed asks for that explicitly (`requireSignature`), which makes `ABSENT` fail the policy without
+changing the state it reports.
+
+### What a valid signature does not prove
+
+- It is **not a declaration of conformity** and not a substitute for the EU declaration of conformity.
+  The product still makes no claim of guaranteed or certified compliance.
+- It is **not a regulatory or legal review.** It says nothing about whether the rule content, the
+  assessment or the underlying data are correct.
+- It is **not a legally effective signature.** Where a person or organisation has to sign or seal a
+  document, they do it separately, under the framework that applies to them.
+- It states only that the holder of the key named by `keyId` vouched for exactly this set of digests at the
+  stated time. Who holds that key is established outside the product, as discussed above.
+- For the shipped ACME demonstration data it signs fictional data; the fictional-data statement in the
+  dossier is unchanged.
+
+### Why it is off by default
+
+Everything in the sections above still applies. There is no key that a recipient could associate with an
+operator without the operator publishing it, and a key kept beside the artifacts proves nothing. Enabling
+signing is therefore a deliberate act by an operator who has a recipient that will verify, and who accepts
+the key-management duty that comes with it. A deployment that sets nothing behaves exactly as before and
+generates unsigned dossiers; a missing or unusable key never makes dossier generation fail — signing is
+simply off.
+
+### How an operator enables it
+
+1. Generate an Ed25519 private key **on the operator's own machine, outside the deployment root**, for
+   example with `openssl genpkey -algorithm ed25519 -out <path>`. The key is PEM, PKCS#8, and
+   unencrypted (passphrase-protected keys are not supported).
+2. Restrict the file to its owner (`chmod 400 <path>` or `600`). On Linux and macOS a key readable by
+   group or others is **refused** and signing stays off (reason `KEY_FILE_PERMISSIONS_TOO_OPEN`); with
+   Docker or Compose secrets set the secret's mode accordingly. On Windows the mode bits do not apply and
+   the file ACL must be restricted by the operator.
+3. Set `OPENPPWR_DOSSIER_SIGNING_PRIVATE_KEY` in the deployment environment to the **absolute path** of
+   that file. The path is the only thing configuration carries; the key is never read from the repository,
+   never copied into configuration and never written to logs or audit events. A relative path, a
+   directory, an empty file or a file larger than 16 KiB is refused.
+4. Record the key id (`keyId`) and **publish or hand the matching public key to recipients through a
+   channel they trust.** Without that, a recipient has nothing to verify against.
+5. **Keep the history of public keys.** A dossier is read years after it is produced. If the key is lost,
+   rotated or replaced when the deployment is rebuilt and no public key is kept, signatures on already
+   delivered dossiers can no longer be checked. Rotate by adding a new key and keeping the old public key;
+   `keyId` tells a verifier which one to use.
+
+To switch signing off again, unset the variable. Dossiers already signed stay verifiable with the retained
+public key; new ones are generated unsigned.
+
+An operator who sets the variable and still gets unsigned dossiers is told why by the reason code returned
+by the configuration check: `KEY_FILE_UNREADABLE`, `KEY_FILE_NOT_REGULAR`, `KEY_FILE_SIZE_INVALID`,
+`KEY_FILE_PERMISSIONS_TOO_OPEN`, `KEY_INVALID`, `KEY_ALGORITHM_UNSUPPORTED` or `KEY_PATH_NOT_ABSOLUTE`
+(and `NOT_CONFIGURED` when the variable is not set at all). The reason never contains key material.
+
 ## What would reopen this
 
 The decision is scoped to a self-hosted deployment handing artifacts to a party that already trusts it.
@@ -119,4 +227,5 @@ Any of the following breaks that assumption and the question should be asked aga
    trust.
 
 Until one of those holds, the artifacts carry an integrity manifest and no signature, and that is a
-decision rather than an omission.
+decision rather than an omission. Since 2026-12-21 this describes the **default**: an operator who has
+met one of these conditions can enable the optional signature described above.

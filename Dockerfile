@@ -19,6 +19,7 @@ RUN npm ci --ignore-scripts
 RUN node node_modules/esbuild/install.js
 COPY apps ./apps
 COPY scripts/validation/deployed-e2e.mjs scripts/validation/deployed-e2e.mjs
+COPY scripts/validation/syntax-check.mjs scripts/validation/syntax-check.mjs
 # The web build generates the downloadable ACME samples from the deterministic generator, so the
 # generator must exist in the build context. Without it `npm run build` fails at the web workspace.
 COPY scripts/acme ./scripts/acme
@@ -59,7 +60,7 @@ COPY --from=nodejs /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
 COPY --from=nodejs /usr/lib/libstdc++.so.6 /usr/lib/libstdc++.so.6
 COPY --from=nodejs /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s.so.1
 COPY --from=nodejs /usr/local/bin/node /nodejs/bin/node
-ARG OPENPPWR_VERSION=1.1.1
+ARG OPENPPWR_VERSION=1.2.0
 ARG OPENPPWR_REVISION=unknown
 ARG OPENPPWR_BUILD_TIMESTAMP=unknown
 ARG OPENPPWR_RELEASE_CHANNEL=private-release-candidate

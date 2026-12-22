@@ -44,7 +44,7 @@ declarations against 18 derived requirements, and one assessment reading **16 PA
 / 10 NOT_APPLICABLE**, with the same two gaps open. The 4 remaining records — all `reusable`, all in
 rule scope — arrive only when an operator imports `acme-import-supplemental.csv` themselves, which is
 what turns 16 into 20 and 18 into 22. That state is pinned by
-`scripts/installer/seed-demonstration.test.mjs` and described for readers in
+`scripts/installer/seed-demonstration.integration.test.mjs` and described for readers in
 `docs/user/REFERENCE_WORKFLOW.md` and the `acme-walkthrough` documentation page.
 
 Neither figure is wrong. Each belongs to a different catalogue, and a document that quotes one without
@@ -90,7 +90,7 @@ after remediation:  18 PASS /  0 FAIL /  0 UNKNOWN / 10 NOT_APPLICABLE
 ```
 
 The second pair is not asserted by this gate; it is asserted by
-`scripts/installer/seed-demonstration.test.mjs`, which drives the same product over the same rule with
+`scripts/installer/seed-demonstration.integration.test.mjs`, which drives the same product over the same rule with
 only `acme-import-valid.json` imported. It is repeated here so that a reader comparing a fresh
 deployment against this document does not conclude the product is broken.
 

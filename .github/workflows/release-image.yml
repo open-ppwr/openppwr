@@ -9,16 +9,16 @@ on:
         default: false
 permissions: {}
 concurrency:
-  group: community-image-1.1.1
+  group: community-image-1.2.0
   cancel-in-progress: false
 env:
   # The image tag is the bare SemVer, because scripts/release/validate-release-ref.mjs treats
   # ghcr.io/open-ppwr/openppwr:<package.json version> as the one accepted release reference. The Git tag
   # carries the "v" prefix so it falls under the planned refs/tags/v* ruleset. Both are stated explicitly
   # here rather than derived, so a mismatch is visible in review instead of at publication time.
-  OPENPPWR_VERSION: 1.1.1
-  OPENPPWR_RELEASE_TAG: v1.1.1
-  OPENPPWR_IMAGE: ghcr.io/open-ppwr/openppwr:1.1.1
+  OPENPPWR_VERSION: 1.2.0
+  OPENPPWR_RELEASE_TAG: v1.2.0
+  OPENPPWR_IMAGE: ghcr.io/open-ppwr/openppwr:1.2.0
 jobs:
   validate-inputs:
     runs-on: ubuntu-latest
@@ -117,7 +117,7 @@ jobs:
         id: meta
         with:
           images: ghcr.io/open-ppwr/openppwr
-          tags: type=raw,value=1.1.1
+          tags: type=raw,value=1.2.0
           # Pinned here rather than left to be derived, because `labels:` on the build step below
           # overrides every LABEL in the Dockerfile. Left to itself, metadata-action fills these from
           # the GitHub repository's own title, description and licence fields -- so the published
@@ -128,6 +128,22 @@ jobs:
             org.opencontainers.image.title=OpenPPWR
             org.opencontainers.image.description=Open-source packaging compliance platform for Europe
             org.opencontainers.image.licenses=Apache-2.0
+      # The version and the migration level used to be typed into the build arguments by hand, and both
+      # had rotted: this file said 1.1.1 and 044 while the tree held migration 047. A stale migration
+      # level is not cosmetic. /v1/version is how an operator checks whether a running image matches its
+      # schema, so a wrong level makes the image lie about the one thing that answer exists to establish.
+      # This is the third hand-maintained list in this repository to drift - the others were the tables a
+      # demo reset deletes and the source files a lint script checks - so it is derived here, not typed.
+      - name: Derive version and migration level from the tree
+        id: facts
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          migration_level="$(ls packages/database/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tail -1)"
+          test -n "$version" || { echo "the version could not be read from package.json"; exit 1; }
+          printf '%s' "$migration_level" | grep -Eq '^[0-9]{3}$' || { echo "the migration level '$migration_level' is not three digits"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "migration_level=$migration_level" >> "$GITHUB_OUTPUT"
+          echo "building $version at migration level $migration_level"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: build
         with:
@@ -144,11 +160,11 @@ jobs:
           # OCI `created` label was right at the same time, because metadata-action overwrites it -- the same
           # image answered "when were you built" two different ways and the label check passed.
           build-args: |
-            OPENPPWR_VERSION=1.1.1
+            OPENPPWR_VERSION=${{ steps.facts.outputs.version }}
             OPENPPWR_REVISION=${{ github.sha }}
             OPENPPWR_BUILD_TIMESTAMP=${{ steps.meta.outputs.created || github.event.repository.updated_at }}
             OPENPPWR_RELEASE_CHANNEL=community
-            OPENPPWR_MIGRATION_LEVEL=044
+            OPENPPWR_MIGRATION_LEVEL=${{ steps.facts.outputs.migration_level }}
           platforms: linux/amd64
           provenance: false
           sbom: false
@@ -177,8 +193,8 @@ jobs:
         with:
           image: ${{ steps.meta.outputs.tags }}
           format: spdx-json
-          output-file: artifacts/supply-chain/openppwr-1.1.1.spdx.json
-          artifact-name: openppwr-1.1.1.spdx.json
+          output-file: artifacts/supply-chain/openppwr-1.2.0.spdx.json
+          artifact-name: openppwr-1.2.0.spdx.json
           syft-version: v1.44.0
           upload-artifact: false
           upload-release-assets: false
@@ -187,8 +203,8 @@ jobs:
         with:
           image: ${{ steps.meta.outputs.tags }}
           format: cyclonedx-json
-          output-file: artifacts/supply-chain/openppwr-1.1.1.cyclonedx.json
-          artifact-name: openppwr-1.1.1.cyclonedx.json
+          output-file: artifacts/supply-chain/openppwr-1.2.0.cyclonedx.json
+          artifact-name: openppwr-1.2.0.cyclonedx.json
           syft-version: v1.44.0
           upload-artifact: false
           upload-release-assets: false
@@ -231,7 +247,7 @@ jobs:
         with:
           subject-name: ghcr.io/open-ppwr/openppwr
           subject-digest: ${{ steps.publish.outputs.digest }}
-          sbom-path: artifacts/supply-chain/openppwr-1.1.1.spdx.json
+          sbom-path: artifacts/supply-chain/openppwr-1.2.0.spdx.json
           push-to-registry: true
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
         if: inputs.publish
@@ -266,7 +282,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.1.1-supply-chain
+          name: openppwr-1.2.0-supply-chain
           path: artifacts/supply-chain
           if-no-files-found: error
           retention-days: 30
@@ -510,7 +526,7 @@ jobs:
       - name: Upload mirror evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.1.1-dockerhub-mirror
+          name: openppwr-1.2.0-dockerhub-mirror
           path: artifacts/mirror
           if-no-files-found: error
           retention-days: 30
@@ -541,7 +557,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.1.1-dockerhub-mirror-failure
+          name: openppwr-1.2.0-dockerhub-mirror-failure
           path: artifacts/mirror-failure
           if-no-files-found: warn
           retention-days: 30
@@ -601,7 +617,7 @@ jobs:
       - name: Upload release evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.1.1-release-evidence
+          name: openppwr-1.2.0-release-evidence
           path: artifacts/release
           if-no-files-found: error
           retention-days: 30

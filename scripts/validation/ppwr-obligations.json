@@ -1,0 +1,1712 @@
+{
+  "schemaVersion": "ppwr-obligations-1",
+  "regulation": "Regulation (EU) 2025/40 on packaging and packaging waste",
+  "measuredOn": "2026-12-21",
+  "actStatusAsOf": "2026-12-18",
+  "expectedObligationCount": 34,
+  "about": [
+    "Machine-readable register of the PPWR obligations and what this product covers. It is read by scripts/validation/ppwr-coverage-gate.mjs, which compares it with the database schema built by the migrations and with the demonstration rule package.",
+    "Status vocabulary: COVERED, PARTIAL, NOT_COVERED, BLOCKED_BY_ACT, OUT_OF_SCOPE_CODE. Statuses are measured, not aspirational: a status that stops matching the code fails the gate.",
+    "Under \"required\", names that do not exist yet are a proposed definition of done, not facts. They are renamed in the change that implements them. A COVERED status needs every named element to exist. A computed input is a name that the code under apps/*/src or packages/*/src must produce; a rule whose input no code computes can only answer UNKNOWN.",
+    "Rules are read from every docs/examples/*rule-package.json. Schema is read from packages/database/migrations without a database.",
+    "This register is not a statement of compliance with the Regulation and not legal advice. Application dates and the status of Commission acts are a reading of the Regulation text and of public sources at the dates given and need human regulatory review.",
+    "Acts carry \"verifiedOn\" when their status was measured against the official text and the Publications Office metadata on that date (WS-F, 2026-12-21); \"actStatusAsOf\" remains the date of the original survey for the acts that carry no \"verifiedOn\"."
+  ],
+  "statusDefinitions": {
+    "COVERED": "Every schema element, evidence type, rule and computed input named under \"required\" exists, and no Commission act that blocks the duty is pending. It measures existence only: whether a rule has been reviewed is carried by that rule's lifecycleStatus and reviewerStatus, not by this status.",
+    "PARTIAL": "Some named elements exist and some do not. At least one of each is required, so the claim stays measurable; when a blocking act is pending, a complete set of elements is still PARTIAL.",
+    "NOT_COVERED": "The duty is applicable or operational today but not built. \"required\" is the definition of done.",
+    "BLOCKED_BY_ACT": "A Commission act that fixes the method, format or criterion is not adopted. No rule may be assigned or cite the article, because it would invent the missing criterion.",
+    "OUT_OF_SCOPE_CODE": "The duty binds another party or is discharged outside software. The rationale says why."
+  },
+  "commissionActs": [
+    {
+      "id": "ACT-REPORT-5-2",
+      "name": "Commission report on substances of concern in packaging",
+      "provision": "Article 5(2)",
+      "kind": "report",
+      "dueDate": "2026-12-31",
+      "adopted": false,
+      "statusNote": "In preparation as of 2026-12-18. A report, not a binding act, so it does not suspend the duty in Article 5(1)."
+    },
+    {
+      "id": "ACT-DEL-6-4",
+      "name": "Delegated acts on design-for-recycling criteria",
+      "provision": "Article 6(4)",
+      "kind": "delegated_act",
+      "dueDate": "2028-01-01",
+      "adopted": false,
+      "statusNote": "Planned; no adopted act located as of 2026-12-18.",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-IMPL-6-5",
+      "name": "Implementing acts on recyclability performance grades",
+      "provision": "Article 6(5)",
+      "kind": "implementing_act",
+      "dueDate": "2030-01-01",
+      "adopted": false,
+      "statusNote": "Planned; no adopted act located as of 2026-12-18.",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-IMPL-7-8-10",
+      "name": "Implementing acts on the recycled content calculation and verification methodology, technology sustainability criteria and third-country equivalence",
+      "provision": "Article 7(8) to 7(10)",
+      "kind": "implementing_act",
+      "dueDate": "2026-12-31",
+      "adopted": false,
+      "statusNote": "Due 2026-12-31 (Article 7(8), (9) and (10)). No adopted act as of 2026-12-21 (checked against the Publications Office metadata for Regulation (EU) 2025/40). Article 7(1) applies from 2030-01-01 or three years after this implementing act enters into force, whichever is later.",
+      "verifiedOn": "2026-12-21",
+      "productTrigger": "Publication of the Article 7(8) implementing act (deadline 2026-12-31) is the trigger for product work and must not pass unnoticed: (1) re-check PPWR-OBL-05 and set this act to adopted; (2) read the calculation and verification methodology and the technical-documentation format; (3) derive the date of application (2030-01-01 or three years after entry into force, whichever is later); (4) only then write PPWR-ART7-1-RECYCLED-CONTENT-MINIMUM (the thresholds 30 / 10 / 30 / 35 % of Article 7(1) are already in the text) with the average per manufacturing plant and year, not per packaging item. Until then no rule may cite Article 7."
+    },
+    {
+      "id": "ACT-STD-9",
+      "name": "Harmonised standards for compostable packaging",
+      "provision": "Article 9",
+      "kind": "harmonised_standard",
+      "dueDate": "2026-02-12",
+      "adopted": false,
+      "statusNote": "The standardisation request was due 2026-02-12. No published harmonised standard was located in the 2026-12-18 review; verify before relying on this entry."
+    },
+    {
+      "id": "ACT-STD-10",
+      "name": "Harmonised standards supporting packaging minimisation (Annex IV criteria)",
+      "provision": "Article 10",
+      "kind": "harmonised_standard",
+      "dueDate": "2027-02-12",
+      "adopted": false,
+      "statusNote": "The standardisation request is due 2027-02-12; the standards do not exist as of 2026-12-18."
+    },
+    {
+      "id": "ACT-DEL-11-2",
+      "name": "Delegated act on the minimum number of reuse rotations",
+      "provision": "Article 11(2)",
+      "kind": "delegated_act",
+      "dueDate": "2027-02-12",
+      "adopted": false,
+      "statusNote": "Planned; no adopted act located as of 2026-12-18.",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-IMPL-12-6-7",
+      "name": "Implementing acts on the harmonised label, the data carrier and digital marking",
+      "provision": "Article 12(6) and 12(7)",
+      "kind": "implementing_act",
+      "dueDate": "2026-08-12",
+      "adopted": false,
+      "statusNote": "Deadline missed; the Commission had not adopted the acts as of 2026-12-18 (trade press reported the missed deadline on 2026-08-20).",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-IMPL-13-2",
+      "name": "Implementing act on waste container labelling",
+      "provision": "Article 13(2)",
+      "kind": "implementing_act",
+      "dueDate": "2026-08-12",
+      "adopted": false,
+      "statusNote": "Delayed past its deadline as of 2026-08; no adopted act located as of 2026-12-18."
+    },
+    {
+      "id": "ACT-IMPL-24-2",
+      "name": "Implementing act on the empty-space ratio calculation methodology",
+      "provision": "Article 24(2)",
+      "kind": "implementing_act",
+      "dueDate": "2028-02-12",
+      "adopted": false,
+      "statusNote": "Planned; no adopted act located as of 2026-12-18. The 50 % ceiling itself is stated in Article 24(1); only the method and the start of application depend on this act.",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-GUIDE-25",
+      "name": "Commission guidelines on the packaging formats prohibited by Annex V",
+      "provision": "Article 25",
+      "kind": "guidelines",
+      "dueDate": "2027-02-12",
+      "adopted": false,
+      "statusNote": "Guidelines are due 2027-02-12; the prohibitions themselves are written in Annex V."
+    },
+    {
+      "id": "ACT-IMPL-REUSE-METHOD",
+      "name": "Implementing act on the calculation methodology for reuse and refill targets",
+      "provision": "Articles 29, 32 and 33",
+      "kind": "implementing_act",
+      "dueDate": "2027-06-30",
+      "adopted": false,
+      "statusNote": "Planned; no adopted act located as of 2026-12-18."
+    },
+    {
+      "id": "ACT-IMPL-44-14",
+      "name": "Implementing act on the format of producer registration and annual reporting",
+      "provision": "Article 44(14)",
+      "kind": "implementing_act",
+      "dueDate": "2026-02-12",
+      "adopted": false,
+      "statusNote": "The draft was in consultation from 2026-08-06 to 2026-09-10; no adopted act located as of 2026-12-18, so the 18-month clock for national registers has not started.",
+      "verifiedOn": "2026-12-21"
+    },
+    {
+      "id": "ACT-DEL-5-8-CRYSTAL-GLASS",
+      "name": "Commission Delegated Decision (EU) 2026/1948 of 12 August 2026 amending Decision 2001/171/EC as regards crystal glass packaging",
+      "provision": "Article 5(8)",
+      "kind": "delegated_act",
+      "dueDate": null,
+      "adopted": true,
+      "adoptedOn": "2026-08-12",
+      "publishedOn": "2026-10-28",
+      "inForceFrom": "2026-10-29",
+      "celex": "32026D1948",
+      "verifiedOn": "2026-12-21",
+      "statusNote": "Adopted. Published in OJ L, 2026/1948, 28 October 2026. Derogation from Article 5(4): crystal glass packaging, made entirely or partially of the crystal glass categories of Annex I to Directive 69/493/EEC, may exceed the concentration levels of Article 5(4) until 2029-12-31 on the conditions of Articles 5b and 5c of Decision 2001/171/EC (dealkalisation or equivalent barrier, permanent producer marking, free-return information, closed-loop records); manufacture of such packaging with lead ends 2028-12-31, placing on the market of packaging made before that date ends 2029-12-31. Handled by PPWR-K1-A5-4-HEAVY-METALS version 2.0.0 (effective from 2026-10-29)."
+    },
+    {
+      "id": "ACT-DEL-29-18-A-PALLET-WRAP",
+      "name": "Commission Delegated Decision (EU) 2026/429 exempting certain operators using pallet wrap and straps from the 100 % reuse requirements",
+      "provision": "Article 29(18), point (a)",
+      "kind": "delegated_act",
+      "dueDate": null,
+      "adopted": true,
+      "adoptedOn": "2026-02-25",
+      "publishedOn": null,
+      "celex": "32026D0429",
+      "verifiedOn": "2026-12-21",
+      "statusNote": "Adopted 2026-02-25. Outside the previously watched list of articles (Article 29, not 5, 6, 7, 11, 12, 24 or 44). Not an input to any rule. The Official Journal publication date was not established by the verification. Recorded so that the reuse obligations (PPWR-OBL-33) are read together with this exemption; it does not lift the pending methodology act ACT-IMPL-REUSE-METHOD."
+    }
+  ],
+  "obligations": [
+    {
+      "id": "PPWR-OBL-01",
+      "article": "Article 5(1)",
+      "articleNumbers": [
+        5
+      ],
+      "description": "Minimise substances of concern in packaging and packaging materials.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "General duty from the general application date (Article 71). The Commission report under Article 5(2) is due by 2026-12-31 and does not suspend it.",
+      "commissionActs": [
+        {
+          "id": "ACT-REPORT-5-2",
+          "blocksOperationalisation": false
+        }
+      ],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. substances_of_concern_assessments records who assessed the presence of substances of concern, when, with what outcome and which measures reduce them, with the assessed substances and their concentration, and the evidence behind it. The rule asks for a dated assessment with accepted evidence. The Article sets no threshold and the product invents none; whether the presence is as low as possible is a human judgement. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "substances_of_concern_assessments",
+              "columns": [
+                "packaging_id",
+                "assessed_on",
+                "outcome",
+                "measures_description",
+                "evidence_id"
+              ]
+            },
+            {
+              "table": "substances_of_concern_assessment_items",
+              "columns": [
+                "substance_name",
+                "cas_number",
+                "concentration_value",
+                "concentration_unit"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "SUBSTANCES_OF_CONCERN_ASSESSMENT"
+          ],
+          "ruleIds": [
+            "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT"
+          ],
+          "computedInputs": [
+            "substancesAssessmentRecorded"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-02",
+      "article": "Article 5(4)",
+      "articleNumbers": [
+        5
+      ],
+      "description": "Sum of lead, cadmium, mercury and hexavalent chromium concentrations in packaging or packaging components must not exceed 100 mg/kg, except crystal glass packaging under the derogation until 2029-12-31.",
+      "obligedParties": [
+        "producer",
+        "importer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date, 2026-08-12. Delegated acts under Article 5(7) and 5(8) can only lower the limit or grant exemptions. One exemption is adopted: Delegated Decision (EU) 2026/1948 (in force 2026-10-29) lets crystal glass packaging, entirely or partially of crystal glass, exceed the limit until 2029-12-31 on conditions; packaging under it is outside the limit until then, not compliant with it. No act under Article 5(7) is adopted as of 2026-12-21.",
+      "commissionActs": [
+        {
+          "id": "ACT-DEL-5-8-CRYSTAL-GLASS",
+          "blocksOperationalisation": false
+        }
+      ],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21 on the current tree, and the register was wrong about this obligation until that measurement: it named a column components.heavy_metals_sum_mg_per_kg that was never built, and said that nothing stores the concentration and that no code computes the rule inputs. Migration 047 stores one result per metal per component with the evidence it came from, the qualifier of the value and the detection limit, so a value below the limit of detection is not read as a number; the same migration records whether the packaging is crystal glass, whether the conditions of Decision 2001/171/EC are met and when it was manufactured. computeHeavyMetals in packages/packaging-master derives the sum over the components as bounds, so partial data answers UNKNOWN rather than a number that looks measured, and computeHeavyMetalsLimitEnforceable emits true or null and never false, so packaging under the crystal glass derogation answers UNKNOWN by design and never PASS or FAIL. Rule version 2.0.0 carries the 100 mg/kg threshold and the derogation as a second check; version 1.0.0 governs assessments dated 2026-08-12 to 2026-10-28. What COVERED means here is the same as for Article 5(5): the product measures this obligation and can answer PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It does not mean a qualified reviewer has approved the threshold - the rule is draft with reviewer status requires_human_regulatory_review - and it does not mean the product declares conformity, which it never does. Verified by 94 unit tests across the rule package and the packaging domain, all passing on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging_heavy_metal_results",
+              "columns": [
+                "metal",
+                "value",
+                "value_unit",
+                "value_qualifier",
+                "detection_limit",
+                "evidence_id",
+                "measured_on",
+                "expires_on"
+              ]
+            },
+            {
+              "table": "packaging",
+              "columns": [
+                "crystal_glass",
+                "crystal_glass_conditions_met",
+                "crystal_glass_manufactured_on"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "HEAVY_METALS_DECLARATION"
+          ],
+          "ruleIds": [
+            "PPWR-K1-A5-4-HEAVY-METALS"
+          ],
+          "computedInputs": [
+            "heavyMetalsSumMgPerKg",
+            "heavyMetalsLimitEnforceable"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-03",
+      "article": "Article 5(5)",
+      "articleNumbers": [
+        5
+      ],
+      "description": "Food-contact packaging must stay within PFAS limits: 25 ppb for any single PFAS, 250 ppb for the sum of PFAS, 50 ppm for total PFAS.",
+      "obligedParties": [
+        "producer",
+        "importer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date; the date is stated in Article 5(5) itself. Evidence belongs in the technical documentation (Article 5(6)). \"Food-contact packaging\" here is a different notion from the \"contact-sensitive packaging\" of Article 7(1); the two must not be merged.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "The first obligation in this registry to reach COVERED, and the whole chain is in place: migration 047 stores PFAS results per sample and per analysis type with the evidence they came from, computePfas derives pfasSingleMaxPpb, pfasTargetedSumPpb and pfasTotalPpm with explicit unit conversion, three rules carry the thresholds of Article 5(5) with PFAS_FOOD_CONTACT_DECLARATION as required evidence, and version 2.0.0 of each scopes itself to food-contact packaging through applicability.inputConditions. No Commission act is pending: the limits are in the text of the Regulation, not in an act that does not exist. What COVERED means here, stated so it cannot be misread: the product measures this obligation and can answer PASS, FAIL, UNKNOWN or NOT_APPLICABLE for it with the reason named. It does not mean a qualified reviewer has approved the thresholds - every rule in the K1 package is draft, with reviewer status requires_human_regulatory_review, and no qualified regulatory reviewer has been engaged. It also does not mean the product declares conformity with the Regulation, which it never does. Scope is expressed as three outcomes rather than two. Packaging positively recorded as not food contact answers NOT_APPLICABLE and raises no gap; packaging whose food contact nobody has established answers UNKNOWN with the input named, because not knowing whether a duty applies is not the same as knowing it does not. Measured 2026-12-21: 94 unit tests across the rule package, assessment and packaging domain pass, including a control proving a breach still FAILs once the condition holds - without it the condition could have switched the rules off entirely and looked like coverage.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging",
+              "columns": [
+                "food_contact",
+                "food_contact_basis"
+              ]
+            },
+            {
+              "table": "packaging_pfas_results",
+              "columns": [
+                "analysis_type",
+                "value",
+                "value_unit",
+                "includes_polymeric_pfas",
+                "evidence_id"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "PFAS_FOOD_CONTACT_DECLARATION"
+          ],
+          "ruleIds": [
+            "PPWR-K1-A5-5A-PFAS-SINGLE",
+            "PPWR-K1-A5-5B-PFAS-SUM",
+            "PPWR-K1-A5-5C-PFAS-TOTAL"
+          ],
+          "computedInputs": [
+            "pfasSingleMaxPpb",
+            "pfasTargetedSumPpb",
+            "pfasTotalPpm"
+          ],
+          "engineCapabilities": [
+            "inputConditions"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-04",
+      "article": "Article 6(1) and 6(3)",
+      "articleNumbers": [
+        6
+      ],
+      "description": "Packaging must be recyclable by design and reach a recyclability performance grade (A, B or C).",
+      "obligedParties": [
+        "producer",
+        "importer"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "Point (a): from 2030-01-01 or 24 months after the delegated acts of Article 6(4), whichever is later. Point (b): from 2035-01-01 or 5 years after the implementing acts of Article 6(5). Grade A or B from 2038-01-01.",
+      "commissionActs": [
+        {
+          "id": "ACT-DEL-6-4",
+          "blocksOperationalisation": true
+        },
+        {
+          "id": "ACT-IMPL-6-5",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The design-for-recycling criteria and the performance grades are set by Commission acts that are not adopted. A recyclable flag or a grade rule would assert a criterion that does not exist; migration 042 omits such a column for that reason."
+      }
+    },
+    {
+      "id": "PPWR-OBL-05",
+      "article": "Article 7(1) and 7(2)",
+      "articleNumbers": [
+        7
+      ],
+      "description": "Plastic parts of packaging must contain minimum recycled content from post-consumer plastic waste, calculated as an average per manufacturing plant and year. Article 7(1): 30 % for contact-sensitive PET packaging and 30 % for single-use plastic beverage bottles, 10 % for other contact-sensitive plastic packaging, 35 % for other plastic packaging. Article 7(2), from 2040: 50 % (contact-sensitive PET), 25 % (other contact-sensitive), 65 % (beverage bottles), 65 % (other).",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "Article 7(1): from 2030-01-01 or three years after the entry into force of the implementing act of Article 7(8), whichever is later. Article 7(2): from 2040-01-01, with no \"whichever is later\" clause. The Article 7(8) act is due 2026-12-31 and is not adopted as of 2026-12-21: its publication is the trigger for product work (see ACT-IMPL-7-8-10, productTrigger). \"Contact-sensitive\" is the category of Article 7(1)(a) and (b); it is not \"food-contact\" (Article 5(5)).",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-7-8-10",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "PARTIAL",
+        "rationale": "Measured 2026-12-21. Four rules carry the four thresholds of Article 7(1): 30 % for contact-sensitive PET, 10 % for other contact-sensitive plastic, 30 % for single-use beverage bottles and 35 % for the rest. The category is derived from recorded facts. Full coverage is withheld for one named reason: the calculation and verification methodology of Article 7(8) does not exist, and it also fixes the date of application. The exclusions of Article 7(4) and 7(5) are not modelled and the rules say so. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "materials",
+              "columns": [
+                "polymer_code",
+                "is_plastic"
+              ]
+            },
+            {
+              "table": "components",
+              "columns": [
+                "recycled_content_pct"
+              ]
+            },
+            {
+              "table": "packaging",
+              "columns": [
+                "recycled_content_pct",
+                "recycled_content_basis",
+                "contact_sensitivity",
+                "single_use_beverage_bottle"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "RECYCLED_CONTENT_DECLARATION"
+          ],
+          "ruleIds": [
+            "DEMO-RECYCLED-CONSISTENCY",
+            "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+            "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+            "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+            "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC"
+          ],
+          "computedInputs": [
+            "recycledShareDeviation",
+            "recycledContentCategory",
+            "recycledSharePlasticFromBom"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-06",
+      "article": "Article 9",
+      "articleNumbers": [
+        9
+      ],
+      "description": "Selected packaging formats must be compostable under the harmonised standards.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2028-02-12",
+      "applicabilityNote": "Application date as recorded in the Regulation text; the compostability test method rests on harmonised standards.",
+      "commissionActs": [
+        {
+          "id": "ACT-STD-9",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "Compostability is defined by harmonised standards that were not located as published. Without them there is no test method to require evidence against and no criterion to write a rule for."
+      }
+    },
+    {
+      "id": "PPWR-OBL-07",
+      "article": "Article 10",
+      "articleNumbers": [
+        10
+      ],
+      "description": "Packaging weight and volume must be minimised to the adequate minimum under the Annex IV criteria.",
+      "obligedParties": [
+        "producer",
+        "importer"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "From 2030-01-01; the criteria depend on harmonised standards.",
+      "commissionActs": [
+        {
+          "id": "ACT-STD-10",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "Mass and volume exist as data (migrations 041 and 042), but the minimum-adequate criterion rests on harmonised standards that do not exist, so no check can be written without inventing the criterion."
+      }
+    },
+    {
+      "id": "PPWR-OBL-08",
+      "article": "Article 11(1)",
+      "articleNumbers": [
+        11
+      ],
+      "description": "Reusable packaging must meet the conditions of Article 11(1); the minimum number of rotations is set by a delegated act.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "The definition and conditions apply from the general application date; the rotation count follows a delegated act due 2027-02-12.",
+      "commissionActs": [
+        {
+          "id": "ACT-DEL-11-2",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "PARTIAL",
+        "rationale": "Measured 2026-12-21. reuse_systems, packaging_reuse_declarations and packaging_reuse_conditions record the reuse system, the rotations the operator declares and each of the nine conditions of Article 11(1)(a) to (i). The rule applies to packaging recorded as reusable and asks for all nine. Full coverage is withheld because the minimum number of rotations is set by the delegated act of Article 11(2), which does not exist; the declared number is stored and not compared with anything. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging",
+              "columns": [
+                "reusable"
+              ]
+            },
+            {
+              "table": "packaging_reuse_declarations",
+              "columns": [
+                "packaging_id",
+                "reuse_system_id",
+                "rotations_declared"
+              ]
+            },
+            {
+              "table": "packaging_reuse_conditions",
+              "columns": [
+                "packaging_id",
+                "condition_kind",
+                "condition_met"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED"
+          ],
+          "computedInputs": [
+            "reusableConditionsComplete"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-09",
+      "article": "Article 12(1) and 12(7)",
+      "articleNumbers": [
+        12
+      ],
+      "description": "Packaging carries the harmonised material-composition label; substances of concern are signalled through a digital data carrier.",
+      "obligedParties": [
+        "producer",
+        "importer",
+        "distributor"
+      ],
+      "applicableFrom": "2028-08-12",
+      "applicabilityNote": "From 2028-08-12 or 24 months after the implementing acts of Article 12(6) and 12(7), whichever is later.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-12-6-7",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The harmonised label, its pictograms and the data carrier specification are defined by implementing acts that are not adopted; any field or rule now would invent the format."
+      }
+    },
+    {
+      "id": "PPWR-OBL-10",
+      "article": "Article 12(2)",
+      "articleNumbers": [
+        12
+      ],
+      "description": "Reusable packaging carries the reuse label and a QR code or equivalent data carrier.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2029-02-12",
+      "applicabilityNote": "From 2029-02-12 or 30 months after the implementing act of Article 12(6), whichever is later.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-12-6-7",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The reuse label and the data carrier are specified by the same unadopted implementing acts as the harmonised label."
+      }
+    },
+    {
+      "id": "PPWR-OBL-11",
+      "article": "Article 12(4)",
+      "articleNumbers": [
+        12
+      ],
+      "description": "A recycled-content label, where one is placed on packaging, follows the harmonised format.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2028-08-12",
+      "applicabilityNote": "From 2028-08-12 or 24 months after the implementing act, whichever is later.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-12-6-7",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The recycled-content label format is defined by the unadopted implementing acts; the share itself is tracked separately under the Article 7 obligation."
+      }
+    },
+    {
+      "id": "PPWR-OBL-12",
+      "article": "Article 12(9)",
+      "articleNumbers": [
+        12
+      ],
+      "description": "A producer may identify its EPR registration through a QR code or equivalent data carrier on the packaging (optional).",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": null,
+      "applicabilityNote": "A review on 2026-12-18 read this optional possibility as \"by 2027-02-12\"; a binding application date was not established.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. The duty is optional: packaging may be identified by a symbol of the extended producer responsibility system. packaging_epr_references records the registration reference per Member State and whether a data carrier identifies it, through the API and a screen. There is no rule, because an option that is not used is not a failure. The format of the reference waits for the act of Article 44(14), so it is stored as text and not validated. Proven on PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging_epr_references",
+              "columns": [
+                "packaging_id",
+                "country_code",
+                "registration_reference",
+                "identified_by_data_carrier"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [],
+          "computedInputs": []
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-13",
+      "article": "Article 13",
+      "articleNumbers": [
+        13
+      ],
+      "description": "Waste containers are labelled with the harmonised labels (a duty of the Member States).",
+      "obligedParties": [
+        "member_state"
+      ],
+      "applicableFrom": "2028-08-12",
+      "applicabilityNote": "From 2028-08-12 or 30 months after the implementing act of Article 13(2), whichever is later.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-13-2",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "The duty binds Member States and concerns waste collection containers. The platform handles producer packaging data and has no function that could discharge or evidence it."
+      }
+    },
+    {
+      "id": "PPWR-OBL-14",
+      "article": "Article 14",
+      "articleNumbers": [
+        14
+      ],
+      "description": "Environmental claims go beyond the legal minimum and state their scope (unit, part or whole packaging).",
+      "obligedParties": [
+        "producer",
+        "importer",
+        "distributor"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date; the substantiation belongs in the technical documentation.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Environmental claims are recorded with their scope, substantiated by evidence, and reviewed, and the rules now demand all three. The gap that kept this PARTIAL was narrow and serious: neither rule declared requiredEvidence, so a claim entered with nothing behind it passed. Version 2.0.0 of both rules requires ENVIRONMENTAL_CLAIM_SUBSTANTIATION, and a control proves the point in both directions - 2.0.0 answers UNKNOWN naming the missing evidence where 1.0.0 answered PASS for the same claim, and evidence that exists but is unscanned, unaccepted, expired or of the wrong type counts as absent rather than as support. The same caveat as every other obligation here: COVERED means the product measures this and names its reason, not that a reviewer has approved the rule content. The rules are draft pending human regulatory review. Article 14 also carries substantive conditions on what a claim may say that no rule can settle from stored data - whether a claim is accurate and verifiable is a judgement, and the product records who made it and when, rather than making it.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging_environmental_claims",
+              "columns": [
+                "claim_text",
+                "characteristic",
+                "scope",
+                "declared_beyond_minimum",
+                "evidence_id"
+              ]
+            },
+            {
+              "table": "packaging_claims_reviews",
+              "columns": [
+                "reviewed_by",
+                "reviewed_at"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "ENVIRONMENTAL_CLAIM_SUBSTANTIATION"
+          ],
+          "ruleIds": [
+            "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM",
+            "PPWR-K1-A14-CLAIM-SCOPE-STATED"
+          ],
+          "computedInputs": [
+            "environmentalClaimsNotBeyondMinimumCount",
+            "environmentalClaimsMissingScopeCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-15",
+      "article": "Articles 15(1) to 15(3), 38 and 39, Annexes VII and VIII",
+      "articleNumbers": [
+        15,
+        38,
+        39
+      ],
+      "description": "Ensure conformity, carry out the conformity assessment, draw up the technical documentation (Annex VII) and the EU declaration of conformity (Annex VIII), and keep them for 5 years (single use) or 10 years (reusable).",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date, for the requirements that already apply by then.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. technical_documentation with its drawings, standards and test reports holds the elements of Annex VII, eu_declarations_of_conformity and eu_declaration_signatures those of Annex VIII, and retain_until the period of Article 15(3). The rule asks for all three. Whether the documentation is correct and the conformity assessment of Article 38 was carried out as Annex VII describes is for a human to judge. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "review_snapshots",
+              "columns": [
+                "snapshot_sha256"
+              ]
+            },
+            {
+              "table": "dossier_artifacts",
+              "columns": [
+                "artifact_type",
+                "sha256"
+              ]
+            },
+            {
+              "table": "evidence_files",
+              "columns": [
+                "version",
+                "sha256"
+              ]
+            },
+            {
+              "table": "audit_events",
+              "columns": [
+                "previous_hash"
+              ]
+            },
+            {
+              "table": "technical_documentation",
+              "columns": [
+                "packaging_id",
+                "version",
+                "applicable_requirements_statement",
+                "general_description",
+                "conceptual_design_description",
+                "materials_of_components_description",
+                "assessments_description",
+                "manufacturing_control_description"
+              ]
+            },
+            {
+              "table": "technical_documentation_drawings",
+              "columns": [
+                "documentation_id",
+                "drawing_kind",
+                "reference"
+              ]
+            },
+            {
+              "table": "technical_documentation_standards",
+              "columns": [
+                "documentation_id",
+                "specification_kind",
+                "reference",
+                "applied_scope"
+              ]
+            },
+            {
+              "table": "technical_documentation_test_reports",
+              "columns": [
+                "documentation_id",
+                "report_reference",
+                "evidence_id"
+              ]
+            },
+            {
+              "table": "eu_declarations_of_conformity",
+              "columns": [
+                "declaration_number",
+                "packaging_id",
+                "documentation_id",
+                "manufacturer_confirms_conformity_demonstrated"
+              ]
+            },
+            {
+              "table": "eu_declaration_signatures",
+              "columns": [
+                "declaration_id",
+                "date_of_issue",
+                "signatory_name",
+                "content_sha256"
+              ]
+            },
+            {
+              "table": "technical_documentation",
+              "columns": [
+                "retain_until"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE"
+          ],
+          "computedInputs": [
+            "technicalDocumentationComplete",
+            "euDeclarationSigned",
+            "documentationRetentionObserved"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-16",
+      "article": "Article 15(4)",
+      "articleNumbers": [
+        15
+      ],
+      "description": "Keep procedures so that serial production stays in conformity, and repeat the conformity assessment after a change of design or characteristics.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. packaging_change_log records each change of the kinds Article 15(4) names, whether conformity may be affected and whether a re-assessment is required, and links the re-assessment. The rule applies where at least one entry requires a re-assessment and fails when one is not linked or is older than the change. An empty log does not prove that nothing changed. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "boms",
+              "columns": [
+                "version"
+              ]
+            },
+            {
+              "table": "assessments",
+              "columns": [
+                "supersedes_id"
+              ]
+            },
+            {
+              "table": "packaging_change_log",
+              "columns": [
+                "packaging_id",
+                "changed_at",
+                "reassessment_required"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART15-4-REASSESSMENT-AFTER-CHANGE"
+          ],
+          "computedInputs": [
+            "reassessmentRequiredChangeCount",
+            "reassessmentLinkedAfterChange"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-17",
+      "article": "Article 15(5) and 15(6)",
+      "articleNumbers": [
+        15
+      ],
+      "description": "Packaging bears a type, batch or serial number or another identification element (Article 15(5): on the packaging, or in a document accompanying the packaged product where size or nature does not allow it; a QR code is not an allowed carrier for it), and the manufacturer name and postal address with a single point of contact (Article 15(6): on the packaging, on a QR code or other data carrier, or where that is not possible in the Article 12 data-carrier information or an accompanying document).",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. The register carried a note saying that nothing records whether the stored address is a single point of contact; migration 048 built economic_operator_contact_points with exactly that column, so the note was false and the status was understated. The chain is in place: packaging_identification records the identification element, what kind it is and the medium that carries it, with the reason an accompanying document was used instead of the packaging; packaging_operators records the manufacturer details and where they are borne; computeIdentification in packages/packaging-master derives identificationElementDeclared and manufacturerDetailsComplete, and the assessment service feeds both rules. The identification rule deliberately refuses a data carrier as the medium for Article 15(5), because the text permits a QR code only for the manufacturer details of Article 15(6). What COVERED means here: the product measures the obligation and can answer PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It is a completeness check and nothing more - it does not test what the element says, whether it is correct, or whether it is clearly visible and legible under Article 15(7), which is a separate duty this obligation does not claim. Both rules are draft with reviewer status requires_human_regulatory_review. Verified by 94 unit tests across the rule package and the packaging domain, all passing on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "economic_operators",
+              "columns": [
+                "legal_name",
+                "address_line",
+                "postal_code",
+                "city",
+                "country_code"
+              ]
+            },
+            {
+              "table": "packaging_operators",
+              "columns": [
+                "packaging_id",
+                "operator_id",
+                "role",
+                "type_number",
+                "batch_number",
+                "serial_number",
+                "manufacturer_details_location"
+              ]
+            },
+            {
+              "table": "economic_operator_contact_points",
+              "columns": [
+                "operator_id",
+                "single_point_of_contact"
+              ]
+            },
+            {
+              "table": "packaging_identification",
+              "columns": [
+                "element",
+                "element_kind",
+                "medium",
+                "accompanying_document_reason"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-K1-A15-5-IDENTIFICATION",
+            "PPWR-K1-A15-6-MANUFACTURER-DETAILS"
+          ],
+          "computedInputs": [
+            "identificationElementDeclared",
+            "manufacturerDetailsComplete"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-18",
+      "article": "Article 15(8)",
+      "articleNumbers": [
+        15
+      ],
+      "description": "Take corrective measures for non-conforming packaging and inform the market surveillance authority.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. corrective_measures and corrective_measure_notifications hold the measure and the notifications. The first rule applies only where a rule based on Articles 5 to 12 is failing, which is the trigger paragraph 8 names, and asks for a measure dated on or after the finding; the second asks for a notification to the authority of every Member State recorded in packaging_markets. The trigger the product can see is its own failing result; a non-conformity known from elsewhere does not start the rule. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "gaps",
+              "columns": [
+                "status",
+                "remediation_notes",
+                "history"
+              ]
+            },
+            {
+              "table": "corrective_measures",
+              "columns": [
+                "packaging_id",
+                "nonconformity_description",
+                "requirement_reference",
+                "nonconformity_identified_on",
+                "measure_kind",
+                "measure_description",
+                "measure_taken_on",
+                "affected_scope_description",
+                "supersedes_id"
+              ]
+            },
+            {
+              "table": "corrective_measure_notifications",
+              "columns": [
+                "measure_id",
+                "authority_member_state",
+                "authority_name",
+                "notified_on",
+                "notification_reference",
+                "informed_of_non_compliance",
+                "informed_of_measures"
+              ]
+            },
+            {
+              "table": "packaging_markets",
+              "columns": [
+                "packaging_id",
+                "country_code"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED",
+            "PPWR-ART15-8-AUTHORITIES-INFORMED"
+          ],
+          "computedInputs": [
+            "failingFindingCount",
+            "correctiveMeasureRecordedForFinding",
+            "correctiveMeasureCount",
+            "correctiveMeasureAuthoritiesInformed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-19",
+      "article": "Article 15(10)",
+      "articleNumbers": [
+        15
+      ],
+      "description": "Provide the documents requested by an authority within 10 days.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. authority_requests computes the due date from the receipt date and a period of at most 10 days, and authority_request_responses records when and how completely the request was answered. The rule fails a request answered late, or not answered completely by its due date, and answers UNKNOWN for one that is not yet due. Whether the 10 days are calendar or working days is not settled by the text and is a question for legal review. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "dossier_artifacts",
+              "columns": [
+                "artifact_type"
+              ]
+            },
+            {
+              "table": "review_snapshots",
+              "columns": [
+                "frozen_at"
+              ]
+            },
+            {
+              "table": "authority_requests",
+              "columns": [
+                "packaging_id",
+                "received_on",
+                "authority_name",
+                "authority_member_state",
+                "request_reference",
+                "subject_description",
+                "request_reasons",
+                "authority_languages",
+                "response_period_days",
+                "response_due_on"
+              ]
+            },
+            {
+              "table": "authority_request_responses",
+              "columns": [
+                "request_id",
+                "responded_on",
+                "completeness",
+                "delivery_form",
+                "response_languages",
+                "evidence_id"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME"
+          ],
+          "computedInputs": [
+            "authorityRequestCount",
+            "authorityRequestsAnsweredInTime",
+            "authorityResponsesComplete"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-20",
+      "article": "Article 16",
+      "articleNumbers": [
+        16
+      ],
+      "description": "Suppliers give the producer the information and documentation needed to meet the producer duties, including Annex VII content.",
+      "obligedParties": [
+        "supplier"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. The rule asks, for every supplier of a component, for accepted and unexpired evidence of type SUPPLIER_ART16_INFORMATION, so the request, the upload, the review and the expiry run through the evidence chain the product already has. The content of the information is judged by the human reviewer of the evidence, not by the rule. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "suppliers",
+              "columns": [
+                "name"
+              ]
+            },
+            {
+              "table": "evidence_requirements",
+              "columns": [
+                "supplier_id",
+                "evidence_type"
+              ]
+            },
+            {
+              "table": "evidence_files",
+              "columns": [
+                "supplier_id",
+                "evidence_type",
+                "review_status",
+                "expires_at"
+              ]
+            }
+          ],
+          "evidenceTypes": [
+            "SUPPLIER_ART16_INFORMATION"
+          ],
+          "ruleIds": [
+            "PPWR-ART16-SUPPLIER-INFORMATION-PROVIDED"
+          ],
+          "computedInputs": [
+            "supplierInformationProvided"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-21",
+      "article": "Article 17",
+      "articleNumbers": [
+        17
+      ],
+      "description": "An authorised representative acts under a written mandate and keeps the declaration of conformity and technical documentation available.",
+      "obligedParties": [
+        "authorised_representative"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. Two rules: one asks for a written mandate valid on the assessment date, the other fails a mandate that the operator records as including the duty of Article 15(1) or the drawing up of the Annex VII documentation, which Article 17(2) excludes. The scope is free text and is not interpreted: the operator states whether the mandate leaves the two reserved tasks out (migration 063), and without that statement the second rule answers UNKNOWN. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "economic_operator_roles",
+              "columns": [
+                "operator_id",
+                "role"
+              ]
+            },
+            {
+              "table": "authorised_representative_mandates",
+              "columns": [
+                "represented_operator_id",
+                "representative_operator_id",
+                "scope",
+                "written_mandate_reference",
+                "valid_from",
+                "valid_to",
+                "excludes_reserved_tasks"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART17-MANDATE-CURRENT",
+            "PPWR-ART17-MANDATE-SCOPE-LAWFUL"
+          ],
+          "computedInputs": [
+            "authorisedRepresentativeDesignated",
+            "authorisedRepresentativeMandateCurrent",
+            "authorisedRepresentativeMandateScopeLawful"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-22",
+      "article": "Article 18",
+      "articleNumbers": [
+        18
+      ],
+      "description": "An importer verifies the conformity assessment, labelling and documents, states its own name and address, and keeps a copy of the declaration of conformity for 5 or 10 years.",
+      "obligedParties": [
+        "importer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. operator_verifications records the four verifications of Article 18(2)(a) to (d), economic_operators the importer details of Article 18(3), and technical_documentation.retain_until the end of the period of Article 18(7), computed by the database: 5 years for single-use and 10 years for reusable packaging from the date of placing on the market. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "economic_operator_roles",
+              "columns": [
+                "operator_id",
+                "role"
+              ]
+            },
+            {
+              "table": "packaging_operators",
+              "columns": [
+                "packaging_id",
+                "operator_id",
+                "role",
+                "importer_details_location"
+              ]
+            },
+            {
+              "table": "economic_operators",
+              "columns": [
+                "legal_name",
+                "address_line"
+              ]
+            },
+            {
+              "table": "eu_declarations_of_conformity",
+              "columns": [
+                "declaration_number",
+                "packaging_id"
+              ]
+            },
+            {
+              "table": "technical_documentation",
+              "columns": [
+                "retain_until"
+              ]
+            },
+            {
+              "table": "operator_verifications",
+              "columns": [
+                "operator_id",
+                "verification_kind",
+                "verified_on",
+                "outcome"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART18-IMPORTER-VERIFICATIONS",
+            "PPWR-ART18-IMPORTER-DETAILS"
+          ],
+          "computedInputs": [
+            "importerDesignated",
+            "importerVerificationsRecorded",
+            "importerDetailsComplete"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-23",
+      "article": "Article 19",
+      "articleNumbers": [
+        19
+      ],
+      "description": "A distributor verifies the producer registration in the EPR register, the labelling and the documents before making packaging available.",
+      "obligedParties": [
+        "distributor"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date; checking a registration depends on the national registers of Article 44, which do not exist yet.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. operator_verifications records the three verifications of Article 19(2)(a) to (c), each with its date and outcome. The product records that the distributor checked the producer registration; it does not query a register, because the national registers of Article 44 do not exist yet. What COVERED means here: the product records what the Article asks for and answers PASS, FAIL, UNKNOWN or NOT_APPLICABLE with the reason named. It checks that a record exists and is consistent, not that the operator acted lawfully. Every rule named is a draft with reviewer status requires_human_regulatory_review. The write path and the assessment queries were run against PostgreSQL on 2026-12-21.",
+        "required": {
+          "schema": [
+            {
+              "table": "economic_operator_roles",
+              "columns": [
+                "operator_id",
+                "role"
+              ]
+            },
+            {
+              "table": "packaging_operators",
+              "columns": [
+                "packaging_id",
+                "operator_id",
+                "role"
+              ]
+            },
+            {
+              "table": "economic_operators",
+              "columns": [
+                "producer_registry_number",
+                "producer_registry_country"
+              ]
+            },
+            {
+              "table": "operator_verifications",
+              "columns": [
+                "operator_id",
+                "verification_kind",
+                "verified_on",
+                "outcome"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART19-DISTRIBUTOR-VERIFICATIONS"
+          ],
+          "computedInputs": [
+            "distributorDesignated",
+            "distributorVerificationsRecorded"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-24",
+      "article": "Article 20",
+      "articleNumbers": [
+        20
+      ],
+      "description": "A fulfilment service provider ensures that its storage conditions do not affect the conformity of the packaging.",
+      "obligedParties": [
+        "fulfilment_service_provider"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "The duty concerns physical storage conditions in a warehouse. Software that records packaging data neither controls nor evidences those conditions."
+      }
+    },
+    {
+      "id": "PPWR-OBL-25",
+      "article": "Article 21",
+      "articleNumbers": [
+        21
+      ],
+      "description": "An importer or distributor that places packaging on the market under its own name, or modifies it, is treated as the producer.",
+      "obligedParties": [
+        "importer",
+        "distributor"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. deemed_manufacturer_facts records that an importer or distributor placed packaging under its own name or trademark or modified it, and operator_micro_enterprise_statements the status that moves the duty to the supplier in the Union. The rule asks that the manufacturer role is assigned accordingly and answers UNKNOWN where the status is not stated. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "deemed_manufacturer_facts",
+              "columns": [
+                "packaging_id",
+                "operator_id",
+                "operator_role",
+                "trigger_kind",
+                "modification_could_affect_compliance"
+              ]
+            },
+            {
+              "table": "operator_micro_enterprise_statements",
+              "columns": [
+                "operator_id",
+                "is_micro_enterprise",
+                "valid_from",
+                "valid_to"
+              ]
+            },
+            {
+              "table": "packaging_operators",
+              "columns": [
+                "role",
+                "designation_basis"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART21-DEEMED-PRODUCER"
+          ],
+          "computedInputs": [
+            "deemedManufacturerTrigger",
+            "deemedManufacturerObligationsAssigned",
+            "deemedManufacturerFactCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-26",
+      "article": "Article 22",
+      "articleNumbers": [
+        22
+      ],
+      "description": "Identify, on request, the operators that supplied packaging and those it was supplied to, for 5 or 10 years.",
+      "obligedParties": [
+        "producer",
+        "importer",
+        "distributor"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. packaging_chain_of_custody records who supplied and who received a packaging and when, and the database computes the retention date from the date of supply: 5 years for single-use and 10 years for reusable packaging. The rule asks for the receiving operators and for a retention that covers the period. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "economic_operators",
+              "columns": [
+                "legal_name",
+                "address_line"
+              ]
+            },
+            {
+              "table": "packaging_chain_of_custody",
+              "columns": [
+                "packaging_id",
+                "from_operator_id",
+                "to_operator_id",
+                "transferred_on",
+                "retain_until"
+              ]
+            },
+            {
+              "table": "audit_events",
+              "columns": [
+                "occurred_at"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED"
+          ],
+          "computedInputs": [
+            "chainOfCustodyRecorded",
+            "chainOfCustodyRetentionObserved"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-27",
+      "article": "Article 44(2), 44(7), 44(8) and Annex IX",
+      "articleNumbers": [
+        44
+      ],
+      "description": "Register in the national producer register of every Member State of first making available, and report annually by 1 June (10 t threshold applies to the reporting rules).",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": null,
+      "applicabilityNote": "National registers start 18 months after the entry into force of the first implementing act under Article 44(14). That act is not adopted, so the date cannot be computed.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-44-14",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The registration and reporting format is set by an implementing act that is not adopted, and the registers themselves are national. Migration 045 stores a producer registration number only as nullable, unformatted text with its country; a pattern, a report layout or a rule would invent the format."
+      }
+    },
+    {
+      "id": "PPWR-OBL-28",
+      "article": "Article 45(1) to 45(3)",
+      "articleNumbers": [
+        45
+      ],
+      "description": "Finance the cost of waste management through extended producer responsibility; appoint an authorised representative for EPR where established in another Member State.",
+      "obligedParties": [
+        "producer"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date; the omnibus proposal of 2025-12-10 would suspend Article 45(3) until 2035-01-01 and was not adopted as of 2026-12-18.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "A financial obligation towards national schemes, set by national law, and a legal appointment. Software can neither pay nor appoint; the data it could hold is covered by the registration and reporting obligation."
+      }
+    },
+    {
+      "id": "PPWR-OBL-29",
+      "article": "Article 45(4) to 45(9)",
+      "articleNumbers": [
+        45
+      ],
+      "description": "Online platforms and fulfilment service providers verify the producer registration number before offering packaging or packaged products.",
+      "obligedParties": [
+        "online_platform",
+        "fulfilment_service_provider"
+      ],
+      "applicableFrom": "2026-08-12",
+      "applicabilityNote": "Applies from the general application date; depends on national registers.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "The duty binds marketplace operators and fulfilment providers. The platform serves the producer side and is not a marketplace verification tool."
+      }
+    },
+    {
+      "id": "PPWR-OBL-30",
+      "article": "Articles 46 and 47",
+      "articleNumbers": [
+        46,
+        47
+      ],
+      "description": "Producer responsibility organisations hold an authorisation and a financial guarantee.",
+      "obligedParties": [
+        "producer_responsibility_organisation",
+        "producer"
+      ],
+      "applicableFrom": null,
+      "applicabilityNote": "Set by national law; the Polish draft act (UC100) is not adopted as of 2026-12-18.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "The duties concern the authorisation and financial standing of organisations, regulated by national law. They produce no packaging data the platform could hold or evaluate."
+      }
+    },
+    {
+      "id": "PPWR-OBL-31",
+      "article": "Article 24",
+      "articleNumbers": [
+        24
+      ],
+      "description": "Empty space in grouped, transport and e-commerce packaging does not exceed 50 %.",
+      "obligedParties": [
+        "filler"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "Does not apply from 2026-08-12. Article 24(1) applies from 2030-01-01 or three years after the entry into force of the implementing act of Article 24(2), whichever is later. That act (calculation methodology) is due 2028-02-12 and is not adopted as of 2026-12-21, so 2030-01-01 is the earliest date the text allows, not the date of application. The obligation waits for a Commission act (ACT-IMPL-24-2, blocking). Article 24(4) is a different duty for sales packaging, from 2028-02-12.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-24-2",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "PARTIAL",
+        "rationale": "Volume, content volume, packaging level and composition exist, the ratios are computed, and two demonstration rules and one K1 rule (empty space, containment) are present. All are drafts that require regulatory review, and full coverage is withheld because the calculation methodology of Article 24(2) is not adopted. The status is PARTIAL with a pending blocking act, not BLOCKED_BY_ACT, only because the 50 % ceiling is in the text and the K1 rule is preparatory: its result is not an assessment of conformity before the methodology exists.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging",
+              "columns": [
+                "volume_cm3",
+                "content_volume_cm3",
+                "content_volume_basis",
+                "packaging_level"
+              ]
+            },
+            {
+              "table": "packaging_composition",
+              "columns": [
+                "parent_packaging_id",
+                "child_packaging_id",
+                "quantity"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "DEMO-EMPTY-SPACE",
+            "DEMO-CONTAINMENT",
+            "PPWR-K1-A24-1-EMPTY-SPACE"
+          ],
+          "computedInputs": [
+            "emptySpaceRatio",
+            "containmentRatio"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-32",
+      "article": "Article 25",
+      "articleNumbers": [
+        25
+      ],
+      "description": "The packaging formats listed in Annex V are not placed on the market.",
+      "obligedParties": [
+        "producer",
+        "importer",
+        "distributor"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "From 2030-01-01. The Commission guidelines (due 2027-02-12) help interpretation; the prohibitions are written in Annex V.",
+      "commissionActs": [
+        {
+          "id": "ACT-GUIDE-25",
+          "blocksOperationalisation": false
+        }
+      ],
+      "coverage": {
+        "status": "COVERED",
+        "rationale": "Measured 2026-12-21. packaging_format_classifications records which format of Annex V a packaging is, with the characteristics that decide each of the six points, and packaging_format_derogations the derogations of each Member State under Article 25(2), 25(4) and Annex V point 2. The rule applies from 1 January 2030 and fails when at least one Member State where the packaging is made available has no derogation, naming those States. It checks that a record exists and is consistent, not that the operator acted lawfully. The rules are drafts with reviewer status requires_human_regulatory_review. Proven on rows in PostgreSQL on 2026-12-21, PASS and FAIL.",
+        "required": {
+          "schema": [
+            {
+              "table": "packaging_format_classifications",
+              "columns": [
+                "packaging_id",
+                "format_class",
+                "stated_on"
+              ]
+            },
+            {
+              "table": "packaging_format_derogations",
+              "columns": [
+                "packaging_id",
+                "country_code",
+                "derogation_kind",
+                "annex_v_row",
+                "in_force_from",
+                "in_force_to"
+              ]
+            }
+          ],
+          "evidenceTypes": [],
+          "ruleIds": [
+            "PPWR-ART25-PROHIBITED-FORMATS"
+          ],
+          "computedInputs": [
+            "prohibitedFormatUnexemptedMarketCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PPWR-OBL-33",
+      "article": "Articles 29, 32 and 33",
+      "articleNumbers": [
+        29,
+        32,
+        33
+      ],
+      "description": "Meet reuse and refill targets for the covered packaging categories, and offer reuse or refill options.",
+      "obligedParties": [
+        "producer",
+        "distributor"
+      ],
+      "applicableFrom": "2030-01-01",
+      "applicabilityNote": "From 2030-01-01; an offer duty for the HORECA sector applies from 2028-02-12.",
+      "commissionActs": [
+        {
+          "id": "ACT-IMPL-REUSE-METHOD",
+          "blocksOperationalisation": true
+        }
+      ],
+      "coverage": {
+        "status": "BLOCKED_BY_ACT",
+        "rationale": "The targets are measured with a methodology that an implementing act sets and that is not adopted. A calculation or threshold now would invent the method."
+      }
+    },
+    {
+      "id": "PPWR-OBL-34",
+      "article": "Article 68",
+      "articleNumbers": [
+        68
+      ],
+      "description": "Member States lay down the penalties for infringements.",
+      "obligedParties": [
+        "member_state"
+      ],
+      "applicableFrom": null,
+      "applicabilityNote": "Member States lay down the rules by 2027-02-12; they are national.",
+      "commissionActs": [],
+      "coverage": {
+        "status": "OUT_OF_SCOPE_CODE",
+        "rationale": "A duty of the Member States to legislate. It places no obligation on a producer that the platform could record or evaluate."
+      }
+    }
+  ]
+}

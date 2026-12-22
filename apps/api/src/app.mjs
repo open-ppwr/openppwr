@@ -9,7 +9,49 @@ import { assignGap, NO_RULES_IN_FORCE, remediateGap, runAssessments } from './as
 import { downloadDossierArtifact, freezeReviewSnapshot, generateDossier, removeDossierStorageKey } from './dossier-service.mjs';
 import { evidencePathForDownload, listScanJobs, receiveEvidenceUpload, removeEvidenceStorageKey, requeueDeadScanJob, reviewEvidence } from './evidence-service.mjs';
 import { executeImport } from './import-service.mjs';
+import {
+  assignOperatorRole, createEconomicOperator, linkPackagingOperator, listChainOfCustody, listEconomicOperators,
+  listPackagingOperators, recordChainOfCustody, recordMandate, rejectCustodyRewrite,
+} from './operator-service.mjs';
+import {
+  getContactPoint, getSubstanceFacts, listClaimsReviews, listEnvironmentalClaims, listHeavyMetalResults, listIdentification, listPfasResults,
+  recordClaimsReview, recordContactPoint, recordEnvironmentalClaim, withdrawEnvironmentalClaim, recordHeavyMetalResult, recordIdentification, recordPfasResult,
+  rejectResultRewrite, updateSubstanceFacts,
+} from './substance-service.mjs';
+import {
+  listAuthorityRequests,
+  listAuthorityResponses,
+  listCorrectiveMeasures,
+  listMeasureNotifications,
+  recordAuthorityRequest,
+  recordAuthorityResponse,
+  recordCorrectiveMeasure,
+  recordMeasureNotification,
+  rejectCorrectiveRewrite,
+} from './corrective-measures-service.mjs';
+import {
+  listChangeLogEntries,
+  listOperatorVerifications,
+  recordChangeLogEntry,
+  recordOperatorVerification,
+  rejectOperatorDutyRewrite,
+} from './operator-duties-service.mjs';
+import {
+  listPackagingMarkets,
+  recordPackagingMarket,
+  rejectPackagingMarketRewrite,
+} from './packaging-markets-service.mjs';
+import {
+  deemedManufacturerFacts, eprReferences, getBeverageBottleFact, microEnterpriseStatements, rejectBeverageBottleRewrite,
+  reuseConditions, reuseDeclarations, reuseSystems, updateBeverageBottleFact,
+} from './producer-facts-service.mjs';
+import { formatClassifications, formatDerogations } from './restricted-formats-service.mjs';
+import { substanceEntries, substancesAssessments } from './substances-of-concern-service.mjs';
 import { importRulePackage, listRulePackages, listRules, withdrawRule } from './rule-service.mjs';
+import {
+  SUPPORTED_DOCUMENT_LOCALES, generateTechnicalDocumentation, recordTechnicalDocumentation, requireUuid as requireDocumentUuid,
+} from '@openppwr/dossier/technical-documentation';
+import { generateDeclarationOfConformity, recordDeclarationOfConformity, recordDeclarationSignature } from '@openppwr/dossier/declaration-of-conformity';
 import { errorMessage, requestLocale } from './error-messages.mjs';
 import { insertLegacyBootstrapRule, legacyRuleFixtureRequested } from './bootstrap-rule.mjs';
 import { log } from '@openppwr/observability';
@@ -81,6 +123,278 @@ const RULE_REFERENCE = /^[A-Za-z0-9._-]{1,128}$/u;
 export function requireRule(value) {
   if (typeof value === 'string' && RULE_REFERENCE.test(value)) return value;
   throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
+}
+
+// A packaging identifier is author-chosen text — `packaging.id` is `text`, and the import accepts any non-empty
+// value — so it cannot be pattern-matched to a fixed shape the way a UUID can. It is bounded and free of
+// control characters instead, and anything else refuses as an ordinary not-found: a value that could not have
+// been stored must not reach a query, and must not be distinguishable from one that is absent. The name is
+// short on purpose: `scripts/validation/route-validation-gate.mjs` looks for the validator in the fourteen
+// characters before `request.params`.
+const PACKAGING_ID_MAX = 256;
+export function requirePkgId(value) {
+  if (typeof value === 'string' && value.length >= 1 && value.length <= PACKAGING_ID_MAX && !/\p{Cc}/u.test(value)) return value;
+  throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Annex VII (technical documentation) and Annex VIII (EU declaration of conformity) of Regulation (EU) 2025/40.
+//
+// The modules in `packages/dossier` build and store the documents; this is the HTTP half. It adapts, it does not
+// decide: nothing here states that a packaging conforms, and the statement of Article 39(1) is a boolean the
+// caller sets and the product never infers.
+//
+// Properties held here, each with a negative control in `test/annex-documents.integration.test.mjs`:
+//
+//   * The tenant comes from the verified identity. A body field the endpoint does not know - `tenantId` included -
+//     is refused, not ignored.
+//   * Every refusal of a missing permission, a malformed or foreign identifier and an absent document is the same
+//     404, as on every other packaging route.
+//   * A document module raises `DocumentValidationError` with a code of its own and no HTTP status. Left alone the
+//     error handler would report it as INTERNAL_ERROR, so it is translated here into the stable codes of
+//     `error-messages.mjs`. Nothing is translated to a code that declares anything about conformity.
+//   * A party must hold the role the annex names (manufacturer, authorised representative) and a mandate must be
+//     the mandate between exactly those two parties. The database forces the roles through composite keys; the
+//     check here gives the caller a code instead of a constraint name, and separates "no such operator" (404)
+//     from "this operator does not hold the role" (422) only for operators the caller can already see.
+//   * The audit chain is immutable, so the payloads carry identifiers, counts and enumerations and never the
+//     wording of a document and never the name of a signatory.
+
+const ANNEX_LIST_MAX = 200;
+
+function annexFail(code, message, status = 422) {
+  return Object.assign(new Error(message), { code, status });
+}
+
+function annexNotFound() {
+  return annexFail('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+}
+
+// A field name goes into a message that is sent back to the caller, so it is bounded and reduced to printable
+// ASCII without the double quote that `errorMessage` uses to find it.
+function annexFieldName(raw) {
+  const shown = String(raw ?? '').slice(0, 64).replace(/[^\x20-\x7e]/gu, '?').replace(/"/gu, "'");
+  return shown === '' ? 'request' : shown;
+}
+
+function translateAnnexError(error) {
+  if (error?.name === 'DocumentValidationError') {
+    const message = String(error.message ?? '');
+    const field = annexFieldName(Array.isArray(error.details) ? error.details[0] : null);
+    switch (error.code) {
+      case 'DOCUMENT_NOT_FOUND':
+        return annexNotFound();
+      case 'DOCUMENT_LOCALE_UNSUPPORTED':
+        return annexFail('LOCALE_NOT_AVAILABLE', 'Requested locale is unavailable.', 409);
+      case 'DECLARATION_INCOMPLETE': {
+        const items = (Array.isArray(error.details) ? error.details : [])
+          .filter((item) => item && typeof item.ref === 'string' && typeof item.label === 'string')
+          .map((item) => ({ ref: item.ref, label: item.label }));
+        if (items.length === 0) {
+          return annexFail('ANNEX_MANUFACTURER_STATEMENT_MISSING', 'The statement of the manufacturer under Article 39(1) is not recorded.');
+        }
+        return Object.assign(annexFail('ANNEX_DECLARATION_INCOMPLETE', `The declaration has ${items.length} missing item(s).`), { missingItems: items });
+      }
+      case 'DOCUMENT_INPUT_INVALID': {
+        if (/unknown field/u.test(message)) return annexFail('ANNEX_FIELD_UNKNOWN', `Field "${field}" is not accepted by this endpoint.`);
+        if (/\bonly\b|exactly when|not both|false is not a statement/u.test(message)) {
+          return annexFail('ANNEX_FIELD_COMBINATION_INVALID', `Field "${field}" does not fit the other values of the request: ${message}`);
+        }
+        if (/\bis required\b/u.test(message)) return annexFail('ANNEX_FIELD_REQUIRED', `Field "${field}" is missing.`);
+        return annexFail('ANNEX_FIELD_INVALID', `Field "${field}" is not accepted: ${message}`);
+      }
+      default:
+        return error;
+    }
+  }
+  // A concurrent write that slipped past the advisory lock, a check the pre-checks did not foresee, and a
+  // reference that a concurrent request invalidated. Anything else is rethrown and surfaces as INTERNAL_ERROR.
+  if (error?.code === '23505') return annexFail('ANNEX_VERSION_CONFLICT', 'Another version was recorded at the same time. Read the current version and repeat the request.', 409);
+  if (error?.code === '23514') return annexFail('ANNEX_FIELD_COMBINATION_INVALID', 'Field "request" does not fit the database constraints on the record.');
+  if (error?.code === '23503') return annexNotFound();
+  return error;
+}
+
+async function annexTransaction(pool, identity, operation) {
+  try {
+    return await withTenantTransaction(pool, identity, operation);
+  } catch (error) {
+    // `withTenantTransaction` has already rolled back; this only chooses what the caller is told.
+    throw translateAnnexError(error);
+  }
+}
+
+function annexBody(body, allowed) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw annexFail('REQUEST_BODY_INVALID', 'The request body must be a JSON object.', 400);
+  }
+  const unknown = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) throw annexFail('ANNEX_FIELD_UNKNOWN', `Field "${annexFieldName(unknown[0])}" is not accepted by this endpoint.`);
+  return body;
+}
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function annexObject(name, value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  if (!isPlainObject(value)) throw annexFail('ANNEX_FIELD_INVALID', `Field "${name}" must be an object.`);
+  return value;
+}
+
+function annexList(name, value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > ANNEX_LIST_MAX || !value.every(isPlainObject)) {
+    throw annexFail('ANNEX_FIELD_INVALID', `Field "${name}" must be a list of at most ${ANNEX_LIST_MAX} objects.`);
+  }
+  return value;
+}
+
+function annexUuid(name, value) {
+  if (value === undefined || value === null || value === '') throw annexFail('ANNEX_FIELD_REQUIRED', `Field "${name}" is missing.`);
+  return requireDocumentUuid(name, value);
+}
+
+async function requireAnnexPackaging(client, packagingId) {
+  const found = await client.query('SELECT 1 FROM packaging WHERE id = $1', [packagingId]);
+  if (found.rowCount === 0) throw annexNotFound();
+}
+
+async function requireAnnexOperatorRole(client, field, value, role) {
+  const operatorId = annexUuid(field, value);
+  const operator = await client.query('SELECT 1 FROM economic_operators WHERE id = $1', [operatorId]);
+  if (operator.rowCount === 0) throw annexNotFound();
+  const held = await client.query('SELECT 1 FROM economic_operator_roles WHERE operator_id = $1 AND role = $2', [operatorId, role]);
+  if (held.rowCount === 0) throw annexFail('ANNEX_PARTY_ROLE_MISSING', `Field "${field}" names an operator that does not hold the ${role.replaceAll('_', ' ')} role.`);
+  return operatorId;
+}
+
+// The mandate has to be the one between the manufacturer and the representative named in the same request. The
+// database only requires that a mandate exists; a mandate between two other parties would pass it and say nothing
+// about the representative the document names.
+async function requireAnnexMandate(client, field, mandateValue, manufacturerId, representativeId) {
+  const mandateId = annexUuid(field, mandateValue);
+  const mandate = await client.query('SELECT represented_operator_id, representative_operator_id FROM authorised_representative_mandates WHERE id = $1', [mandateId]);
+  if (mandate.rowCount === 0) throw annexNotFound();
+  if (mandate.rows[0].represented_operator_id !== manufacturerId || mandate.rows[0].representative_operator_id !== representativeId) {
+    throw annexFail('ANNEX_MANDATE_MISMATCH', `Field "${field}" names a mandate that is not between the manufacturer and the representative of this request.`);
+  }
+}
+
+function annexReadOptions(query) {
+  const options = { version: null, locale: 'en', format: 'json' };
+  if (query?.version !== undefined) {
+    if (typeof query.version !== 'string' || !/^[1-9][0-9]{0,8}$/u.test(query.version)) {
+      throw annexFail('ANNEX_FIELD_INVALID', 'Field "version" is not a positive whole number.');
+    }
+    options.version = Number(query.version);
+  }
+  if (query?.locale !== undefined) {
+    if (typeof query.locale !== 'string' || !SUPPORTED_DOCUMENT_LOCALES.includes(query.locale)) {
+      throw annexFail('LOCALE_NOT_AVAILABLE', 'Requested locale is unavailable.', 409);
+    }
+    options.locale = query.locale;
+  }
+  if (query?.format !== undefined) {
+    if (query.format !== 'json' && query.format !== 'text') throw annexFail('ANNEX_FIELD_INVALID', 'Field "format" is not one of json, text.');
+    options.format = query.format;
+  }
+  return options;
+}
+
+async function readAnnexDocument(pool, identity, generate, packagingId, options) {
+  return annexTransaction(pool, identity, (client) => generate(client, {
+    packagingId, version: options.version, locale: options.locale, generatedAt: new Date().toISOString(),
+  }));
+}
+
+function sendAnnexDocument(response, document, format) {
+  if (format === 'text') response.type('text/plain; charset=utf-8').send(document.text);
+  else response.json(document);
+}
+
+async function recordAnnexTechnicalDocumentation(pool, identity, packagingId, body) {
+  const input = annexBody(body, ['manufacturerOperatorId', 'authorisedRepresentative', 'fields', 'drawings', 'standards', 'testReports', 'reusability', 'placedOnMarketOn']);
+  const fields = annexObject('fields', input.fields, {});
+  const drawings = annexList('drawings', input.drawings);
+  const standards = annexList('standards', input.standards);
+  const testReports = annexList('testReports', input.testReports);
+  const representative = annexObject('authorisedRepresentative', input.authorisedRepresentative, null);
+  return annexTransaction(pool, identity, async (client) => {
+    await requireAnnexPackaging(client, packagingId);
+    const manufacturerId = await requireAnnexOperatorRole(client, 'manufacturerOperatorId', input.manufacturerOperatorId, 'manufacturer');
+    if (representative !== null) {
+      const representativeId = await requireAnnexOperatorRole(client, 'authorisedRepresentative.operatorId', representative.operatorId, 'authorised_representative');
+      await requireAnnexMandate(client, 'authorisedRepresentative.mandateId', representative.mandateId, manufacturerId, representativeId);
+    }
+    const stored = await recordTechnicalDocumentation(client, {
+      actorId: identity.actorId, packagingId, manufacturerOperatorId: manufacturerId, authorisedRepresentative: representative,
+      fields, drawings, standards, testReports, reusability: input.reusability ?? null, placedOnMarketOn: input.placedOnMarketOn ?? null,
+    });
+    await appendAudit(client, {
+      action: 'packaging.technical_documentation_recorded', entityType: 'packaging_technical_documentation', entityId: stored.id,
+      payload: {
+        documentationId: stored.id, packagingId, version: stored.version, manufacturerOperatorId: manufacturerId,
+        representativeNamed: representative !== null, drawings: drawings.length, standards: standards.length,
+        testReports: testReports.length, reusability: input.reusability ?? null, placedOnMarketOnStated: (input.placedOnMarketOn ?? null) !== null,
+      },
+    });
+    return { id: stored.id, version: stored.version, packagingId };
+  });
+}
+
+async function recordAnnexDeclaration(pool, identity, packagingId, body) {
+  const input = annexBody(body, [
+    'documentationId', 'manufacturerOperatorId', 'authorisedRepresentativeOperatorId', 'fields',
+    'otherUnionActsNoneApplicable', 'notifiedBodyApplicable', 'manufacturerConfirmsConformityDemonstrated',
+  ]);
+  const fields = annexObject('fields', input.fields, {});
+  return annexTransaction(pool, identity, async (client) => {
+    await requireAnnexPackaging(client, packagingId);
+    const documentationId = annexUuid('documentationId', input.documentationId);
+    const manufacturerId = await requireAnnexOperatorRole(client, 'manufacturerOperatorId', input.manufacturerOperatorId, 'manufacturer');
+    const representativeId = input.authorisedRepresentativeOperatorId === undefined || input.authorisedRepresentativeOperatorId === null
+      ? null
+      : await requireAnnexOperatorRole(client, 'authorisedRepresentativeOperatorId', input.authorisedRepresentativeOperatorId, 'authorised_representative');
+    const stored = await recordDeclarationOfConformity(client, {
+      actorId: identity.actorId, packagingId, documentationId, manufacturerOperatorId: manufacturerId,
+      authorisedRepresentativeOperatorId: representativeId, fields,
+      otherUnionActsNoneApplicable: input.otherUnionActsNoneApplicable ?? null, notifiedBodyApplicable: input.notifiedBodyApplicable ?? null,
+      manufacturerConfirmsConformityDemonstrated: input.manufacturerConfirmsConformityDemonstrated ?? null,
+    });
+    await appendAudit(client, {
+      action: 'packaging.declaration_of_conformity_recorded', entityType: 'packaging_declaration_of_conformity', entityId: stored.id,
+      payload: {
+        declarationId: stored.id, packagingId, version: stored.version, documentationId, manufacturerOperatorId: manufacturerId,
+        representativeNamed: representativeId !== null, notifiedBodyApplicable: input.notifiedBodyApplicable ?? null,
+        otherUnionActsNoneApplicable: input.otherUnionActsNoneApplicable ?? null,
+        manufacturerStatementRecorded: input.manufacturerConfirmsConformityDemonstrated === true,
+      },
+    });
+    return { id: stored.id, version: stored.version, packagingId };
+  });
+}
+
+async function recordAnnexSignature(pool, identity, packagingId, body) {
+  const input = annexBody(body, [
+    'version', 'signedOnBehalfOf', 'placeOfIssue', 'dateOfIssue', 'signatoryName', 'signatoryFunction', 'signatureMethod', 'signatureReference',
+  ]);
+  if (input.version === undefined || input.version === null) throw annexFail('ANNEX_FIELD_REQUIRED', 'Field "version" is missing.');
+  if (!Number.isInteger(input.version) || input.version < 1 || input.version > 999_999_999) {
+    throw annexFail('ANNEX_FIELD_INVALID', 'Field "version" is not a positive whole number.');
+  }
+  return annexTransaction(pool, identity, async (client) => {
+    const stored = await recordDeclarationSignature(client, {
+      actorId: identity.actorId, packagingId, version: input.version, signedOnBehalfOf: input.signedOnBehalfOf, placeOfIssue: input.placeOfIssue,
+      dateOfIssue: input.dateOfIssue, signatoryName: input.signatoryName, signatoryFunction: input.signatoryFunction,
+      signatureMethod: input.signatureMethod, signatureReference: input.signatureReference ?? null,
+    });
+    // No signatory name and no place: the chain cannot be erased, and a person's name is not an audit fact.
+    await appendAudit(client, {
+      action: 'packaging.declaration_signature_recorded', entityType: 'packaging_declaration_signature', entityId: stored.id,
+      payload: { signatureId: stored.id, packagingId, version: input.version, signatureMethod: input.signatureMethod, contentSha256: stored.content_sha256 },
+    });
+    return { id: stored.id, version: input.version, packagingId, contentSha256: stored.content_sha256 };
+  });
 }
 
 function asyncRoute(handler) {
@@ -532,7 +846,12 @@ export function errorResponder(error, request, response, _next) {
   // Carrying the field through keeps that published contract intact; without it, routing the 429 through
   // here would have silently changed the response shape while fixing the logging.
   const detail = deliberate && Number.isInteger(error.retryAfterSeconds) ? { retryAfterSeconds: error.retryAfterSeconds } : {};
-  response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail } });
+  // An incomplete declaration names what is missing: the annex item and its official wording, which the caller
+  // needs in order to complete it. Only this one code carries the list, and only the two strings of each entry.
+  const missing = deliberate && error.code === 'ANNEX_DECLARATION_INCOMPLETE' && Array.isArray(error.missingItems)
+    ? { missingItems: error.missingItems.map((item) => ({ ref: String(item.ref), label: String(item.label) })) }
+    : {};
+  response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail, ...missing } });
 }
 
 export function createApp({ pool, authPool = null, maintenancePool = null, rotationPool = null, bootstrapToken = process.env.OPENPPWR_BOOTSTRAP_TOKEN, storageRoot = process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT || '.runtime/evidence', rateLimiterFactory = createRateLimiter, rulePackagePublicKey = process.env.OPENPPWR_RULE_PACKAGE_PUBLIC_KEY || null }) {
@@ -543,6 +862,10 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   const credentialPool = rotationPool || authPool;
   const app = express();
   app.disable('x-powered-by');
+  // Express 5 defaults to the simple query parser, which leaves `format[]=text` under the key "format[]". The strict
+  // checks on query values never see it and the request is served as if the parameter were absent. The extended
+  // parser is what those checks were written against: it yields an array, and the array is refused.
+  app.set('query parser', 'extended');
   // Exactly one trusted hop: the `web` container, which strips any client-supplied
   // X-Forwarded-For/CF-Connecting-IP and sets its own from the true edge connection
   // before proxying /v1/* (see apps/web/server.mjs). req.ip is therefore safe to use
@@ -809,6 +1132,429 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
       idempotencyKey: request.get('idempotency-key'),
     });
     response.status(result.replayed ? 200 : result.status === 'rejected' ? 422 : 201).json(result);
+  }));
+  // Economic operators (migration 045): who holds which role under Regulation (EU) 2025/40, for which packaging,
+  // and who supplied whom.
+  //
+  // Reads need `read` and not `read-own`, deliberately: who supplied whom is commercial information about every
+  // supplier at once, so a supplier account that may see its own evidence may not see this. Writes need
+  // `packaging:write` and nothing new — recording a party and its relation to a packaging is the same trust as
+  // recording the packaging itself, and a new permission would have to be assigned to somebody on the same
+  // reasoning. Every write is audited in the same transaction.
+  //
+  // The write limiter is the existing per-subject `gapWrite` (60 a minute): interactive data entry of the same
+  // shape. A dedicated rule belongs in `packages/security/src/rate-limit.mjs` when that file is next opened.
+  app.get('/v1/economic-operators', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listEconomicOperators(pool, request.identity, { limit, offset, role: request.query?.role }));
+  }));
+  app.post('/v1/economic-operators', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await createEconomicOperator(pool, request.identity, request.body));
+  }));
+  app.post('/v1/economic-operators/:id/roles', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await assignOperatorRole(pool, request.identity, requireUuid(request.params.id), request.body));
+  }));
+  // Not in the first list of routes, and needed by it: an authorised representative may act for several
+  // manufacturers, each under its own written mandate, and the role can only be assigned once.
+  app.post('/v1/economic-operators/:id/mandates', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordMandate(pool, request.identity, requireUuid(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/operators', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listPackagingOperators(pool, request.identity, requirePkgId(request.params.id), { limit, offset, role: request.query?.role }));
+  }));
+  app.post('/v1/packaging/:id/operators', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await linkPackagingOperator(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/chain-of-custody', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listChainOfCustody(pool, request.identity, requirePkgId(request.params.id), { limit, offset, operatorId: request.query?.operatorId }));
+  }));
+  app.post('/v1/packaging/:id/chain-of-custody', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordChainOfCustody(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/chain-of-custody']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw rejectCustodyRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw rejectCustodyRewrite(); }));
+  }
+  // Substance and claim data (migrations 047 and 048): the source data the K1 rules compute their inputs from, and the
+  // statement that an operator's postal address is its single point of contact (Article 15(6)).
+  //
+  // Reads need `read`. Writes need `packaging:write` and nothing new, on the same reasoning as the operator routes:
+  // a result, a claim or an identification element is data about a packaging, entered by the roles that enter the
+  // packaging. The one exception is the review of the claims register, which is an attestation and not data, and
+  // needs `gap:manage` (tenant administrator and compliance manager): a role that may enter a claim is not thereby
+  // the role that attests the register was reviewed. The tenant is never read from a body; a body that carries one is
+  // refused as an unknown field.
+  //
+  // Results (heavy metals, PFAS) are append-only: no route changes or removes one. PUT and DELETE on the two result
+  // collections answer 405 so that the reason is stated; a correction is a new result with `supersedesId`.
+  app.get('/v1/packaging/:id/substance-facts', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    response.json(await getSubstanceFacts(pool, request.identity, requirePkgId(request.params.id)));
+  }));
+  app.patch('/v1/packaging/:id/substance-facts', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.json(await updateSubstanceFacts(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/heavy-metal-results', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listHeavyMetalResults(pool, request.identity, requirePkgId(request.params.id), { limit, offset, currentOnly: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/heavy-metal-results', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordHeavyMetalResult(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.put('/v1/packaging/:id/heavy-metal-results', rateLimit('gapWrite'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    requirePkgId(request.params.id);
+    throw rejectResultRewrite();
+  }));
+  app.delete('/v1/packaging/:id/heavy-metal-results', rateLimit('gapWrite'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    requirePkgId(request.params.id);
+    throw rejectResultRewrite();
+  }));
+  app.get('/v1/packaging/:id/pfas-results', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listPfasResults(pool, request.identity, requirePkgId(request.params.id), { limit, offset, currentOnly: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/pfas-results', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordPfasResult(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.put('/v1/packaging/:id/pfas-results', rateLimit('gapWrite'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    requirePkgId(request.params.id);
+    throw rejectResultRewrite();
+  }));
+  app.delete('/v1/packaging/:id/pfas-results', rateLimit('gapWrite'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    requirePkgId(request.params.id);
+    throw rejectResultRewrite();
+  }));
+  app.get('/v1/packaging/:id/environmental-claims', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listEnvironmentalClaims(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  // Withdrawing a claim is a POST that creates a withdrawal, not a DELETE on the claim. The claim is not
+  // removed and must not read as removed: an operator withdrawing a statement it made on a market leaves a
+  // record of having made it, and DELETE is the wrong word for that in an API as well as in the database.
+  app.post('/v1/packaging/:id/environmental-claims/:claimId/withdrawal', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await withdrawEnvironmentalClaim(
+      pool, request.identity, requirePkgId(request.params.id), requireUuid(request.params.claimId), request.body,
+    ));
+  }));
+  app.post('/v1/packaging/:id/environmental-claims', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordEnvironmentalClaim(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/claims-reviews', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listClaimsReviews(pool, request.identity, requirePkgId(request.params.id), { limit, offset }));
+  }));
+  app.post('/v1/packaging/:id/claims-reviews', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordClaimsReview(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  // Article 15(8) corrective measures and Article 15(10) authority requests.
+  //
+  // Every write is a POST that creates a record. There is no PUT and no DELETE, and the rejections below say
+  // so in words rather than letting Express answer 404 as though the route did not exist: an operator reaching
+  // for PUT is not lost, it is doing something this register does not permit, and the difference matters when
+  // what it is trying to change is the record of a recall.
+  //
+  // The response deadline is never in a request body. It follows from the date of receipt and the period the
+  // Regulation sets, and the schema computes it; a caller supplying it is refused by name.
+  app.get('/v1/packaging/:id/corrective-measures', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listCorrectiveMeasures(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/corrective-measures', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordCorrectiveMeasure(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/corrective-measures/:measureId/notifications', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listMeasureNotifications(pool, request.identity, requirePkgId(request.params.id), requireUuid(request.params.measureId), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/corrective-measures/:measureId/notifications', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordMeasureNotification(pool, request.identity, requirePkgId(request.params.id), requireUuid(request.params.measureId), request.body));
+  }));
+  app.get('/v1/packaging/:id/authority-requests', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listAuthorityRequests(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/authority-requests', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordAuthorityRequest(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/authority-requests/:requestId/responses', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listAuthorityResponses(pool, request.identity, requirePkgId(request.params.id), requireUuid(request.params.requestId), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/authority-requests/:requestId/responses', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordAuthorityResponse(pool, request.identity, requirePkgId(request.params.id), requireUuid(request.params.requestId), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/corrective-measures', '/v1/packaging/:id/authority-requests']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectCorrectiveRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectCorrectiveRewrite(); }));
+  }
+  // Article 18(2) and 19(2) operator verifications, and the Article 15(4) change log. Append-only in the same way
+  // as the register above: a correction is a POST that names the record it replaces, and PUT and DELETE say so.
+  app.get('/v1/packaging/:id/operator-verifications', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listOperatorVerifications(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/operator-verifications', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordOperatorVerification(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/change-log', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listChangeLogEntries(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true' }));
+  }));
+  app.post('/v1/packaging/:id/change-log', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordChangeLogEntry(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/operator-verifications', '/v1/packaging/:id/change-log']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectOperatorDutyRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectOperatorDutyRewrite(); }));
+  }
+  // Migration 056: the Member States in which one packaging is made available. Append-only: a correction or a
+  // withdrawal is a POST that names the record it replaces, and PUT and DELETE say so.
+  app.get('/v1/packaging/:id/markets', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listPackagingMarkets(pool, request.identity, requirePkgId(request.params.id), {
+      limit, offset, current: request.query?.current === 'true', active: request.query?.active === 'true',
+    }));
+  }));
+  app.post('/v1/packaging/:id/markets', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordPackagingMarket(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.put('/v1/packaging/:id/markets', rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectPackagingMarketRewrite(); }));
+  app.delete('/v1/packaging/:id/markets', rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw rejectPackagingMarketRewrite(); }));
+  // Migrations 057 to 061: the registers behind Articles 21, 22, 11(1), 12(9), 5(1) and 25 and Annex V. Every one is append-only,
+  // built by `defineRegister` (`append-only-register.mjs`): GET lists (`?current=true` leaves out the rows a correction
+  // replaced), POST records or, with `supersedesId`, corrects, and PUT and DELETE answer 405. Reads need `read`. Writes need
+  // `packaging:write`, the permission that enters the packaging itself, except the statements that settle a legal status
+  // (a deemed manufacturer, a micro-enterprise, a Member State derogation), which need `gap:manage`, as the market register
+  // does. A missing permission answers 404, as everywhere in the API.
+  app.get('/v1/packaging/:id/deemed-manufacturer-facts', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await deemedManufacturerFacts.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/deemed-manufacturer-facts', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await deemedManufacturerFacts.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/deemed-manufacturer-facts']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw deemedManufacturerFacts.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw deemedManufacturerFacts.rejectRewrite(); }));
+  }
+  app.get('/v1/economic-operators/:id/micro-enterprise-statements', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await microEnterpriseStatements.list(pool, request.identity, requireUuid(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/economic-operators/:id/micro-enterprise-statements', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await microEnterpriseStatements.record(pool, request.identity, requireUuid(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/economic-operators/:id/micro-enterprise-statements']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requireUuid(request.params.id); throw microEnterpriseStatements.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requireUuid(request.params.id); throw microEnterpriseStatements.rejectRewrite(); }));
+  }
+  app.get('/v1/reuse-systems', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await reuseSystems.list(pool, request.identity, null, { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/reuse-systems', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await reuseSystems.record(pool, request.identity, null, request.body));
+  }));
+  for (const path of ['/v1/reuse-systems']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); throw reuseSystems.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); throw reuseSystems.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/reuse-declarations', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await reuseDeclarations.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/reuse-declarations', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await reuseDeclarations.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/reuse-declarations']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw reuseDeclarations.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw reuseDeclarations.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/reuse-conditions', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await reuseConditions.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/reuse-conditions', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await reuseConditions.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/reuse-conditions']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw reuseConditions.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw reuseConditions.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/epr-references', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await eprReferences.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/epr-references', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await eprReferences.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/epr-references']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw eprReferences.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw eprReferences.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/substances-assessments', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await substancesAssessments.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/substances-assessments', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await substancesAssessments.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/substances-assessments']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw substancesAssessments.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw substancesAssessments.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/substances-assessments/:assessmentId/items', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await substanceEntries.list(pool, request.identity, { packagingId: requirePkgId(request.params.id), assessmentId: requireUuid(request.params.assessmentId) }, { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/substances-assessments/:assessmentId/items', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await substanceEntries.record(pool, request.identity, { packagingId: requirePkgId(request.params.id), assessmentId: requireUuid(request.params.assessmentId) }, request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/substances-assessments/:assessmentId/items']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); requireUuid(request.params.assessmentId); throw substanceEntries.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); requireUuid(request.params.assessmentId); throw substanceEntries.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/format-classifications', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await formatClassifications.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/format-classifications', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await formatClassifications.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/format-classifications']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw formatClassifications.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw formatClassifications.rejectRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/format-derogations', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await formatDerogations.list(pool, request.identity, requirePkgId(request.params.id), { limit, offset, current: request.query?.current === 'true', query: request.query }));
+  }));
+  app.post('/v1/packaging/:id/format-derogations', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await formatDerogations.record(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/format-derogations']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw formatDerogations.rejectRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'gap:manage'); requirePkgId(request.params.id); throw formatDerogations.rejectRewrite(); }));
+  }
+  // Article 7(1): the single-use beverage bottle fact, a column of `packaging` (migration 059). Not append-only; PATCH, as the
+  // other facts of the packaging itself (`substance-facts`, migration 047).
+  app.get('/v1/packaging/:id/beverage-bottle-fact', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    response.json(await getBeverageBottleFact(pool, request.identity, requirePkgId(request.params.id)));
+  }));
+  app.patch('/v1/packaging/:id/beverage-bottle-fact', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.json(await updateBeverageBottleFact(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  for (const path of ['/v1/packaging/:id/beverage-bottle-fact']) {
+    app.put(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw rejectBeverageBottleRewrite(); }));
+    app.delete(path, rateLimit('gapWrite'), asyncRoute(async (request) => { requirePermission(request.identity, 'packaging:write'); requirePkgId(request.params.id); throw rejectBeverageBottleRewrite(); }));
+  }
+  app.get('/v1/packaging/:id/identification', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const { limit, offset } = parsePagination(request.query);
+    response.json(await listIdentification(pool, request.identity, requirePkgId(request.params.id), { limit, offset }));
+  }));
+  app.post('/v1/packaging/:id/identification', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordIdentification(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  // Technical documentation (Annex VII) and EU declaration (Annex VIII), Article 15(1)-(3), 38 and 39.
+  //
+  // Reads need `read`: the producer who writes the documents and the auditor who reads them both hold it. Recording
+  // the technical documentation is data about a packaging and needs `packaging:write`. Recording the declaration and
+  // recording that somebody signed it need `gap:manage` (tenant administrator and compliance manager): the declaration
+  // carries the manufacturer's own statement of Article 39(1) and the signature record is an attestation, and a role
+  // that may enter packaging data is not thereby the role that attests. Both are append-only; a change is a new version.
+  app.get('/v1/packaging/:id/technical-documentation', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const options = annexReadOptions(request.query);
+    const document = await readAnnexDocument(pool, request.identity, generateTechnicalDocumentation, requirePkgId(request.params.id), options);
+    sendAnnexDocument(response, document, options.format);
+  }));
+  app.post('/v1/packaging/:id/technical-documentation', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordAnnexTechnicalDocumentation(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/packaging/:id/declaration-of-conformity', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    const options = annexReadOptions(request.query);
+    const document = await readAnnexDocument(pool, request.identity, generateDeclarationOfConformity, requirePkgId(request.params.id), options);
+    sendAnnexDocument(response, document, options.format);
+  }));
+  app.post('/v1/packaging/:id/declaration-of-conformity', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordAnnexDeclaration(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.post('/v1/packaging/:id/declaration-of-conformity/signatures', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'gap:manage');
+    response.status(201).json(await recordAnnexSignature(pool, request.identity, requirePkgId(request.params.id), request.body));
+  }));
+  app.get('/v1/economic-operators/:id/contact-point', rateLimit('read'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'read');
+    response.json(await getContactPoint(pool, request.identity, requireUuid(request.params.id)));
+  }));
+  app.post('/v1/economic-operators/:id/contact-point', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'packaging:write');
+    response.status(201).json(await recordContactPoint(pool, request.identity, requireUuid(request.params.id), request.body));
   }));
   app.get('/v1/catalog/summary', rateLimit('read'), asyncRoute(async (request, response) => {
     if (!isAllowed(request.identity, 'read')) requirePermission(request.identity, 'read');

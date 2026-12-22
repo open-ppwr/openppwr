@@ -13,6 +13,7 @@ import { SampleDownloads } from './Downloads.jsx';
 // The disabled-control mechanism. It is a module of its own because `AppNav.jsx` needs it too and this
 // file imports that one; see the note at the top of `Locked.jsx`.
 import { Locked, lockOf } from './Locked.jsx';
+import { RegistersPanel } from './Registers.jsx';
 const steps=['importTitle','catalogTitle','evidenceTitle','assessmentTitle','gapsTitle','dossierTitle'];
 const catalogColumns={packaging:['id','name','packaging_type','packaging_level','country','supplier_id','mass_g','volume_cm3','recycled_content_pct','recycled_content_basis','status'],materials:['id','name','family','polymer_code','is_plastic','recycled_content_pct'],components:['id','name','material_id','supplier_id','mass_g','recycled_content_pct'],boms:['id','packaging_id','version','status'],suppliers:['id','name','status']};
 
@@ -564,6 +565,7 @@ export function CommunityWorkbench({initialLocale}){
             {row.status==='remediated'&&<Locked t={t} id={`reassess-${row.id}`} lock={lockOf({busy})} onClick={()=>reassess(row)}>{t('reassess')}</Locked>}
           </>:()=>null}/>
           <TableFooter t={t} locale={locale} name="gaps" shown={gaps?.length} hasMore={gapsMore} busy={busy} onMore={loadMoreGaps}/></section>
+        <section id="registers"><SectionHead number="" title={t('regTitle')} help={t('regHelp')}/><RegistersPanel locale={locale} identity={identity} api={api} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
         {/* The documented day-30 operator remedy. `GET /v1/scan-jobs` and the requeue that follows it
             existed, were documented and were reachable only with curl: the interface told the tenant
             administrator they could requeue a stalled scan and then gave them nothing to press. */}

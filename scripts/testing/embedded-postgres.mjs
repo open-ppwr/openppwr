@@ -65,6 +65,11 @@ const { Pool } = pg;
 //
 // Callers outside a runner — the end-to-end gates and the standalone matrices — pass no variable, get a
 // private cluster exactly as before, and stop it themselves.
+// The limit tells a wedged startup from a slow one. initdb takes 6 to 8 seconds on an idle workstation and passed 30
+// seconds on the same machine under load, where a clean checkout then failed with nothing wrong. Two minutes still ends a
+// wedged run far inside the 20-minute stage limit.
+const STARTUP_LIMIT_MS = 120_000;
+
 export const SHARED_CLUSTER_VARIABLE = 'OPENPPWR_TEST_CLUSTER_URL';
 
 // The five principals migrations 014, 022 and 035 separate. openppwr_security_owner is created by
@@ -179,13 +184,13 @@ async function startCluster(label) {
     persistent: false,
     initdbFlags: ['--locale=C', '--encoding=UTF8'],
   });
-  if (!(await bounded('postgres-initialise', () => embedded.initialise(), 30_000))) {
+  if (!(await bounded('postgres-initialise', () => embedded.initialise(), STARTUP_LIMIT_MS))) {
     await bounded('postgres-kill-after-failed-initialise', () => killCluster(databaseDir), 15_000);
-    throw new Error(`Embedded PostgreSQL initialise() did not complete within 30000ms (label=${label}); a leftover lock or process from a previous run is the likely cause.`);
+    throw new Error(`Embedded PostgreSQL initialise() did not complete within ${STARTUP_LIMIT_MS}ms (label=${label}); a leftover lock or process from a previous run is the likely cause.`);
   }
-  if (!(await bounded('postgres-start', () => embedded.start(), 30_000))) {
+  if (!(await bounded('postgres-start', () => embedded.start(), STARTUP_LIMIT_MS))) {
     await bounded('postgres-kill-after-failed-start', () => killCluster(databaseDir), 15_000);
-    throw new Error(`Embedded PostgreSQL start() did not complete within 30000ms (label=${label}); a leftover lock or process from a previous run is the likely cause.`);
+    throw new Error(`Embedded PostgreSQL start() did not complete within ${STARTUP_LIMIT_MS}ms (label=${label}); a leftover lock or process from a previous run is the likely cause.`);
   }
   // Captured now, because `embedded.stop()` sets its own `process` field to undefined before returning
   // and we need the streams afterwards. See releaseChildPipes() for why.

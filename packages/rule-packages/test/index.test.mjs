@@ -7,6 +7,7 @@ import {
   canonicalRulePackage,
   compareRuleVersions,
   describeRuleCollisions,
+  evaluateInputConditions,
   rulePackageDigest,
   rulePackageSupportState,
   selectApplicableRules,
@@ -224,4 +225,93 @@ test('a package past its support date keeps working and says so', () => {
   assert.equal(selectApplicableRules(maintained.rules, { at: new Date('2027-03-02T00:00:00.000Z') }).length, 1);
 
   assert.equal(rulePackageSupportState(validateRulePackage(rulePackage())).state, 'UNMAINTAINED');
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// applicability.inputConditions
+// ---------------------------------------------------------------------------------------------------------
+
+const FOOD_CONDITION = { id: 'food-contact-only', input: 'substances.foodContact', operator: 'eq', value: true };
+function conditional(conditions, overrides = {}) {
+  return rulePackage({
+    rules: [rule({
+      requiredInputs: ['recycledContentPct', 'substances.foodContact'],
+      applicability: { countries: [], packagingTypes: [], inputConditions: conditions },
+      ...overrides,
+    })],
+  });
+}
+
+test('input conditions validate and are carried into the normalised rule; without them the form is unchanged', () => {
+  const validated = validateRulePackage(conditional([FOOD_CONDITION]));
+  assert.deepEqual(validated.rules[0].applicability.inputConditions, [FOOD_CONDITION]);
+  assert.equal('inputConditions' in validateRulePackage(rulePackage()).rules[0].applicability, false, 'no empty list is added, so existing digests do not move');
+  assert.equal('inputConditions' in validateRulePackage(conditional([])).rules[0].applicability, false);
+  // The conditions are part of the signed content: changing one changes the digest.
+  assert.notEqual(rulePackageDigest(validateRulePackage(conditional([FOOD_CONDITION]))), rulePackageDigest(validateRulePackage(conditional([{ ...FOOD_CONDITION, value: false }]))));
+});
+
+test('a condition on an input the rule does not require is refused (negative control: declared, it loads)', () => {
+  rejects('RULE_CONDITION_INPUT_UNDECLARED', rulePackage({ rules: [rule({ applicability: { countries: [], packagingTypes: [], inputConditions: [FOOD_CONDITION] } })] }));
+  assert.doesNotThrow(() => validateRulePackage(conditional([FOOD_CONDITION])));
+});
+
+test('a condition with an unknown operator is refused, whatever the closed list does contain', () => {
+  rejects('RULE_CONDITION_OPERATOR_UNSUPPORTED', conditional([{ ...FOOD_CONDITION, operator: 'matches' }]));
+  rejects('RULE_CONDITION_OPERATOR_UNSUPPORTED', conditional([{ ...FOOD_CONDITION, operator: 'eval' }]));
+  for (const operator of ['eq', 'neq', 'gte', 'gt', 'lte', 'lt', 'includes']) {
+    assert.doesNotThrow(() => validateRulePackage(conditional([{ ...FOOD_CONDITION, operator, value: operator === 'eq' || operator === 'neq' || operator === 'includes' ? 'x' : 1 }])), operator);
+  }
+});
+
+test('malformed conditions are refused: missing fields, null or structured values, non-numeric bound, duplicates, wrong container', () => {
+  rejects('RULE_CONDITION_INVALID', conditional(['substances.foodContact']));
+  rejects('RULE_CONDITION_INVALID', conditional([{ input: 'substances.foodContact', operator: 'eq', value: true }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, value: null }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, value: undefined }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, value: { $gt: 1 } }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, value: ['a'] }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, operator: 'gte', value: '5' }]));
+  rejects('RULE_CONDITION_INVALID', conditional([{ ...FOOD_CONDITION, operator: 'lt', value: Number.NaN }]));
+  rejects('RULE_CONDITION_DUPLICATE', conditional([FOOD_CONDITION, FOOD_CONDITION]));
+  rejects('RULE_SCHEMA_INVALID', rulePackage({ rules: [rule({ applicability: { countries: [], packagingTypes: [], inputConditions: FOOD_CONDITION } })] }));
+});
+
+test('a misspelt applicability key is refused instead of silently widening the rule', () => {
+  rejects('RULE_APPLICABILITY_KEY_UNKNOWN', rulePackage({ rules: [rule({ requiredInputs: ['recycledContentPct', 'substances.foodContact'], applicability: { countries: [], packagingTypes: [], inputCondition: [FOOD_CONDITION] } })] }));
+});
+
+test('conditions are data: an expression in the value is a literal, never evaluated', () => {
+  const validated = validateRulePackage(conditional([{ ...FOOD_CONDITION, value: 'process.exit(1)' }]));
+  const applicability = validated.rules[0].applicability;
+  assert.equal(applicability.inputConditions[0].value, 'process.exit(1)');
+  // A boolean input is not comparable with that string: unresolved, and nothing was executed.
+  assert.equal(evaluateInputConditions(applicability, { 'substances.foodContact': true }).status, 'UNRESOLVED');
+  // The same literal as a string input compares as a string and nothing more.
+  assert.equal(evaluateInputConditions(applicability, { 'substances.foodContact': 'process.exit(1)' }).status, 'MET');
+  assert.equal(evaluateInputConditions(applicability, { 'substances.foodContact': 'other' }).status, 'NOT_MET');
+});
+
+test('evaluateInputConditions: MET, NOT_MET, UNRESOLVED, and what counts as unresolved', () => {
+  const food = { inputConditions: [FOOD_CONDITION] };
+  assert.equal(evaluateInputConditions(food, { 'substances.foodContact': true }).status, 'MET');
+  assert.equal(evaluateInputConditions(food, { 'substances.foodContact': false }).status, 'NOT_MET');
+  for (const unset of [null, undefined, '']) {
+    const result = evaluateInputConditions(food, { 'substances.foodContact': unset });
+    assert.equal(result.status, 'UNRESOLVED', String(unset));
+    assert.deepEqual(result.unresolvedInputs, ['substances.foodContact']);
+  }
+  assert.equal(evaluateInputConditions(food, {}).status, 'UNRESOLVED');
+  // A present value of another type cannot be compared with certainty: unresolved, not "does not hold".
+  for (const odd of ['true', 'false', 1, 0]) assert.equal(evaluateInputConditions(food, { 'substances.foodContact': odd }).status, 'UNRESOLVED', JSON.stringify(odd));
+  // No conditions at all (also a legacy applicability): met.
+  assert.equal(evaluateInputConditions({ countries: [], packagingTypes: [] }, {}).status, 'MET');
+  assert.equal(evaluateInputConditions(undefined, {}).status, 'MET');
+  // Conjunction: one definite failure outweighs an unresolved member; all must hold for MET.
+  const two = { inputConditions: [FOOD_CONDITION, { id: 'mass', input: 'massG', operator: 'gte', value: 10 }] };
+  assert.equal(evaluateInputConditions(two, { 'substances.foodContact': false, massG: null }).status, 'NOT_MET');
+  assert.equal(evaluateInputConditions(two, { 'substances.foodContact': true, massG: null }).status, 'UNRESOLVED');
+  assert.equal(evaluateInputConditions(two, { 'substances.foodContact': true, massG: 9.99 }).status, 'NOT_MET');
+  assert.equal(evaluateInputConditions(two, { 'substances.foodContact': true, massG: 10 }).status, 'MET');
+  assert.equal(evaluateInputConditions(two, { 'substances.foodContact': true, massG: Number.NaN }).status, 'UNRESOLVED');
 });

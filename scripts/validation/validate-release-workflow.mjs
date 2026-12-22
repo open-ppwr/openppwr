@@ -308,6 +308,20 @@ export function validateReleaseWorkflow(workflow, rawText = '') {
       fail('--prefer-index=false must be passed exactly once, on the copy command');
     }
     if (/value=latest|openppwr:latest/u.test(rawText)) fail('a moving latest tag must not be published');
+
+    // The build arguments describe the artefact to whoever runs it, and two of them were typed in by hand
+    // until 2026-12-21: the file said OPENPPWR_VERSION=1.2.0 and OPENPPWR_MIGRATION_LEVEL=044 while the tree
+    // held migration 047. A wrong migration level is not cosmetic - /v1/version exists so an operator can
+    // check whether the running image matches its schema, and a hand-typed level makes the image answer that
+    // question wrongly while looking authoritative. Both are now derived from the tree in a step, and this
+    // assertion stops a literal from coming back. The 1.0.0 image already shipped once answering
+    // channel=private-release-candidate with migrationLevel=unknown, which is the same failure in the other
+    // direction: an argument that was not passed at all.
+    for (const [, name, value] of rawText.matchAll(/^\s*(OPENPPWR_VERSION|OPENPPWR_MIGRATION_LEVEL)=(.*)$/gmu)) {
+      if (!value.includes('steps.facts.outputs.')) {
+        fail(`${name} must be derived from the tree, not written into the workflow: found '${value.trim()}'`);
+      }
+    }
   }
 
   return failures;

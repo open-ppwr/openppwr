@@ -19,7 +19,7 @@
 // in a bounded, reported refusal rather than a hang. The JSON expressions the installer embeds are executed
 // for real by the `docker` stub, against the same files the shell wrote, so a broken expression fails here.
 //
-//   node --test scripts/installer/seed-demonstration.test.mjs
+//   node --test scripts/installer/seed-demonstration.integration.test.mjs
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

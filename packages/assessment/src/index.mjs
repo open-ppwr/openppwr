@@ -42,12 +42,40 @@ function compare(actual, operator, expected) {
   }
 }
 
+// The countries a packaging is made available in, as the engine reads them.
+//
+// Input snapshots stored before `packaging_markets` existed (frozen dossiers) carry `country` and no `markets`.
+// They must keep producing the verdict they were frozen with, or audit verification stops working, so a missing
+// `markets` is read as the single market `country`. When `markets` is present it is added to `country` and not
+// substituted for it: `country` is the main market by definition, and a snapshot whose two disagree must not
+// hide an obligation that the main market carries. For a one-element `markets` equal to `country` the set is
+// exactly the one the scalar comparison used, which is what keeps the result identical to the previous one.
+//
+// A malformed `markets` throws instead of being ignored. Ignoring it would fall back to `country` and could
+// report NOT_APPLICABLE for a packaging that is in scope in a market the caller listed wrongly.
+function marketsOf(input) {
+  const markets = input.markets;
+  if (markets !== undefined && markets !== null
+      && (!Array.isArray(markets) || markets.some((market) => typeof market !== 'string'))) {
+    throw Object.assign(new TypeError('input.markets must be an array of country codes.'), { code: 'INPUT_MARKETS_INVALID' });
+  }
+  const set = new Set(Array.isArray(markets) ? markets : []);
+  // Any value but `undefined`, so a lone `country` is judged exactly as `countries.includes(input.country)` was.
+  if (input.country !== undefined) set.add(input.country);
+  return set;
+}
+
 function notApplicable(rule, input, date) {
   if (rule.status === 'withdrawn') return 'withdrawn';
   if (date < new Date(`${rule.effectiveFrom}T00:00:00.000Z`)) return 'before_effective_date';
   if (rule.effectiveTo && date > new Date(`${rule.effectiveTo}T23:59:59.999Z`)) return 'after_effective_date';
+  // A rule applies when ANY market of the packaging is within its countries; it is out of scope only when none
+  // is. Whether one verdict per packaging is enough when the markets differ is a separate, open decision.
   const countries = rule.applicability?.countries || [];
-  if (countries.length && !countries.includes(input.country)) return 'country_out_of_scope';
+  if (countries.length) {
+    const markets = marketsOf(input);
+    if (!countries.some((country) => markets.has(country))) return 'country_out_of_scope';
+  }
   const packagingTypes = rule.applicability?.packagingTypes || [];
   if (packagingTypes.length && !packagingTypes.includes(input.packagingType)) return 'packaging_type_out_of_scope';
   return null;

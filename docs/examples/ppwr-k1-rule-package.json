@@ -1,0 +1,1133 @@
+{
+  "schemaVersion": "rule-package-1",
+  "packageId": "openppwr-ppwr-k1",
+  "packageVersion": "2026.12.6",
+  "issuer": "OpenPPWR Community - K1 rule pack, draft, no legal review (D-AI-76); not maintained regulatory content",
+  "issuedAt": "2026-12-21T00:00:00.000Z",
+  "jurisdiction": "EU",
+  "rules": [
+    {
+      "ruleId": "PPWR-K1-A5-4-HEAVY-METALS",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(4) - the sum of the concentrations of lead, cadmium, mercury and hexavalent chromium present in packaging or packaging components must not exceed 100 mg/kg; the check therefore passes at 100 mg/kg and below. Applies from 12 August 2026 (Article 71); Article 5(4) states no separate date. The text applies the limit without prejudice to the restrictions of REACH Annex XVII and, where relevant, the food-contact rules of Regulation (EC) No 1935/2004; those are not evaluated here. Nothing is missing from the text for the threshold itself. Not modelled: Article 5(7) (delegated act lowering the limit) and Article 5(8) (delegated acts on closed-loop recycled materials and on exempted packaging categories of Annex II Table 1); whether any such act has been adopted by 2026-12-21 was not verified, and if one is adopted this rule must be superseded by a new version. Interpretive question left open: whether the limit is read per packaging component, per homogeneous material or per finished packaging unit; this rule takes the highest sum over the components supplied (strictest reading). Compliance is to be demonstrated in the technical documentation under Annex VII (Article 5(6)). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.heavyMetalsSumMgPerKg"],
+      "requiredEvidence": ["HEAVY_METALS_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "heavy-metals-sum",
+          "input": "derived.heavyMetalsSumMgPerKg",
+          "operator": "lte",
+          "value": 100,
+          "explanationKey": "assessment.k1.heavy_metals.sum_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.heavy_metals.sum_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-4-HEAVY-METALS",
+      "version": "2.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40, checked against the official text (Official Journal L, 2025/40, 22.1.2025): Article 5(4) - the sum of the concentrations of lead, cadmium, mercury and hexavalent chromium resulting from substances present in packaging or packaging components shall not exceed 100 mg/kg; the check therefore passes at 100 mg/kg and below. Applies from 12 August 2026 (Article 71); Article 5(4) states no separate date. Level of application: the text names packaging or packaging components, so this rule takes the highest sum over the components supplied; that is a reading of the text, not a stricter reading chosen for caution, and the text does not use the notion of a homogeneous material. The limit applies without prejudice to REACH Annex XVII and, where relevant, Regulation (EC) No 1935/2004; those are not evaluated here. DEROGATION (new in version 2.0.0): Commission Delegated Decision (EU) 2026/1948 of 12 August 2026 (OJ L, 2026/1948, 28 October 2026; basis Article 5(8); in force from 29 October 2026) amends Decision 2001/171/EC. Crystal glass packaging - made entirely or partially of the crystal glass categories listed in Annex I to Directive 69/493/EEC - may exceed the concentration levels of Article 5(4) until 31 December 2029, provided it meets Articles 5b and 5c of Decision 2001/171/EC (lead only as far as necessary for manufacture; dealkalisation or an equivalent surface barrier; permanent marking of the crystal glass producer; information on free return for recycling; records of the closed and controlled loop). Packaging containing intentionally introduced or residual lead may only be manufactured until 31 December 2028; packaging made before that date may be finished, filled, labelled, distributed and placed on the market until 31 December 2029. Packaging under the derogation is not \"compliant with the limit\": it is outside the limit until that date, so the rule never answers PASS or FAIL for it. The rule reads a second input, derived.heavyMetalsLimitEnforceable: true when Article 5(4) applies without derogation on the assessment date (the packaging is recorded as not being crystal glass, or it is crystal glass for which the derogation does not apply on that date or whose conditions are not met); null when the derogation applies, or when it has not been recorded whether the packaging is crystal glass. The data layer emits true or null and never false. Null makes the result UNKNOWN. The engine cannot yet return NOT_APPLICABLE on a condition on an input (see \"Engine limitations\" in K1_RULE_PACK.md), so UNKNOWN with the named missing input is the closest honest result; it is never FAIL and never PASS. Whether the derogation also shelters non-crystal components of partially crystal packaging is not settled by the text consulted; this rule treats the whole packaging as covered, and the question is for legal review. Version 1.0.0 (no derogation) stays in the package unchanged and governs assessments dated 2026-08-12 to 2026-10-28; this version governs from 2026-10-29. Not modelled: Article 5(7) (delegated act lowering the limit) and the rest of Article 5(8) (closed-loop recycled materials, other exempted packaging); no act under Article 5(7), and no act under Article 5(8) other than Decision 2026/1948, was found adopted as of 2026-12-21. Measurement: Article 35 requires methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result, and this rule compares the value as supplied. Compliance is to be demonstrated in the technical documentation under Annex VII (Article 5(6)). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-10-28",
+      "effectiveFrom": "2026-10-29",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.heavyMetalsSumMgPerKg", "derived.heavyMetalsLimitEnforceable"],
+      "requiredEvidence": ["HEAVY_METALS_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "heavy-metals-sum",
+          "input": "derived.heavyMetalsSumMgPerKg",
+          "operator": "lte",
+          "value": 100,
+          "explanationKey": "assessment.k1.heavy_metals.sum_limit"
+        },
+        {
+          "id": "heavy-metals-limit-enforceable",
+          "input": "derived.heavyMetalsLimitEnforceable",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.heavy_metals.limit_enforceable"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.heavy_metals.sum_limit", "assessment.k1.heavy_metals.limit_enforceable"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5A-PFAS-SINGLE",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(a) - food-contact packaging must not be placed on the market containing any individual PFAS, measured by targeted PFAS analysis, at or above 25 ppb; polymeric PFAS are not determined by that analysis. The wording is 'at or above', so the check passes only strictly below 25. 1 ppb = 1 microgram per kg (footnote 17 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. The prohibition applies insofar as placing on the market is not already prohibited by another Union act. Nothing is missing from the text for the threshold itself. The three-stage analytical approach in the Commission Notice (total fluorine, pyrolysis GC/MS, TOP assay) is a recommendation, not a binding method, and is not evaluated here. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Engine limitation: the rule engine cannot restrict a rule to food-contact packaging, so the derived input is supplied only for food-contact packaging and is otherwise missing (result UNKNOWN, never PASS). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasSingleMaxPpb"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "pfas-single-below-limit",
+          "input": "derived.pfasSingleMaxPpb",
+          "operator": "lt",
+          "value": 25,
+          "explanationKey": "assessment.k1.pfas.single_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.single_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5A-PFAS-SINGLE",
+      "version": "2.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(a) - food-contact packaging must not be placed on the market containing any individual PFAS, measured by targeted PFAS analysis, at or above 25 ppb; polymeric PFAS are not determined by that analysis. The wording is 'at or above', so the check passes only strictly below 25. 1 ppb = 1 microgram per kg (footnote 17 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. The prohibition applies insofar as placing on the market is not already prohibited by another Union act. Nothing is missing from the text for the threshold itself. The three-stage analytical approach in the Commission Notice (total fluorine, pyrolysis GC/MS, TOP assay) is a recommendation, not a binding method, and is not evaluated here. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Scope (version 2.0.0): the rule is restricted to food-contact packaging by the input condition applicability.inputConditions[substances.foodContact eq true]. Packaging recorded as not food contact is NOT_APPLICABLE and creates no gap; packaging whose food contact is not established (null) stays in scope and is UNKNOWN with a gap naming substances.foodContact, never NOT_APPLICABLE. Version 2.0.0 differs from 1.0.0 only in this condition and in this sentence; the threshold, the check, the inputs and the date are unchanged, and version 1.0.0 is kept unchanged (it supplied no scope and answered UNKNOWN for packaging outside food contact). With the same effective date the higher version is selected. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasSingleMaxPpb"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "food-contact-only", "input": "substances.foodContact", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "pfas-single-below-limit",
+          "input": "derived.pfasSingleMaxPpb",
+          "operator": "lt",
+          "value": 25,
+          "explanationKey": "assessment.k1.pfas.single_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.single_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5B-PFAS-SUM",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(b) - food-contact packaging must not be placed on the market containing the sum of PFAS, measured by targeted PFAS analysis (where applicable after degradation of precursor compounds), at or above 250 ppb; polymeric PFAS are not determined by that analysis. The wording is 'at or above', so the check passes only strictly below 250. 1 ppb = 1 microgram per kg (footnote 17 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. The prohibition applies insofar as placing on the market is not already prohibited by another Union act. Nothing is missing from the text for the threshold itself; the Commission's recommended analytical approach (total fluorine, pyrolysis GC/MS, TOP assay) is not a binding method and is not evaluated. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Engine limitation: the rule cannot restrict itself to food-contact packaging; the derived input is supplied only for food-contact packaging and is otherwise missing (result UNKNOWN, never PASS). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasTargetedSumPpb"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "pfas-sum-below-limit",
+          "input": "derived.pfasTargetedSumPpb",
+          "operator": "lt",
+          "value": 250,
+          "explanationKey": "assessment.k1.pfas.sum_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.sum_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5B-PFAS-SUM",
+      "version": "2.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(b) - food-contact packaging must not be placed on the market containing the sum of PFAS, measured by targeted PFAS analysis (where applicable after degradation of precursor compounds), at or above 250 ppb; polymeric PFAS are not determined by that analysis. The wording is 'at or above', so the check passes only strictly below 250. 1 ppb = 1 microgram per kg (footnote 17 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. The prohibition applies insofar as placing on the market is not already prohibited by another Union act. Nothing is missing from the text for the threshold itself; the Commission's recommended analytical approach (total fluorine, pyrolysis GC/MS, TOP assay) is not a binding method and is not evaluated. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Scope (version 2.0.0): the rule is restricted to food-contact packaging by the input condition applicability.inputConditions[substances.foodContact eq true]. Packaging recorded as not food contact is NOT_APPLICABLE and creates no gap; packaging whose food contact is not established (null) stays in scope and is UNKNOWN with a gap naming substances.foodContact, never NOT_APPLICABLE. Version 2.0.0 differs from 1.0.0 only in this condition and in this sentence; the threshold, the check, the inputs and the date are unchanged, and version 1.0.0 is kept unchanged (it supplied no scope and answered UNKNOWN for packaging outside food contact). With the same effective date the higher version is selected. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasTargetedSumPpb"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "food-contact-only", "input": "substances.foodContact", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "pfas-sum-below-limit",
+          "input": "derived.pfasTargetedSumPpb",
+          "operator": "lt",
+          "value": 250,
+          "explanationKey": "assessment.k1.pfas.sum_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.sum_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5C-PFAS-TOTAL",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(c) - food-contact packaging must not be placed on the market containing PFAS, including polymeric PFAS, at or above 50 ppm. The wording is 'at or above', so the check passes only strictly below 50. 1 ppm = 1 mg per kg (footnote 16 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. Where total fluorine exceeds 50 mg/kg the manufacturer, importer or downstream user (as defined in REACH) must, on request, provide the manufacturer or importer of the packaging with proof of the fluorine quantity (PFAS or non-PFAS fluorine) so that it can draw up the technical documentation; that is a documentary duty triggered on request, not a limit, and is not evaluated by this rule. Total fluorine is not PFAS: a total-fluorine result above 50 mg/kg does not itself show an exceedance, and the derived input must not be fed with it as if it were a PFAS result. Nothing is missing from the text for the threshold itself; the Commission's recommended analytical approach is not a binding method and is not evaluated. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Which analytical result may stand for \"PFAS including polymeric\" is settled by the conservative derivation in the data contract, not by this rule. Engine limitation: the rule cannot restrict itself to food-contact packaging; the derived input is supplied only for food-contact packaging and is otherwise missing (result UNKNOWN, never PASS). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasTotalPpm"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "pfas-total-below-limit",
+          "input": "derived.pfasTotalPpm",
+          "operator": "lt",
+          "value": 50,
+          "explanationKey": "assessment.k1.pfas.total_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.total_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5C-PFAS-TOTAL",
+      "version": "2.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 5(5)(c) - food-contact packaging must not be placed on the market containing PFAS, including polymeric PFAS, at or above 50 ppm. The wording is 'at or above', so the check passes only strictly below 50. 1 ppm = 1 mg per kg (footnote 16 of Commission Notice C/2026/3084 (OJ C, C/2026/3084, 10.6.2026)). Applies from 12 August 2026 (stated in Article 5(5) itself; Article 71 is supporting only), without a transitional period for stock. Where total fluorine exceeds 50 mg/kg the manufacturer, importer or downstream user (as defined in REACH) must, on request, provide the manufacturer or importer of the packaging with proof of the fluorine quantity (PFAS or non-PFAS fluorine) so that it can draw up the technical documentation; that is a documentary duty triggered on request, not a limit, and is not evaluated by this rule. Total fluorine is not PFAS: a total-fluorine result above 50 mg/kg does not itself show an exceedance, and the derived input must not be fed with it as if it were a PFAS result. Nothing is missing from the text for the threshold itself; the Commission's recommended analytical approach is not a binding method and is not evaluated. Measurement uncertainty: Article 5 contains no rule on measurement uncertainty (the word does not occur in it). Article 35 requires tests and measurements to use reliable, accurate and reproducible methods whose results are of low uncertainty; that is a requirement on the method, not a correction applied to the result. This rule compares the laboratory-reported value as supplied and neither adds nor subtracts uncertainty. Polymeric PFAS: the text is explicit and not contested - they are excluded from quantification in limits (a) and (b) and included in limit (c) (\"including polymeric PFAS\"). The only open point is the definition of \"polymeric PFAS\", which the Regulation does not give. Which analytical result may stand for \"PFAS including polymeric\" is settled by the conservative derivation in the data contract, not by this rule. Scope (version 2.0.0): the rule is restricted to food-contact packaging by the input condition applicability.inputConditions[substances.foodContact eq true]. Packaging recorded as not food contact is NOT_APPLICABLE and creates no gap; packaging whose food contact is not established (null) stays in scope and is UNKNOWN with a gap naming substances.foodContact, never NOT_APPLICABLE. Version 2.0.0 differs from 1.0.0 only in this condition and in this sentence; the threshold, the check, the inputs and the date are unchanged, and version 1.0.0 is kept unchanged (it supplied no scope and answered UNKNOWN for packaging outside food contact). With the same effective date the higher version is selected. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["substances.foodContact", "derived.pfasTotalPpm"],
+      "requiredEvidence": ["PFAS_FOOD_CONTACT_DECLARATION"],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "food-contact-only", "input": "substances.foodContact", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "pfas-total-below-limit",
+          "input": "derived.pfasTotalPpm",
+          "operator": "lt",
+          "value": 50,
+          "explanationKey": "assessment.k1.pfas.total_limit"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.pfas.total_limit"]
+    },
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (a) - an environmental claim, as defined in Article 2, point (o), of Directive 2005/29/EC, about a packaging characteristic that is subject to requirements of the Regulation may be made only where it concerns a characteristic going beyond the applicable minimum requirements and follows the criteria, methods and calculation rules of the Regulation; compliance is to be demonstrated in the technical documentation under Annex VII. Applies from 12 August 2026 (Article 71); Article 14 states no separate date. Article 14 covers only claims about packaging properties for which the Regulation sets legal requirements; a claim about a property the Regulation does not regulate is outside it. There is no numeric threshold. This rule is a completeness check on the claims register: every recorded claim must be declared as beyond the minimum requirement and must cite the criterion or method it follows. It cannot establish that a claim is true or that it really exceeds the minimum. For characteristics whose minimum is to be set by acts of the Commission that are not known to this pack (not verified exhaustively), such as recyclability grades or the recycled-content methodology, there is no comparison base in law today, so a declared 'beyond minimum' cannot be tested against it. Result is UNKNOWN until the claims register has been reviewed (explicit attestation, including 'no claims'). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["claims.environmental.reviewed", "derived.environmentalClaimsNotBeyondMinimumCount"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "claims-declared-beyond-minimum",
+          "input": "derived.environmentalClaimsNotBeyondMinimumCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.beyond_minimum"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.environmental_claims.beyond_minimum"]
+    },
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM",
+      "version": "2.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (a) - an environmental claim, as defined in Article 2, point (o), of Directive 2005/29/EC, about a packaging characteristic that is subject to requirements of the Regulation may be made only where it concerns a characteristic going beyond the applicable minimum requirements and follows the criteria, methods and calculation rules of the Regulation; compliance is to be demonstrated in the technical documentation under Annex VII. Applies from 12 August 2026 (Article 71); Article 14 states no separate date. Article 14 covers only claims about packaging properties for which the Regulation sets legal requirements; a claim about a property the Regulation does not regulate is outside it. There is no numeric threshold. This rule is a completeness check on the claims register: every recorded claim must be declared as beyond the minimum requirement and must cite the criterion or method it follows. It cannot establish that a claim is true or that it really exceeds the minimum. For characteristics whose minimum is to be set by acts of the Commission that are not known to this pack (not verified exhaustively), such as recyclability grades or the recycled-content methodology, there is no comparison base in law today, so a declared 'beyond minimum' cannot be tested against it. Result is UNKNOWN until the claims register has been reviewed (explicit attestation, including 'no claims'). VERSION 2.0.0 (2026-12-21): the rule now requires accepted, scanned, current evidence of type ENVIRONMENTAL_CLAIM_SUBSTANTIATION. Version 1.0.0 required none, so an environmental claim with no substantiation at all passed this check; Article 14 requires the claim to be substantiated (compliance is to be demonstrated in the technical documentation under Annex VII). The evidence type is a product-level name for the substantiation file attached to the packaging, not a type named by the Regulation. The rule still cannot establish that a claim is true or that the substantiation supports it; it requires that a substantiation exists and is accepted. Version 1.0.0 stays in the package unchanged, as stored assessments name it; the later version wins the selection from the same effective date (the higher version breaks the tie). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["claims.environmental.reviewed", "derived.environmentalClaimsNotBeyondMinimumCount"],
+      "requiredEvidence": ["ENVIRONMENTAL_CLAIM_SUBSTANTIATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "claims-declared-beyond-minimum",
+          "input": "derived.environmentalClaimsNotBeyondMinimumCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.beyond_minimum"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.environmental_claims.beyond_minimum"]
+    },
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-SCOPE-STATED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (b) - an environmental claim must specify whether it refers to the packaging unit, to a part of the packaging unit, or to all packaging placed on the market by the economic operator; compliance is to be demonstrated in the technical documentation under Annex VII. Applies from 12 August 2026 (Article 71); Article 14 states no separate date. There is no numeric threshold. This rule is a completeness check on the claims register: every recorded claim must carry exactly one of the three scopes. The text requires the claim to specify whether it relates to the packaging unit, to a part of it or to all packaging placed on the market by the operator; it does not require the part to be named, so naming the part is not tested here (a product convention, not a legal requirement). It does not assess the wording of the claim as printed or shown. Kept separate from the 'beyond minimum' rule so that one verdict never covers two causes. Result is UNKNOWN until the claims register has been reviewed (explicit attestation, including 'no claims'). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["claims.environmental.reviewed", "derived.environmentalClaimsMissingScopeCount"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "claims-state-scope",
+          "input": "derived.environmentalClaimsMissingScopeCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.scope_stated"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.environmental_claims.scope_stated"]
+    },
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-SCOPE-STATED",
+      "version": "2.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (b) - an environmental claim must specify whether it refers to the packaging unit, to a part of the packaging unit, or to all packaging placed on the market by the economic operator; compliance is to be demonstrated in the technical documentation under Annex VII. Applies from 12 August 2026 (Article 71); Article 14 states no separate date. There is no numeric threshold. This rule is a completeness check on the claims register: every recorded claim must carry exactly one of the three scopes. The text requires the claim to specify whether it relates to the packaging unit, to a part of it or to all packaging placed on the market by the operator; it does not require the part to be named, so naming the part is not tested here (a product convention, not a legal requirement). It does not assess the wording of the claim as printed or shown. Kept separate from the 'beyond minimum' rule so that one verdict never covers two causes. Result is UNKNOWN until the claims register has been reviewed (explicit attestation, including 'no claims'). VERSION 2.0.0 (2026-12-21): the rule now requires accepted, scanned, current evidence of type ENVIRONMENTAL_CLAIM_SUBSTANTIATION. Version 1.0.0 required none, so an environmental claim with no substantiation at all passed this check; Article 14 requires the claim to be substantiated (compliance is to be demonstrated in the technical documentation under Annex VII). The evidence type is a product-level name for the substantiation file attached to the packaging, not a type named by the Regulation. The rule still cannot establish that a claim is true or that the substantiation supports it; it requires that a substantiation exists and is accepted. Version 1.0.0 stays in the package unchanged, as stored assessments name it; the later version wins the selection from the same effective date (the higher version breaks the tie). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["claims.environmental.reviewed", "derived.environmentalClaimsMissingScopeCount"],
+      "requiredEvidence": ["ENVIRONMENTAL_CLAIM_SUBSTANTIATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "claims-state-scope",
+          "input": "derived.environmentalClaimsMissingScopeCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.scope_stated"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.environmental_claims.scope_stated"]
+    },
+    {
+      "ruleId": "PPWR-K1-A15-5-IDENTIFICATION",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(5) - the producer (manufacturer) must ensure that the packaging bears a type, batch or serial number or another element allowing its identification; where the size or nature of the packaging does not allow it, the information is given in a document accompanying the packaged product. Applies from 12 August 2026 (Article 71); Article 15 states no separate date for paragraph 5. There is no numeric threshold. The text names the packaging itself as the carrier of the identification element and lists no QR code or other data carrier for it; the only alternative is a document accompanying the packaged product, and only where the size or nature of the packaging does not allow the element to be borne. A QR code or data carrier is permitted for the manufacturer details of Article 15(6), not for this element, and that permission must not be carried over to paragraph 5; the data layer therefore does not count a data-carrier medium as satisfying this rule. This is a data-completeness check only: it tests that an identification element is recorded for the packaging, not what it says, not whether it is correct, and not whether it is legible or kept apart from other labelling (Article 15(7)). Nothing is missing from the text. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "5",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.identificationElementDeclared"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "identification-element-recorded",
+          "input": "derived.identificationElementDeclared",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.identification.element_present"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.identification.element_present"]
+    },
+    {
+      "ruleId": "PPWR-K1-A15-6-MANUFACTURER-DETAILS",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(6) - the producer (manufacturer) must indicate its name, registered trade name or registered trade mark and the postal address at which it can be contacted; the postal address must indicate a single point at which the manufacturer can be contacted, and where available electronic means of communication, on the packaging or on a QR code or other data carrier; where that is not possible, with the data-carrier information under Article 12 or in accompanying documents. Applies from 12 August 2026 (Article 71); Article 15 states no separate date for paragraph 6. There is no numeric threshold. This is a data-completeness check only: a name or trade name or trade mark, a postal address recorded as a single contact point, and the medium used are recorded for the producer of this packaging. It does not assess whether the indication is printed, legible, correct or distinct from other required labelling (Article 15(7)); electronic contact is optional in the check. Nothing is missing from the text. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "6",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.manufacturerDetailsComplete"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "manufacturer-details-recorded",
+          "input": "derived.manufacturerDetailsComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.manufacturer.details_complete"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.manufacturer.details_complete"]
+    },
+    {
+      "ruleId": "PPWR-K1-A24-1-EMPTY-SPACE",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 24(1) - maximum empty space ratio of 50 % for grouped, transport and e-commerce packaging, to be ensured by the economic operator that fills it; the value 0.5 below is that figure. What is missing is ONLY the calculation methodology of Article 24(2), an implementing act due by 12 February 2028 that does not exist as of 2026-12-21, and, as a consequence, the date of application: the text applies the obligation from 1 January 2030 or three years after the entry into force of that act, whichever is later. effectiveFrom 2030-01-01 is therefore the earliest date the text allows, not the date of application; when the act enters into force a new version of this rule must be published with effectiveFrom three years after it (if later). Until the methodology exists a result is NOT an assessment of conformity, because the ratio is computed with this product's volume model (empty space as defined in Article 24(3): total volume minus the volume of the sales packaging inside, filler material counted as empty space), not with the methodology of Article 24(2). Not modelled: Article 24(5) exempts sales packaging used as e-commerce packaging and reusable packaging within a reuse system, which the applicability block cannot express; Article 24(4) sets a different duty for sales packaging until 12 February 2028; Article 24(6) provides for a review of the 50 % ratio by 12 February 2032. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 24",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.emptySpaceRatio"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": ["grouped", "transport", "ecommerce"] },
+      "checks": [
+        {
+          "id": "empty-space-maximum",
+          "input": "derived.emptySpaceRatio",
+          "operator": "lte",
+          "value": 0.5,
+          "explanationKey": "assessment.empty_space.maximum"
+        }
+      ],
+      "explanationKeys": ["assessment.empty_space.maximum"]
+    },
+    {
+      "ruleId": "PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(8), first sentence - manufacturers who consider or have reason to believe that packaging which they have placed on the market from the date of entry into force of this Regulation is not in conformity with one or more of the applicable requirements laid down in or pursuant to Articles 5 to 12 shall immediately take the corrective measures necessary to bring that packaging into conformity, to withdraw it or to recall it, as appropriate. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 8. There is no numeric threshold. This is a data-completeness check only: it tests that, for packaging with a current failing result of a rule based on Articles 5 to 12, a corrective measure is recorded whose date is on or after the date the finding was identified; only measures dated earlier give FAIL, and no recorded measure gives UNKNOWN. What it does NOT test: that the measure was taken \"immediately\" (the text sets no number of days); that it was the measure \"necessary\" or \"appropriate\" (bring into conformity, withdraw or recall) or that it worked; the second sentence of paragraph 8, the notification of the authority (rule PPWR-ART15-8-AUTHORITIES-INFORMED); paragraph 9, the derogation for reusable packaging placed on the market before 11 February 2025 (the date of placing on the market is not an input of this rule). Trigger: the text starts the duty when the manufacturer considers or has reason to believe that the packaging is not in conformity. The product can see only a failing result recorded by an earlier assessment run of its own, so a finding made in the current run counts from the next run, and a non-conformity known from another source (a complaint, an authority, a laboratory outside the product) does not start this rule. Applicability: the rule applies only where at least one such result is failing (applicability.inputConditions[derived.failingFindingCount gt 0]); where assessments have run and none is failing it is NOT_APPLICABLE and creates no gap, which does not state that the packaging is in conformity. It is UNKNOWN when no earlier assessment against Articles 5 to 12 exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "8, first sentence",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.failingFindingCount", "derived.correctiveMeasureRecordedForFinding"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "finding-open", "input": "derived.failingFindingCount", "operator": "gt", "value": 0 }
+        ]
+      },
+      "checks": [
+        {
+          "id": "corrective-measure-recorded",
+          "input": "derived.correctiveMeasureRecordedForFinding",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.corrective_measure.recorded"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.corrective_measure.recorded"]
+    },
+    {
+      "ruleId": "PPWR-ART15-8-AUTHORITIES-INFORMED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(8), second sentence - manufacturers shall immediately inform the market surveillance authority of the Member State in which they made the packaging available of the suspected non-compliance and of the corrective measures taken. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 8. There is no numeric threshold. Market scope: the text speaks of the Member State, or the Member States, in which the packaging was made available, which for packaging made available in several Member States means each of them. The product measures the Member States recorded for the packaging in packaging_markets or, where none is recorded there, the one country per packaging; a PASS says nothing about any other Member State in which the same packaging was made available. Applicability: the rule applies only where at least one corrective measure is recorded for the packaging (applicability.inputConditions[derived.correctiveMeasureCount gt 0]); with no recorded measure it is NOT_APPLICABLE and creates no gap. A packaging with a failing result and no recorded measure is caught by PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED, not here. This is a data-completeness check only: it tests that each recorded measure has a notification to the market surveillance authority recorded; a notification that does not state both the suspected non-compliance and the measure gives FAIL, and a missing notification gives UNKNOWN. It does NOT test that the notification was made \"immediately\" (the text sets no number of days), what it said, or that the authority named is the competent one. Articles 18(6) and 19(5), second subparagraph, put the same notification on importers and distributors, each towards the Member States in which they made the packaging available. The input is recorded per packaging and does not separate the role of the operator who took the measure; those two paragraphs are not tested as duties of their own and the market limit above applies to them equally. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "8, second sentence",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.correctiveMeasureCount", "derived.correctiveMeasureAuthoritiesInformed"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "corrective-measure-recorded", "input": "derived.correctiveMeasureCount", "operator": "gt", "value": 0 }
+        ]
+      },
+      "checks": [
+        {
+          "id": "authorities-informed",
+          "input": "derived.correctiveMeasureAuthoritiesInformed",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.corrective_measure.authorities_informed"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.corrective_measure.authorities_informed"]
+    },
+    {
+      "ruleId": "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(10) - manufacturers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of the packaging with the requirements laid down in or pursuant to Articles 5 to 12, including the technical documentation, in one or more languages which can be easily understood by that authority; that information and documentation shall be provided in electronic form and, on request, in paper form; the relevant documents shall be made available within 10 days of receipt of the request from the national authority. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 10. The only figure is the 10 days of the text. It is not a threshold of this rule: the due date (receipt of the request plus 10 days) is computed by the data layer and the rule reads the resulting flags. The text says \"10 days\" and does not say calendar or working days, nor whether the day of receipt counts (open point for legal review). Applicability: the rule applies only where at least one reasoned request from a national authority is recorded (applicability.inputConditions[derived.authorityRequestCount gt 0]); with none it is NOT_APPLICABLE and creates no gap. A request still open and not yet due does not make the answer false. This is a data-completeness check only. Two checks: every recorded request has a response dated on or before its due date, and a response that records the information as complete. A request with no response after its due date fails both; before that day it gives UNKNOWN. The second is the operator's own record; the product cannot establish that the information was in fact complete or that the authority accepted it. What it does NOT test: that the request was \"reasoned\"; the language of the response; the electronic and paper forms; the last sentence of paragraph 10, cooperation with the national authority on remedying non-compliance. Articles 17(2)(d) and 18(8) (the same 10 days for an authorised representative and an importer) and 19(6) (no day count) are not tested. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "10",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.authorityRequestCount", "derived.authorityRequestsAnsweredInTime", "derived.authorityResponsesComplete"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "authority-request-recorded", "input": "derived.authorityRequestCount", "operator": "gt", "value": 0 }
+        ]
+      },
+      "checks": [
+        {
+          "id": "requests-answered-in-time",
+          "input": "derived.authorityRequestsAnsweredInTime",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authority_request.answered_in_time"
+        },
+        {
+          "id": "responses-complete",
+          "input": "derived.authorityResponsesComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authority_request.response_complete"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.authority_request.answered_in_time", "assessment.k1.authority_request.response_complete"]
+    },
+    {
+      "ruleId": "PPWR-ART16-SUPPLIER-INFORMATION-PROVIDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 16(1) - suppliers shall provide the manufacturer with all the information and documentation necessary for the manufacturer to demonstrate the conformity of the packaging and the packaging materials with this Regulation, including the technical documentation referred to in Annex VII and required under or pursuant to Articles 5 to 11, in one or more languages which can be easily understood by the manufacturer; that information and documentation shall be provided in either paper or electronic form. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 16 states no separate date. There is no numeric threshold. The duty binds the supplier. The rule measures it from the side of the operator that uses the product: for every supplier of a component of the packaging, evidence of type SUPPLIER_ART16_INFORMATION is accepted and not expired on the assessment date. Without an accepted evidence file of that type the outcome is UNKNOWN naming the evidence. This is a data-completeness check only. Where the packaging has several suppliers and one has accepted information, information of another that was refused or has expired gives FAIL. Where no accepted file exists at all, and for a supplier with none recorded or a file still under review, the answer is UNKNOWN. It does NOT test that the information is \"all the information and documentation necessary\" (an accepted file is not proof of completeness), its language or its form, or paragraph 2 (documentation under Union acts on contact-sensitive packaging). Applicability: there is no input condition. A packaging with no recorded components, or a component with no recorded supplier, gives a null input and UNKNOWN: not knowing the suppliers is not knowing that there are none. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 16",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.supplierInformationProvided"],
+      "requiredEvidence": ["SUPPLIER_ART16_INFORMATION"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "supplier-information-provided",
+          "input": "derived.supplierInformationProvided",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.supplier_information.provided"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.supplier_information.provided"]
+    },
+    {
+      "ruleId": "PPWR-ART17-MANDATE-CURRENT",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 17(1) - a manufacturer may, by a written mandate, appoint an authorised representative; Article 17(2) - an authorised representative shall perform the tasks specified in the mandate received from the manufacturer. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 17 states no separate date. There is no numeric threshold. Appointing a representative is a choice of the manufacturer, not a duty, so the rule applies only where a representative is designated for the manufacturer of the packaging (applicability.inputConditions[derived.authorisedRepresentativeDesignated eq true]); where none is designated it is NOT_APPLICABLE and creates no gap, and where it is not recorded whether one is designated the answer is UNKNOWN. This is a data-completeness check only: it tests that a written mandate reference is recorded and that the assessment date falls within the validity the record states. The Regulation sets no validity period for a mandate; the check reads only what the record says. What it does NOT test: that the document is in fact a written mandate; that it allows the representative to perform the five tasks Article 17(2)(a) to (e) lists as the minimum (record keeping for 5 or 10 years, cooperation with authorities, provision of information and documentation on a reasoned request, making documents available within 10 days, terminating the mandate if the manufacturer acts contrary to its obligations); that the representative performs them. The lawfulness of the scope is the separate rule PPWR-ART17-MANDATE-SCOPE-LAWFUL. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "1 and 2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.authorisedRepresentativeDesignated", "derived.authorisedRepresentativeMandateCurrent"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "representative-designated", "input": "derived.authorisedRepresentativeDesignated", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "mandate-current",
+          "input": "derived.authorisedRepresentativeMandateCurrent",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authorised_representative.mandate_current"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.authorised_representative.mandate_current"]
+    },
+    {
+      "ruleId": "PPWR-ART17-MANDATE-SCOPE-LAWFUL",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 17(2), last subparagraph - the obligations laid down in Article 15(1) and the obligation to draw up the technical documentation referred to in Annex VII and required under or pursuant to Articles 5 to 11 shall not form part of the authorised representative's mandate. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 17 states no separate date. There is no numeric threshold. The text forbids two things from forming part of the mandate. The rule reads the recorded statement of the operator on exactly that question (excludesReservedTasks on the mandate): a statement that neither forms part passes, a statement that at least one does FAILS, and no statement gives UNKNOWN. This is a prohibition, so the input is a flag that is true when the scope is lawful and false when it is not. Applicability: only where a representative is designated (applicability.inputConditions[derived.authorisedRepresentativeDesignated eq true]); NOT_APPLICABLE where none is, UNKNOWN where it is not recorded. When the mandate or the statement is not recorded, or the recorded scope cites Article 15(1) while the statement says it is left out, the input is null and the answer is UNKNOWN, never PASS. What it does NOT test: whether the statement is right (the scope is free text and is not interpreted; a person has to read the mandate); that the manufacturer in fact carries out the two retained duties; the minimum tasks of Article 17(2)(a) to (e) and the currency of the mandate (PPWR-ART17-MANDATE-CURRENT). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "2, last subparagraph",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.authorisedRepresentativeDesignated", "derived.authorisedRepresentativeMandateScopeLawful"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "representative-designated", "input": "derived.authorisedRepresentativeDesignated", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "mandate-scope-lawful",
+          "input": "derived.authorisedRepresentativeMandateScopeLawful",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authorised_representative.scope_lawful"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.authorised_representative.scope_lawful"]
+    },
+    {
+      "ruleId": "PPWR-ART18-IMPORTER-VERIFICATIONS",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(2) - before placing packaging on the market, importers shall ensure that (a) the conformity assessment procedure referred to in Article 38 has been carried out by the manufacturer and that the manufacturer has drawn up the technical documentation referred to in Annex VII and required under or pursuant to Articles 5 to 11; (b) the packaging is labelled in accordance with Article 12; (c) the packaging is accompanied by the required documents; and (d) the manufacturer has complied with the requirements set out in Article 15(5) and (6). Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 18 states no separate date. There is no numeric threshold. Applicability: only where an importer is recorded for the packaging (applicability.inputConditions[derived.importerDesignated eq true]); NOT_APPLICABLE where none is, UNKNOWN where roles are not recorded. This is a data-completeness check only: it tests that all four verifications (a) to (d) are recorded as carried out before the packaging was placed on the market. It records what the importer states it checked. It does NOT test that the facts are true (that the conformity assessment was in fact carried out, that the labelling conforms to Article 12 - which this product does not assess - or that the documents are the required ones), and a missing verification gives UNKNOWN, not FAIL. Not tested: Article 18(1); the second subparagraph of Article 18(2) (an importer that considers or has reason to believe the packaging is not in conformity shall not place it on the market until it is brought into conformity); Article 18(4) legibility; Article 18(5) storage and transport; Article 18(6) corrective measures and notification (and the single-market limit of rule PPWR-ART15-8-AUTHORITIES-INFORMED applies to it); Article 18(7) retention of the declaration of conformity; Articles 18(8) and (9). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 18",
+        "paragraph": "2(a) to (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.importerDesignated", "derived.importerVerificationsRecorded"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "importer-designated", "input": "derived.importerDesignated", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "importer-verifications-recorded",
+          "input": "derived.importerVerificationsRecorded",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.importer.verifications_recorded"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.importer.verifications_recorded"]
+    },
+    {
+      "ruleId": "PPWR-ART18-IMPORTER-DETAILS",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(3) - importers shall indicate on the packaging their name and their registered trade name or registered trademark as well as the postal address at which and, where available, the electronic means of communication by which they can be contacted; where it is not possible to indicate that information on the packaging, it shall be provided via standardised, open, digital data carrier as referred to in Article 12 or in a document accompanying the packaged product. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 18 states no separate date. There is no numeric threshold. Applicability: only where an importer is recorded for the packaging (applicability.inputConditions[derived.importerDesignated eq true]); NOT_APPLICABLE where none is, UNKNOWN where roles are not recorded. When the importer has no details recorded the input is null and the answer is UNKNOWN. This is a data-completeness check only: it tests that a name, a registered trade name or trademark and a postal address are recorded for the importer, together with the medium that carries them. It does NOT test that they are in fact printed there, that it was \"not possible\" to put them on the packaging where a data carrier or accompanying document is recorded, the electronic means of communication (required only \"where available\"), or the legibility of Article 18(4). Wording to settle in legal review: Article 18(3) reads \"their name and their registered trade name or registered trademark\", Article 15(6) reads \"their name, registered trade name or registered trademark\". The data layer decides which combination counts as complete; this rule reads the result as supplied. Unlike Article 15(6), Article 18(3) does not say that the postal address must be a single point of contact, and the rule does not require it. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 18",
+        "paragraph": "3",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.importerDesignated", "derived.importerDetailsComplete"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "importer-designated", "input": "derived.importerDesignated", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "importer-details-complete",
+          "input": "derived.importerDetailsComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.importer.details_complete"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.importer.details_complete"]
+    },
+    {
+      "ruleId": "PPWR-ART19-DISTRIBUTOR-VERIFICATIONS",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 19(2) - before making packaging available on the market, distributors shall verify that (a) the producer that is subject to the obligations on extended producer responsibility for the packaging is registered in the register of producers referred to in Article 44; (b) the packaging is labelled in accordance with Article 12; and (c) the manufacturer and the importer have complied with the requirements set out in Article 15(5) and (6) and Article 18(3), respectively. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 19 states no separate date. There is no numeric threshold. Applicability: only where a distributor is recorded for the packaging (applicability.inputConditions[derived.distributorDesignated eq true]); NOT_APPLICABLE where none is, UNKNOWN where roles are not recorded. This is a data-completeness check only: it tests that all three verifications (a) to (c) are recorded as carried out. It records what the distributor states it verified. It does NOT query any register of producers, does NOT assess labelling under Article 12, and does NOT test that the facts verified are true; a missing verification gives UNKNOWN, not FAIL. Not tested: that the verification came before the packaging was made available (the product records no such date); Article 19(1) due care; the first subparagraph of Article 19(3) (no making available while there is reason to believe non-conformity) and its second subparagraph (storage and transport); Article 19(4) (no use of disclosed information for commercial purposes, a duty about conduct); Article 19(5) corrective measures and notification (the single-market limit of rule PPWR-ART15-8-AUTHORITIES-INFORMED applies to it); Article 19(6). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 19",
+        "paragraph": "2(a) to (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.distributorDesignated", "derived.distributorVerificationsRecorded"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "distributor-designated", "input": "derived.distributorDesignated", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "distributor-verifications-recorded",
+          "input": "derived.distributorVerificationsRecorded",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.distributor.verifications_recorded"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.distributor.verifications_recorded"]
+    },
+    {
+      "ruleId": "PPWR-ART21-DEEMED-PRODUCER",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 21, first subparagraph - where an importer or a distributor places packaging on the market under its own name or trademark or modifies packaging already placed on the market in a way that could affect compliance with the relevant requirements of this Regulation, that importer or distributor shall be considered to be a manufacturer for the purposes of this Regulation and shall be subject to the obligations of the manufacturer under Article 15; second subparagraph - where that importer or distributor falls within the definition of micro-enterprise set out in Recommendation 2003/361/EC as applicable on 11 February 2025, and the natural or legal person that supplies the packaging to it is located in the Union, the supplier shall be considered to be the manufacturer for the purposes of Article 15. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 21 states no separate date. There is no numeric threshold. Applicability: only where the trigger holds - an importer or distributor is recorded as placing the packaging under its own name or trademark or as having modified it in a way that could affect compliance (applicability.inputConditions[derived.deemedManufacturerTrigger eq true]). Where the trigger is recorded as not holding the rule is NOT_APPLICABLE; where nothing is stated about an importer or distributor that is linked to the packaging it is UNKNOWN. The trigger is read from the deemed-manufacturer register (an importer or distributor states own name or trademark, or a modification together with its own statement whether it could affect compliance; a modification stated as not able to affect compliance does not trigger) and from the designation basis on a manufacturer link; derived.deemedManufacturerFactCount is the number of such statements dated on or before the assessment day, is listed so the snapshot shows what the trigger rests on, and is compared by no check. This is a data-completeness check only: it tests that the manufacturer role is assigned to the operator the text names (the importer or distributor, or, for a micro-enterprise with a supplier in the Union, the supplier). It does NOT test that the operator then performs the duties of Article 15 (the other rules test those on the packaging), that the micro-enterprise status is correct under Recommendation 2003/361/EC (it is the operator's own dated statement in the statements register, not computed; a statement with no end date, or no statement covering the assessment day, leaves the status unknown, and then UNKNOWN follows unless both readings of the second subparagraph give the same answer), or that a modification \"could affect compliance\" (a recorded judgement). DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 21",
+        "paragraph": "first and second subparagraph",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.deemedManufacturerTrigger", "derived.deemedManufacturerObligationsAssigned", "derived.deemedManufacturerFactCount"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "deemed-manufacturer-trigger", "input": "derived.deemedManufacturerTrigger", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "deemed-manufacturer-obligations-assigned",
+          "input": "derived.deemedManufacturerObligationsAssigned",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.deemed_manufacturer.obligations_assigned"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.deemed_manufacturer.obligations_assigned"]
+    },
+    {
+      "ruleId": "PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(2) and (3) with Annexes VII and VIII - before placing packaging on the market, manufacturers shall carry out the conformity assessment procedure referred to in Article 38 or have it carried out on their behalf, and shall draw up the technical documentation referred to in Annex VII; where compliance of packaging with the applicable requirements has been demonstrated by that procedure, manufacturers shall draw up an EU declaration of conformity in accordance with Article 39 (Article 15(2)); manufacturers shall keep the technical documentation and the EU declaration of conformity for 5 years from the date the packaging was placed on the market in the case of single-use packaging, and for 10 years in the case of reusable packaging (Article 15(3)(a) and (b)). Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraphs 2 and 3. The only figures are the 5 and 10 years of the text. They are not thresholds of this rule: the end of the period is computed by the data layer from the recorded date of placing on the market and the recorded reusability (generated column technical_documentation.retain_until), and the rule reads the resulting flags. There is no applicability condition: the duty is stated for every packaging, and a flag that cannot be established is null, which is UNKNOWN, never FAIL. This is a data-completeness check only. Three checks, all on the current version of the documentation: (1) every element Annex VII lists is recorded - general description and intended use, conceptual design, manufacturing drawings, materials of components, descriptions and explanations of the drawings, the list of standards and specifications or the solutions adopted instead, the qualitative description of the assessments, test reports (point 2) and the description of manufacturing control (point 3); (2) an EU declaration is recorded for that version and the latest one carries a signature with a date of issue and a signatory (Annex VIII); (3) the recorded retention date does not end before the period of Article 15(3). What it does NOT test: that a recorded element is adequate, true or sufficient; Annex VII asks for the elements \"wherever applicable, at least\", so an element that does not apply to a packaging is still asked for and a FAIL can mean \"not recorded\" for an element that did not apply; that the conformity assessment procedure of Article 38 was carried out; that the declaration has the model structure of Annex VIII, states what Article 39(1) requires, is in the languages Article 39(2) requires or is continuously updated; that the documentation and the declaration are in fact kept (the records are append-only, so the product can show only a retention date shorter than the Article allows, and the keeping of the declaration for the same period is not recorded separately); Article 15(1), that only packaging in conformity is placed on the market, which is the result of the rules of Articles 5 to 12 and not a record; paragraph 11, the exemption of custom-made transport packaging for configurable medical devices, which the product does not record (such a packaging answers UNKNOWN or FAIL here and a person decides); the keeping of the documentation by an authorised representative (Article 17(2)(a)) or an importer (Article 18(7)). A missing documentation record gives UNKNOWN, not FAIL. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "2 and 3",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.technicalDocumentationComplete", "derived.euDeclarationSigned", "derived.documentationRetentionObserved"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "technical-documentation-complete",
+          "input": "derived.technicalDocumentationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.technical_documentation.complete"
+        },
+        {
+          "id": "eu-declaration-signed",
+          "input": "derived.euDeclarationSigned",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.eu_declaration.signed"
+        },
+        {
+          "id": "documentation-retention-observed",
+          "input": "derived.documentationRetentionObserved",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.documentation_retention.observed"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.technical_documentation.complete", "assessment.k1.eu_declaration.signed", "assessment.k1.documentation_retention.observed"]
+    },
+    {
+      "ruleId": "PPWR-ART15-4-REASSESSMENT-AFTER-CHANGE",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(4) - manufacturers shall ensure that procedures are in place for series production of packaging to remain in conformity with this Regulation; they shall adequately take into account changes in packaging design or in characteristics, as well as changes in harmonised standards, common technical specifications or other technical specifications by reference to which conformity is declared or by application of which its conformity is verified; where the manufacturers find that the packaging's conformity could be affected, they shall carry out a re-assessment in accordance with the conformity assessment procedure referred to in Article 38, or have it carried out on their behalf. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 4. There is no numeric threshold, and the text sets no period within which the re-assessment must be carried out. Applicability: the rule applies only where at least one current entry of the packaging change log (packaging_change_log, migration 055) is recorded as requiring a re-assessment (applicability.inputConditions[derived.reassessmentRequiredChangeCount gt 0]); with none it is NOT_APPLICABLE and creates no gap. NOT_APPLICABLE here does not state that nothing changed: an empty change log proves nothing, because the log holds only the changes and findings the operator recorded, and a change nobody recorded starts no duty in this product. This is a data-completeness check only: it tests that every entry recorded as requiring a re-assessment is linked to an assessment run of the same packaging dated on or after the date of the change (derived.reassessmentLinkedAfterChange). The trigger is the manufacturer's own finding that conformity could be affected, recorded as conformity_may_be_affected; the database does not infer it from the kind of change, and a re-assessment may also be recorded without that finding. An entry with no link, or a link to a run dated before the change, is FAIL, which says that no re-assessment after the change is recorded and not that a time allowed has passed (the text allows none); a link to a run whose date is unknown is UNKNOWN. A run made in the current assessment is not stored yet and counts from the next run. What it does NOT test: that the manufacturer's finding was right, that is, that a change recorded as not affecting conformity really did not; that the linked run is a re-assessment \"in accordance with the conformity assessment procedure referred to in Article 38\", which also covers the technical documentation and the EU declaration and not only an assessment run of this product (the link is the operator's statement); that the re-assessment was carried out in good time; whether a change in a standard or specification concerns this packaging; the first sentence of paragraph 4, procedures for series production, which is not a property of a record. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.reassessmentRequiredChangeCount", "derived.reassessmentLinkedAfterChange"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "reassessment-required-recorded", "input": "derived.reassessmentRequiredChangeCount", "operator": "gt", "value": 0 }
+        ]
+      },
+      "checks": [
+        {
+          "id": "reassessment-linked-after-change",
+          "input": "derived.reassessmentLinkedAfterChange",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.change_reassessment.linked_after_change"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.change_reassessment.linked_after_change"]
+    },
+    {
+      "ruleId": "PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 22(1) - economic operators shall, upon request, provide information to the market surveillance authorities on (a) the identity of any economic operator that has supplied them with packaging or packaged products and (b) the identity of any economic operator to which they have supplied packaging or packaged products; Article 22(2) - they shall be able to provide it (a) for single-use packaging for 5 years from the date they supplied or were supplied with the packaging, (b) for reusable packaging for 10 years from that date. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 22 states no separate date. The numbers 5 and 10 are the periods of Article 22(2); they are computed into the retention date of each transfer by the database (migration 058) and compared there, not in this rule. Applicability: there is no input condition. This is a data-completeness check only. First check: at least one transfer is recorded on or before the assessment day and every importer and distributor linked to the packaging is the receiving party of a recorded transfer (the identity of who supplied that operator, point (a)); without any transfer the outcome is UNKNOWN. Second check: no recorded transfer carries a retention date earlier than the period of Article 22(2) gives for this packaging (a packaging recorded as reusable whose transfer is recorded as single-use is judged against 10 years); a transfer with no stated reusability gives UNKNOWN. It does NOT test that the information can in fact be provided \"upon request\", that the recorded identities are correct, that every supply the operator made is recorded (point (b), supplies made onward, is not tested for completeness) or what happens after the retention date. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 22",
+        "paragraph": "1 and 2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.chainOfCustodyRecorded", "derived.chainOfCustodyRetentionObserved"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "chain-of-custody-recorded",
+          "input": "derived.chainOfCustodyRecorded",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.chain_of_custody.recorded"
+        },
+        {
+          "id": "chain-of-custody-retention-observed",
+          "input": "derived.chainOfCustodyRetentionObserved",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.chain_of_custody.retention_observed"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.chain_of_custody.recorded", "assessment.k1.chain_of_custody.retention_observed"]
+    },
+    {
+      "ruleId": "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(1) - packaging placed on the market shall be so manufactured that the presence and concentration of substances of concern as constituents of the packaging material or of any of the packaging components is minimised, including with regard to their presence in emissions and any outcomes of waste management, and to the adverse impact on the environment due to microplastics. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 5(1) states no separate date. The duty has no number: \"minimised\" is not a threshold and no threshold is written here. The rule tests ONLY that an assessment of substances of concern is on record for the packaging and backed by an evidence file of type SUBSTANCES_OF_CONCERN_ASSESSMENT that is accepted, clean and not expired on the assessment date: the latest assessment dated on or before the assessment day decides; where it records \"substances identified\" it must also name at least one substance and state the measures taken. Without an accepted evidence file the outcome is UNKNOWN naming the evidence. This is a data-completeness check only. It does NOT test that the assessment is right, complete or sufficient, that the substances are minimised, the legal status of any substance, emissions, waste-management outcomes or microplastics, or Article 5(2) and 5(3), which bind the Commission and the Member States. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.substancesAssessmentRecorded"],
+      "requiredEvidence": ["SUBSTANCES_OF_CONCERN_ASSESSMENT"],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "substances-assessment-recorded",
+          "input": "derived.substancesAssessmentRecorded",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.substances.assessment_recorded"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.substances.assessment_recorded"]
+    },
+    {
+      "ruleId": "PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 11(1) - packaging shall be considered to be reusable where it fulfils all of the requirements of points (a) to (i): (a) it has been conceived, designed and placed on the market with the objective to be reused; (b) it has been designed to accomplish a minimum number of trips or rotations in normal conditions of use; (c) it can be reused while respecting health, safety and hygiene requirements; (d) it can be emptied or unloaded without damaging the packaging; (e) it can be refilled or reloaded while maintaining quality and safety; (f) it can be reconditioned according to Part B of Annex VI; (g) it is labelled and supplied with the information needed; (h) it can be handled without risk; (i) it complies with the requirements of Article 6 for recyclability. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 11(1) states no separate date. Applicability: only where the packaging is recorded as reusable (applicability.inputConditions[reusable eq true]); recorded as not reusable it is NOT_APPLICABLE, not recorded it is UNKNOWN. The rule tests ONLY that the operator has recorded a statement for each of the nine conditions and that every statement says the condition is met; one stated as not met gives FAIL; fewer than nine recorded and none stated as not met gives UNKNOWN. This is a data-completeness check only. It does NOT test that a statement is true. The MINIMUM NUMBER OF ROTATIONS of point (b) is the subject of a delegated act under Article 11(2), due by 12 February 2027, that is not adopted as of 2026-12-21: nothing here compares a number of rotations and none is invented. Condition (i) refers to Article 6, whose recyclability criteria are the subject of acts that are not adopted; it is the operator's statement and is not checked. Packaging placed on the market before 11 February 2025 and Article 11(3) onwards are not tested. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 11",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["reusable", "derived.reusableConditionsComplete"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "packaging-recorded-reusable", "input": "reusable", "operator": "eq", "value": true }
+        ]
+      },
+      "checks": [
+        {
+          "id": "reusable-conditions-recorded",
+          "input": "derived.reusableConditionsComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.reuse_conditions.recorded"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.reuse_conditions.recorded"]
+    },
+    {
+      "ruleId": "PPWR-ART25-PROHIBITED-FORMATS",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 25(1) - from 1 January 2030, economic operators shall not place on the market packaging in the formats and for the uses listed in Annex V (rows 1 to 6: grouped single-use plastic packaging; unprocessed fresh fruit and vegetables under 1,5 kg; single-use plastic packaging for food and beverages filled and consumed within the HORECA sector where drinking water is available; individual portions and sachets of condiments, sauces, coffee creamer, sugar and salt in HORECA, with the exceptions of Annex V; accommodation packaging for individual booking; very lightweight plastic carrier bags, with the exceptions of Annex V); Article 25(4) - Member States may allow micro-enterprises to place on the market packaging in the formats of point 3 of Annex V where it has been demonstrated that it is not technically feasible not to use such packaging or to obtain access to infrastructure necessary for a re-use system; Annex V point 2 lists exemptions that Member States may grant. effectiveFrom 2030-01-01 is the date the text states. One verdict per packaging: the packaging is in a restricted format where a current format classification of the register (migration 061) shows the features of an Annex V row, with the single-use and plastic conditions of that row read from the packaging record (reusable false; a plastic component on the approved bill of materials; any plastic component is read as \"plastic packaging\", a reading for legal review); a class that is not listed in Annex V is not restricted; a feature that is not stated leaves the result UNKNOWN. Where it is restricted, each Member State in which it is placed on the market on the assessment day (the packaging country and the registered markets not withdrawn by then) must be covered by a derogation of the kinds that PERMIT placing on the market (the Annex V point 2 exemption for row 2, the Article 25(4) micro-enterprise allowance for row 3) that is shown to be in force on that day (start and end dates both recorded) and, for Article 25(4), whose micro-enterprise status is stated for the day and one of the two infeasibility limbs is recorded as true. The input derived.prohibitedFormatUnexemptedMarkets names every State that is not covered, and the check is that their count is 0: a derogation that covers only some of the States gives FAIL naming the others, never PASS. A State whose derogation cannot be established is not counted as covered and gives UNKNOWN unless another State is already uncovered. It does NOT model Article 25(2) (a Member State maintaining a restriction adopted before 1 January 2025 on packaging made from materials not listed in Annex V: it is a national restriction, recorded in the register as such, and it never permits), Article 25(3) (without prejudice to Article 9(2), point (b)), whether a fruit or vegetable is excluded from point 2 of Annex V (the guidelines of Article 25(6), due by 12 February 2027, are not published), the exceptions of row 4 beyond the recorded features, or any national law. Only the 27 Member States are judged; a recorded market outside them (including the EEA States) is left out, and a packaging with no Member State recorded gives UNKNOWN. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 25",
+        "paragraph": "1 and 4, Annex V",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.prohibitedFormatUnexemptedMarketCount", "derived.prohibitedFormatUnexemptedMarkets"],
+      "requiredEvidence": [],
+      "applicability": { "countries": [], "packagingTypes": [] },
+      "checks": [
+        {
+          "id": "no-market-without-derogation",
+          "input": "derived.prohibitedFormatUnexemptedMarketCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.prohibited_formats.markets_covered"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.prohibited_formats.markets_covered"]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 7(1) - any plastic part of packaging placed on the market shall contain the minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year: (a) 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 30 % for single-use plastic beverage bottles; (d) 35 % for plastic packaging other than those referred to in points (a), (b) and (c). The engine compares one check with one literal, so the four categories are four rules (PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET, PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER, PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE, PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC), each applying where derived.recycledContentCategory is its own. The percentages are the figures of the text; the 2040 figures of Article 7(2) are not modelled. The methodology for calculating and verifying the recycled content is missing: Article 7(8), an implementing act due by 31 December 2026 that does not exist as of 2026-12-21, and, as a consequence, the date of application: the text applies the obligation from 1 January 2030 or three years after the entry into force of that act, whichever is later. effectiveFrom 2030-01-01 is therefore the earliest date the text allows, not the date of application; when the act enters into force a new version of this rule must be published with effectiveFrom three years after it (if later). Until the methodology exists a result is NOT an assessment of conformity: the compared figure is derived.recycledSharePlasticFromBom, the recycled share of the plastic mass computed from the approved bill of materials with this product's own model (component share outranks material share, mass of the plastic part as denominator), not the methodology of Article 7(8), and it is not an average per manufacturing plant and year. The category is computed: single-use plastic beverage bottle from packaging.single_use_beverage_bottle (Directive (EU) 2019/904, Annex Part F, stated by the operator); contact sensitivity from the vocabulary \"contact-sensitive\" / \"non-sensitive\" of the packaging record, any other text leaves it unknown; \"PET as the major component\" is read as PET being the majority of the plastic mass and the largest single polymer, both, and is otherwise unknown. Exclusions applied from data: a packaging with no plastic component, and a plastic part below 5 % of the total weight of the packaging unit (Article 7(5), point (b); mass from the bill of materials, else the declared mass) are NOT_APPLICABLE for all four rules. Exclusions NOT applied because the data does not hold them: Article 7(4) points (a) to (h) (medicinal products, medical devices, in vitro diagnostics, outer packaging of medicinal products, compostable plastic, transport of dangerous goods, infant food, components of those) and Article 7(5), point (a) (food contact where the recycled content threatens health); a packaging in one of those groups is shown as FAIL or PASS here although the duty does not apply to it. Article 7(3) (the quality of the recycled content), Article 7(6) and 7(7) (mass-balance rules and the trace of a recycling process) and Article 12 are not tested. This rule is point (a): 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.recycledContentCategory", "derived.recycledSharePlasticFromBom"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "recycled-content-category-a", "input": "derived.recycledContentCategory", "operator": "eq", "value": "contact_sensitive_pet" }
+        ]
+      },
+      "checks": [
+        {
+          "id": "recycled-content-minimum-a",
+          "input": "derived.recycledSharePlasticFromBom",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.k1.recycled_content.contact_sensitive_pet"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.recycled_content.contact_sensitive_pet"]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 7(1) - any plastic part of packaging placed on the market shall contain the minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year: (a) 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 30 % for single-use plastic beverage bottles; (d) 35 % for plastic packaging other than those referred to in points (a), (b) and (c). The engine compares one check with one literal, so the four categories are four rules (PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET, PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER, PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE, PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC), each applying where derived.recycledContentCategory is its own. The percentages are the figures of the text; the 2040 figures of Article 7(2) are not modelled. The methodology for calculating and verifying the recycled content is missing: Article 7(8), an implementing act due by 31 December 2026 that does not exist as of 2026-12-21, and, as a consequence, the date of application: the text applies the obligation from 1 January 2030 or three years after the entry into force of that act, whichever is later. effectiveFrom 2030-01-01 is therefore the earliest date the text allows, not the date of application; when the act enters into force a new version of this rule must be published with effectiveFrom three years after it (if later). Until the methodology exists a result is NOT an assessment of conformity: the compared figure is derived.recycledSharePlasticFromBom, the recycled share of the plastic mass computed from the approved bill of materials with this product's own model (component share outranks material share, mass of the plastic part as denominator), not the methodology of Article 7(8), and it is not an average per manufacturing plant and year. The category is computed: single-use plastic beverage bottle from packaging.single_use_beverage_bottle (Directive (EU) 2019/904, Annex Part F, stated by the operator); contact sensitivity from the vocabulary \"contact-sensitive\" / \"non-sensitive\" of the packaging record, any other text leaves it unknown; \"PET as the major component\" is read as PET being the majority of the plastic mass and the largest single polymer, both, and is otherwise unknown. Exclusions applied from data: a packaging with no plastic component, and a plastic part below 5 % of the total weight of the packaging unit (Article 7(5), point (b); mass from the bill of materials, else the declared mass) are NOT_APPLICABLE for all four rules. Exclusions NOT applied because the data does not hold them: Article 7(4) points (a) to (h) (medicinal products, medical devices, in vitro diagnostics, outer packaging of medicinal products, compostable plastic, transport of dangerous goods, infant food, components of those) and Article 7(5), point (a) (food contact where the recycled content threatens health); a packaging in one of those groups is shown as FAIL or PASS here although the duty does not apply to it. Article 7(3) (the quality of the recycled content), Article 7(6) and 7(7) (mass-balance rules and the trace of a recycling process) and Article 12 are not tested. This rule is point (b): 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.recycledContentCategory", "derived.recycledSharePlasticFromBom"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "recycled-content-category-b", "input": "derived.recycledContentCategory", "operator": "eq", "value": "contact_sensitive_other_plastic" }
+        ]
+      },
+      "checks": [
+        {
+          "id": "recycled-content-minimum-b",
+          "input": "derived.recycledSharePlasticFromBom",
+          "operator": "gte",
+          "value": 10,
+          "explanationKey": "assessment.k1.recycled_content.contact_sensitive_other_plastic"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.recycled_content.contact_sensitive_other_plastic"]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 7(1) - any plastic part of packaging placed on the market shall contain the minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year: (a) 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 30 % for single-use plastic beverage bottles; (d) 35 % for plastic packaging other than those referred to in points (a), (b) and (c). The engine compares one check with one literal, so the four categories are four rules (PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET, PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER, PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE, PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC), each applying where derived.recycledContentCategory is its own. The percentages are the figures of the text; the 2040 figures of Article 7(2) are not modelled. The methodology for calculating and verifying the recycled content is missing: Article 7(8), an implementing act due by 31 December 2026 that does not exist as of 2026-12-21, and, as a consequence, the date of application: the text applies the obligation from 1 January 2030 or three years after the entry into force of that act, whichever is later. effectiveFrom 2030-01-01 is therefore the earliest date the text allows, not the date of application; when the act enters into force a new version of this rule must be published with effectiveFrom three years after it (if later). Until the methodology exists a result is NOT an assessment of conformity: the compared figure is derived.recycledSharePlasticFromBom, the recycled share of the plastic mass computed from the approved bill of materials with this product's own model (component share outranks material share, mass of the plastic part as denominator), not the methodology of Article 7(8), and it is not an average per manufacturing plant and year. The category is computed: single-use plastic beverage bottle from packaging.single_use_beverage_bottle (Directive (EU) 2019/904, Annex Part F, stated by the operator); contact sensitivity from the vocabulary \"contact-sensitive\" / \"non-sensitive\" of the packaging record, any other text leaves it unknown; \"PET as the major component\" is read as PET being the majority of the plastic mass and the largest single polymer, both, and is otherwise unknown. Exclusions applied from data: a packaging with no plastic component, and a plastic part below 5 % of the total weight of the packaging unit (Article 7(5), point (b); mass from the bill of materials, else the declared mass) are NOT_APPLICABLE for all four rules. Exclusions NOT applied because the data does not hold them: Article 7(4) points (a) to (h) (medicinal products, medical devices, in vitro diagnostics, outer packaging of medicinal products, compostable plastic, transport of dangerous goods, infant food, components of those) and Article 7(5), point (a) (food contact where the recycled content threatens health); a packaging in one of those groups is shown as FAIL or PASS here although the duty does not apply to it. Article 7(3) (the quality of the recycled content), Article 7(6) and 7(7) (mass-balance rules and the trace of a recycling process) and Article 12 are not tested. This rule is point (c): 30 % for single-use plastic beverage bottles. A bottle of the contact-sensitive categories is judged here and not under points (a) and (b), as the text says. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.recycledContentCategory", "derived.recycledSharePlasticFromBom"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "recycled-content-category-c", "input": "derived.recycledContentCategory", "operator": "eq", "value": "single_use_plastic_beverage_bottle" }
+        ]
+      },
+      "checks": [
+        {
+          "id": "recycled-content-minimum-c",
+          "input": "derived.recycledSharePlasticFromBom",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.k1.recycled_content.single_use_plastic_beverage_bottle"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.recycled_content.single_use_plastic_beverage_bottle"]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC",
+      "version": "1.0.0",
+      "sourceReference": "Threshold from the text of Regulation (EU) 2025/40: Article 7(1) - any plastic part of packaging placed on the market shall contain the minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year: (a) 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 30 % for single-use plastic beverage bottles; (d) 35 % for plastic packaging other than those referred to in points (a), (b) and (c). The engine compares one check with one literal, so the four categories are four rules (PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET, PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER, PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE, PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC), each applying where derived.recycledContentCategory is its own. The percentages are the figures of the text; the 2040 figures of Article 7(2) are not modelled. The methodology for calculating and verifying the recycled content is missing: Article 7(8), an implementing act due by 31 December 2026 that does not exist as of 2026-12-21, and, as a consequence, the date of application: the text applies the obligation from 1 January 2030 or three years after the entry into force of that act, whichever is later. effectiveFrom 2030-01-01 is therefore the earliest date the text allows, not the date of application; when the act enters into force a new version of this rule must be published with effectiveFrom three years after it (if later). Until the methodology exists a result is NOT an assessment of conformity: the compared figure is derived.recycledSharePlasticFromBom, the recycled share of the plastic mass computed from the approved bill of materials with this product's own model (component share outranks material share, mass of the plastic part as denominator), not the methodology of Article 7(8), and it is not an average per manufacturing plant and year. The category is computed: single-use plastic beverage bottle from packaging.single_use_beverage_bottle (Directive (EU) 2019/904, Annex Part F, stated by the operator); contact sensitivity from the vocabulary \"contact-sensitive\" / \"non-sensitive\" of the packaging record, any other text leaves it unknown; \"PET as the major component\" is read as PET being the majority of the plastic mass and the largest single polymer, both, and is otherwise unknown. Exclusions applied from data: a packaging with no plastic component, and a plastic part below 5 % of the total weight of the packaging unit (Article 7(5), point (b); mass from the bill of materials, else the declared mass) are NOT_APPLICABLE for all four rules. Exclusions NOT applied because the data does not hold them: Article 7(4) points (a) to (h) (medicinal products, medical devices, in vitro diagnostics, outer packaging of medicinal products, compostable plastic, transport of dangerous goods, infant food, components of those) and Article 7(5), point (a) (food contact where the recycled content threatens health); a packaging in one of those groups is shown as FAIL or PASS here although the duty does not apply to it. Article 7(3) (the quality of the recycled content), Article 7(6) and 7(7) (mass-balance rules and the trace of a recycling process) and Article 12 are not tested. This rule is point (d): 35 % for plastic packaging other than those referred to in points (a), (b) and (c): here, plastic packaging recorded as not contact-sensitive and not a single-use plastic beverage bottle. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": ["derived.recycledContentCategory", "derived.recycledSharePlasticFromBom"],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          { "id": "recycled-content-category-d", "input": "derived.recycledContentCategory", "operator": "eq", "value": "other_plastic" }
+        ]
+      },
+      "checks": [
+        {
+          "id": "recycled-content-minimum-d",
+          "input": "derived.recycledSharePlasticFromBom",
+          "operator": "gte",
+          "value": 35,
+          "explanationKey": "assessment.k1.recycled_content.other_plastic"
+        }
+      ],
+      "explanationKeys": ["assessment.k1.recycled_content.other_plastic"]
+    }
+  ]
+}

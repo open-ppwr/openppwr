@@ -4,7 +4,7 @@
 
 Status: release-candidate npm metadata inventory; final package/image license-file reconciliation and owner/legal approval remain required.
 
-Source: `package-lock.json` package metadata. Unique external package versions: 190 (110 production, 80 development-only).
+Source: `package-lock.json` package metadata. Unique external package versions: 187 (107 production, 80 development-only).
 
 Lockfile omissions for `busboy@1.6.0`, `png-js@1.1.0` and `streamsearch@1.1.0` are normalized to MIT from their package-supplied license files. `dejavu-fonts-ttf@2.37.3` is normalized to `LicenseRef-DejaVu-Fonts`; required Bitstream Vera and Arev terms are reproduced in `THIRD_PARTY_NOTICES.md`.
 
@@ -18,9 +18,9 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | 0BSD | 1 |
 | Apache-2.0 | 4 |
 | BSD-3-Clause | 2 |
-| ISC | 6 |
+| ISC | 8 |
 | LicenseRef-DejaVu-Fonts | 1 |
-| MIT | 173 |
+| MIT | 168 |
 | MPL-2.0 | 2 |
 
 ## Packages
@@ -92,13 +92,12 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | @rollup/rollup-win32-x64-msvc | 4.62.3 | development-only | MIT |
 | @swc/helpers | 0.5.23 | production | Apache-2.0 |
 | @types/estree | 1.0.9 | development-only | MIT |
-| accepts | 1.3.8 | production | MIT |
-| array-flatten | 1.1.1 | production | MIT |
+| accepts | 2.0.0 | production | MIT |
 | async-exit-hook | 2.0.1 | development-only | MIT |
 | axe-core | 4.12.1 | development-only | MPL-2.0 |
 | base64-js | 0.0.8 | production | MIT |
 | base64-js | 1.5.1 | production | MIT |
-| body-parser | 1.20.9 | production | MIT |
+| body-parser | 2.4.0 | production | MIT |
 | brotli | 1.3.3 | production | MIT |
 | browserify-zlib | 0.2.0 | production | MIT |
 | busboy | 1.6.0 | production | MIT |
@@ -106,32 +105,31 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | call-bind-apply-helpers | 1.0.2 | production | MIT |
 | call-bound | 1.0.4 | production | MIT |
 | clone | 2.1.2 | production | MIT |
-| content-disposition | 0.5.4 | production | MIT |
-| content-type | 1.0.5 | production | MIT |
+| content-disposition | 2.0.1 | production | MIT |
+| content-type | 2.1.0 | production | MIT |
 | cookie | 0.7.2 | production | MIT |
-| cookie-signature | 1.0.7 | production | MIT |
-| debug | 2.6.9 | production | MIT |
+| cookie-signature | 1.2.2 | production | MIT |
+| debug | 4.4.3 | production | MIT |
 | dejavu-fonts-ttf | 2.37.3 | production | LicenseRef-DejaVu-Fonts |
 | depd | 2.0.0 | production | MIT |
-| destroy | 1.2.0 | production | MIT |
 | dfa | 1.2.0 | production | MIT |
 | dunder-proto | 1.0.1 | production | MIT |
 | ee-first | 1.1.1 | production | MIT |
 | embedded-postgres | 18.4.0-beta.17 | development-only | MIT |
-| encodeurl | 2.0.0 | production | MIT |
+| encodeurl | 2.0.3 | production | MIT |
 | es-define-property | 1.0.1 | production | MIT |
 | es-errors | 1.3.0 | production | MIT |
 | es-object-atoms | 1.1.2 | production | MIT |
 | esbuild | 0.28.1 | development-only | MIT |
 | escape-html | 1.0.3 | production | MIT |
 | etag | 1.8.1 | production | MIT |
-| express | 4.22.3 | production | MIT |
+| express | 5.3.0 | production | MIT |
 | fast-deep-equal | 3.1.3 | production | MIT |
 | fdir | 6.5.0 | development-only | MIT |
-| finalhandler | 1.3.2 | production | MIT |
+| finalhandler | 2.1.1 | production | MIT |
 | fontkit | 2.0.4 | production | MIT |
 | forwarded | 0.2.0 | production | MIT |
-| fresh | 0.5.2 | production | MIT |
+| fresh | 2.0.0 | production | MIT |
 | fsevents | 2.3.2 | development-only | MIT |
 | fsevents | 2.3.3 | development-only | MIT |
 | function-bind | 1.1.2 | production | MIT |
@@ -141,28 +139,27 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | has-symbols | 1.1.0 | production | MIT |
 | hasown | 2.0.4 | production | MIT |
 | http-errors | 2.0.1 | production | MIT |
-| iconv-lite | 0.4.24 | production | MIT |
+| iconv-lite | 0.7.3 | production | MIT |
 | inherits | 2.0.4 | production | ISC |
 | ipaddr.js | 1.9.1 | production | MIT |
+| is-promise | 4.0.0 | production | MIT |
 | js-md5 | 0.8.3 | production | MIT |
 | linebreak | 1.1.0 | production | MIT |
 | math-intrinsics | 1.1.0 | production | MIT |
-| media-typer | 0.3.0 | production | MIT |
-| merge-descriptors | 1.0.3 | production | MIT |
-| methods | 1.1.2 | production | MIT |
-| mime | 1.6.0 | production | MIT |
-| mime-db | 1.52.0 | production | MIT |
-| mime-types | 2.1.35 | production | MIT |
-| ms | 2.0.0 | production | MIT |
+| media-typer | 1.1.1 | production | MIT |
+| merge-descriptors | 2.0.0 | production | MIT |
+| mime-db | 1.54.0 | production | MIT |
+| mime-types | 3.0.2 | production | MIT |
 | ms | 2.1.3 | production | MIT |
 | nanoid | 3.3.19 | development-only | MIT |
-| negotiator | 0.6.3 | production | MIT |
-| object-inspect | 1.13.4 | production | MIT |
-| on-finished | 2.4.1 | production | MIT |
+| negotiator | 1.1.0 | production | MIT |
+| object-inspect | 1.14.0 | production | MIT |
+| on-finished | 2.4.2 | production | MIT |
+| once | 1.4.0 | production | ISC |
 | pako | 0.2.9 | production | MIT |
 | pako | 1.0.11 | production | (MIT AND Zlib) |
 | parseurl | 1.3.3 | production | MIT |
-| path-to-regexp | 0.1.13 | production | MIT |
+| path-to-regexp | 8.4.2 | production | MIT |
 | pdfkit | 0.19.1 | production | MIT |
 | pg | 8.16.3 | production | MIT |
 | pg-cloudflare | 1.4.0 | production (optional) | MIT |
@@ -183,18 +180,18 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | postgres-date | 1.0.7 | production | MIT |
 | postgres-interval | 1.2.0 | production | MIT |
 | proxy-addr | 2.0.8 | production | MIT |
-| qs | 6.16.2 | production | BSD-3-Clause |
-| range-parser | 1.2.1 | production | MIT |
-| raw-body | 2.5.3 | production | MIT |
+| qs | 6.17.2 | production | BSD-3-Clause |
+| range-parser | 1.3.0 | production | MIT |
+| raw-body | 3.0.2 | production | MIT |
 | react | 19.1.0 | production | MIT |
 | react-dom | 19.1.0 | production | MIT |
 | restructure | 3.0.2 | production | MIT |
 | rollup | 4.62.3 | development-only | MIT |
-| safe-buffer | 5.2.1 | production | MIT |
+| router | 2.3.0 | production | MIT |
 | safer-buffer | 2.1.2 | production | MIT |
 | scheduler | 0.26.0 | production | MIT |
-| send | 0.19.2 | production | MIT |
-| serve-static | 1.16.3 | production | MIT |
+| send | 1.2.1 | production | MIT |
+| serve-static | 2.2.1 | production | MIT |
 | setprototypeof | 1.2.0 | production | ISC |
 | side-channel | 1.1.1 | production | MIT |
 | side-channel-list | 1.0.1 | production | MIT |
@@ -208,13 +205,13 @@ This inventory records npm lockfile metadata plus the explicit overrides below. 
 | tinyglobby | 0.2.17 | development-only | MIT |
 | toidentifier | 1.0.1 | production | MIT |
 | tslib | 2.8.1 | production | 0BSD |
-| type-is | 1.6.18 | production | MIT |
+| type-is | 2.1.0 | production | MIT |
 | unicode-properties | 1.4.1 | production | MIT |
 | unicode-trie | 2.0.0 | production | MIT |
 | unpipe | 1.0.0 | production | MIT |
-| utils-merge | 1.0.1 | production | MIT |
 | vary | 1.1.2 | production | MIT |
 | vite | 7.3.8 | development-only | MIT |
+| wrappy | 1.0.2 | production | ISC |
 | xtend | 4.0.2 | production | MIT |
 | yaml | 2.8.4 | development-only | ISC |
 

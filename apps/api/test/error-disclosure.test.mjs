@@ -119,8 +119,22 @@ test('every route taking an :id validates it', async () => {
   // column takes no cast, so a malformed value produces an ordinary empty result and the existing 404
   // rather than the 500 the uuid-keyed routes produced. That is true and beside the point: nothing broke,
   // and an unvalidated attacker-controlled value still reached a query, a log line and an audit record.
-  const TEXT_KEYED = ['/v1/gaps/:id/assign', '/v1/gaps/:id/remediate', '/v1/gaps/:id/reassess'];
-  const validatorFor = (path) => (TEXT_KEYED.includes(path) ? 'requireGapId' : 'requireUuid');
+  // Which validator applies is derived from the route, not from a list of exceptions. The list used to be
+  // three gap routes written out by hand, and it went stale the moment routes appeared under
+  // /v1/packaging/:id - twenty of them, every one correctly validating with requirePkgId, and every one
+  // reported by this test as unvalidated because the list said :id means uuid. A test that cries wolf about
+  // correct code is worse than no test: the next person makes it pass by adding another exception, and the
+  // exception list is the thing that rots.
+  //
+  // The key type follows from the resource, so read it from the path:
+  //   /v1/packaging/:id/...  packaging.id is text in a documented format  -> requirePkgId
+  //   /v1/gaps/:id/...       gaps.id is text; requiring a uuid would refuse every real identifier
+  //   everything else        a uuid primary key                           -> requireUuid
+  const validatorFor = (path) => {
+    if (path.startsWith('/v1/packaging/:id')) return 'requirePkgId';
+    if (path.startsWith('/v1/gaps/:id')) return 'requireGapId';
+    return 'requireUuid';
+  };
   const unvalidated = [];
   for (const [index, route] of routes.entries()) {
     if (!route.path.includes(':id')) continue;
@@ -128,18 +142,49 @@ test('every route taking an :id validates it', async () => {
     if (!lines.slice(route.line, end).join('\n').includes(validatorFor(route.path))) unvalidated.push(route.path);
   }
   assert.deepEqual(unvalidated, [], `these routes pass an unvalidated identifier to a query: ${unvalidated.join(', ')}`);
+
+  // The audit has to be capable of failing. A route written without validation must be caught, and the
+  // right validator for one key type must not satisfy another - that second part is what the derivation
+  // above could get wrong silently.
+  const probe = (snippet) => {
+    const probeLines = snippet.split('\n');
+    const probeRoutes = [];
+    for (const [index, line] of probeLines.entries()) {
+      const match = /app\.(get|post|put|patch|delete)\('([^']+)'/u.exec(line);
+      if (match) probeRoutes.push({ line: index, path: match[2] });
+    }
+    return probeRoutes.filter((route, index) => {
+      if (!route.path.includes(':id')) return false;
+      const end = probeRoutes[index + 1]?.line ?? probeLines.length;
+      return !probeLines.slice(route.line, end).join('\n').includes(validatorFor(route.path));
+    }).map((route) => route.path);
+  };
+  assert.deepEqual(probe("app.get('/v1/suppliers/:id', async (req, res) => {\n  const row = await query(req.params.id);\n});"),
+    ['/v1/suppliers/:id'], 'the audit failed to catch a route with no validation at all');
+  assert.deepEqual(probe("app.get('/v1/packaging/:id/x', async (req, res) => {\n  const id = requireUuid(req.params.id);\n});"),
+    ['/v1/packaging/:id/x'], 'a uuid check was accepted on a text-format packaging identifier');
+  assert.deepEqual(probe("app.get('/v1/packaging/:id/x', async (req, res) => {\n  const id = requirePkgId(req.params.id);\n});"),
+    [], 'the correct validator for a packaging identifier was rejected');
   assert.ok(routes.some((route) => route.path.includes(':id')), 'the audit found no :id routes at all, so it proved nothing');
-  for (const path of TEXT_KEYED) {
-    assert.ok(routes.some((route) => route.path === path), `${path} no longer exists — revisit its validator`);
+  // Both text-keyed families must still be present, or the derivation above is checking a shape that no
+  // longer exists and this test has quietly become decoration.
+  for (const prefix of ['/v1/gaps/:id', '/v1/packaging/:id']) {
+    assert.ok(routes.some((route) => route.path.startsWith(prefix)), `no route under ${prefix} remains — revisit the derivation`);
   }
-  // And a text-keyed route must not be checked as a UUID: that refuses every legitimate identifier, which
-  // is what happened when the original fix was applied to every :id route indiscriminately.
+  // And a text-keyed route must not check its text key as a UUID: that refuses every legitimate identifier,
+  // which is what happened when the original fix was applied to every :id route indiscriminately.
+  //
+  // The subject is the `:id` segment, not the route. This assertion used to forbid `requireUuid(` anywhere in
+  // the body of such a route, which was right only for as long as every route had one parameter. The first
+  // route with two — `/v1/packaging/:id/environmental-claims/:claimId/withdrawal`, whose packaging key is text
+  // and whose claim key really is a UUID — failed it while being correct. Per route rather than per parameter
+  // is the same mistake the route validation gate carried, found on the same day and in the same shape.
   for (const [index, route] of routes.entries()) {
-    if (!TEXT_KEYED.includes(route.path)) continue;
+    if (validatorFor(route.path) === 'requireUuid' || !route.path.includes(':id')) continue;
     const end = routes[index + 1]?.line ?? lines.length;
     assert.ok(
-      !lines.slice(route.line, end).join('\n').includes('requireUuid('),
-      `${route.path} keys on text and must not require a UUID`,
+      !lines.slice(route.line, end).join('\n').includes('requireUuid(request.params.id)'),
+      `${route.path} keys on text and must not require a UUID for its :id segment`,
     );
   }
 

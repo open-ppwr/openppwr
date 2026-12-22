@@ -131,7 +131,10 @@ const declarations = [
   [WORKFLOW, new RegExp(String.raw`^\s*OPENPPWR_IMAGE:\s*ghcr\.io/open-ppwr/openppwr:${V}\s*$`, 'mu'), `OPENPPWR_IMAGE: ghcr.io/open-ppwr/openppwr:${version}`],
   [WORKFLOW, new RegExp(String.raw`group:\s*community-image-${V}\s*$`, 'mu'), `concurrency group community-image-${version}`],
   [WORKFLOW, new RegExp(String.raw`tags:\s*type=raw,value=${V}\s*$`, 'mu'), `tags: type=raw,value=${version}`],
-  [WORKFLOW, new RegExp(String.raw`OPENPPWR_VERSION=${V}\s*$`, 'mu'), `build argument OPENPPWR_VERSION=${version}`],
+  // The build argument is derived from package.json in the workflow, not typed (bf925ae). Both halves are required:
+  // the argument that uses the derived value, and the step that reads it from the manifest this gate starts from.
+  [WORKFLOW, /^\s*OPENPPWR_VERSION=\$\{\{ steps\.facts\.outputs\.version \}\}\s*$/mu, 'build argument OPENPPWR_VERSION taken from steps.facts.outputs.version'],
+  [WORKFLOW, /version="\$\(node -p "require\('\.\/package\.json'\)\.version"\)"/u, 'a facts step that reads the version from package.json'],
   [WORKFLOW, new RegExp(String.raw`openppwr-${V}\.spdx\.json`, 'u'), `SBOM name openppwr-${version}.spdx.json`],
   [WORKFLOW, new RegExp(String.raw`openppwr-${V}\.cyclonedx\.json`, 'u'), `SBOM name openppwr-${version}.cyclonedx.json`],
   [ENV_EXAMPLE, new RegExp(String.raw`^OPENPPWR_IMAGE=ghcr\.io/open-ppwr/openppwr:${V}$`, 'mu'), `OPENPPWR_IMAGE=ghcr.io/open-ppwr/openppwr:${version}`],

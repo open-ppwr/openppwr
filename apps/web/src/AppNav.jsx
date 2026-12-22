@@ -14,7 +14,7 @@ import { SUPPORTED_LOCALES, translate } from './i18n.js';
 
 const WORKFLOW_ANCHORS = [
   ['import', 'importTitle'], ['catalog', 'catalogTitle'], ['evidence', 'evidenceTitle'],
-  ['assessment', 'assessmentTitle'], ['gaps', 'gapsTitle'], ['dossier', 'dossierTitle'],
+  ['assessment', 'assessmentTitle'], ['gaps', 'gapsTitle'], ['registers', 'regTitle'], ['dossier', 'dossierTitle'],
 ];
 
 export function AppNav({ locale, onLocaleChange, identity, build, onSignOut, busy }) {

@@ -1,3 +1,4 @@
+import { registerCopy } from './registers-copy.js';
 export const DEFAULT_LOCALE='en';
 export const SUPPORTED_LOCALES=['en','pl','de'];
 
@@ -605,7 +606,7 @@ const catalogTableLabels={
     col_family:'Materialgruppe',col_recycled_content_pct:'Rezyklatanteil (%)',
     col_material_id:'Material',col_mass_g:'Masse (g)',
     val_sales:'Verkaufsverpackung',val_grouped:'Umverpackung',val_transport:'Transportverpackung',
-    val_ecommerce:'E-Commerce-Verpackung',val_reusable:'Mehrwegverpackung',
+    val_ecommerce:'E-Commerce-Verpackung',val_reusable:'wiederverwendbare Verpackung',
     catalogShowing:'Angezeigt werden {shown} von {total} Datensätzen.',
     rowsShowing:'Angezeigt werden {shown} Datensätze.',
     moreRows:'Über die angezeigten hinaus existieren weitere Datensätze.',
@@ -643,6 +644,7 @@ const navLabels={
   },
 };
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],navLabels[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],registerCopy[locale]);
 
 // Localizes a column name or enum value, falling back to the raw value only when no translation
 // exists — which the i18n gate treats as a defect rather than an acceptable outcome.

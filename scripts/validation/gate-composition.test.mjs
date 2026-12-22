@@ -44,39 +44,27 @@ test('the full gate declares no stage twice', () => {
 // None of them was failing. They were simply never asked, which is the same thing as a gate that cannot fail:
 // the property is asserted somewhere, nothing checks the assertion, and the gap is invisible because every
 // suite that does run is green.
+// This check used to carry its own copy of the matching logic, and the copy went stale the moment the package
+// scripts stopped enumerating their test files and started reading the directory instead. It then reported
+// thirty-three correctly-reachable files as orphaned — a false alarm from the very test written to catch false
+// negatives, which is the fastest way to teach people to ignore it.
+//
+// There is one implementation of this property now, `test-file-reachability-gate.mjs`, which understands the
+// directory runners. This test runs it. Two implementations of one property is the same defect as a
+// hand-written list of files: one of them drifts, and the drift is invisible while the other stays green.
 test('every workspace test file is reachable from an npm script', () => {
-  const workspaces = ['apps/api', 'apps/web', 'apps/worker',
-    ...readdirSync('packages').map((name) => `packages/${name}`)];
-  const unreachable = [];
-  for (const workspace of workspaces) {
-    let manifest;
-    let testFiles;
-    try {
-      manifest = JSON.parse(readFileSync(`${workspace}/package.json`, 'utf8'));
-      testFiles = readdirSync(`${workspace}/test`).filter((name) => name.endsWith('.test.mjs'));
-    } catch {
-      continue;
-    }
-    const testCommands = Object.entries(manifest.scripts || {})
-      .filter(([name]) => name === 'test' || name.startsWith('test:'))
-      .map(([, command]) => command);
-    // `node --test` with no path argument is Node's own discovery mode: it finds every test file in the
-    // workspace, so it covers all of them. `packages/security` uses exactly this, and an earlier version of
-    // this check reported its four files as unreachable — a false positive in a test written to catch false
-    // negatives, which would have been a fine way to teach people to ignore it.
-    const discoversAll = testCommands.some((command) => /\bnode\s+--test\s*$/u.test(command.trim()));
-    if (discoversAll) continue;
-    const commands = testCommands.join(' ');
-    for (const file of testFiles) {
-      // A glob covering this file counts as naming it. `test/*.test.mjs` reaches everything;
-      // `test/*.integration.test.mjs` reaches only the integration files.
-      const named = commands.includes(`test/${file}`)
-        || commands.includes('test/*.test.mjs')
-        || (file.endsWith('.integration.test.mjs') && commands.includes('test/*.integration.test.mjs'));
-      if (!named) unreachable.push(`${workspace}/test/${file}`);
-    }
-  }
-  assert.deepEqual(unreachable, [], `test files that no npm script runs:\n${unreachable.join('\n')}`);
+  const result = spawnSync(process.execPath, ['scripts/validation/test-file-reachability-gate.mjs'], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, `the reachability gate failed:\n${result.stdout}${result.stderr}`);
+  // The summary is read, not just the exit code: a gate that measures nothing exits 0 too. This one prints the
+  // population it covered, so a sudden drop in `files` is visible here rather than in nobody's terminal.
+  const summary = /TEST_REACHABILITY_PASS files=(\d+) reachable=(\d+) workspaces=(\d+)/u.exec(result.stdout);
+  assert.ok(summary !== null, `the gate printed no summary line:\n${result.stdout}`);
+  const [, files, reachable, workspaces] = summary.map(Number);
+  assert.equal(files, reachable, 'the gate passed while reporting unreachable files');
+  assert.ok(files > 80, `the gate covered only ${files} test files, far fewer than this tree holds`);
+  assert.ok(workspaces >= 14, `the gate covered only ${workspaces} workspaces`);
 });
 
 // The fourth shape of the same defect, and the least visible: a script that reports failure by setting

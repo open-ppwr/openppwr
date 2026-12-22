@@ -57,6 +57,15 @@ const stages = [
   { command: 'product:docs:gate', timeoutMs: 2 * 60_000 },
   // The identifier-validation property, checked across every route rather than the ones that failed.
   { command: 'routes:gate', timeoutMs: 2 * 60_000 },
+  // The structure of the migrations, read statically. Added to this list on 2026-12-21, having been written
+  // four days earlier and wired to nothing: it passed every mutation put to it and no release would ever have
+  // run it. A gate nobody calls is indistinguishable from a gate that does not exist, which is the defect this
+  // one was written to catch, repeated one level up.
+  { command: 'migrations:gate', timeoutMs: 2 * 60_000 },
+  // The PPWR obligation register against the schema and the rule package it claims to describe. Wired here on
+  // the same day and for the same reason. This one matters more than most: it is the file anybody reaches for
+  // when asking what this product covers, so it drifting unnoticed turns a measurement into a story.
+  { command: 'ppwr:coverage:gate', timeoutMs: 2 * 60_000 },
   // The release contract against the code it describes. Beside the other parity gates on purpose: it is
   // the same kind of check they are — a document and the thing it claims, compared — applied to the one
   // document a stranger reads before deciding whether to run any of this. A promise nothing keeps is the

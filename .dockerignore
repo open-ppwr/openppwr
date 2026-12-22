@@ -9,3 +9,10 @@ dist
 *.log
 .env*
 docs/commercial
+
+# The patterns above match the root only. Test databases, installs and logs also live inside the workspaces; an image built
+# from a working tree carried 5 GB of them.
+**/.runtime*
+**/node_modules
+**/dist
+**/*.log

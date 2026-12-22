@@ -36,6 +36,57 @@ const INVENTORY = [
   { route: '/v1/gaps/:id/remediate', param: 'id', table: 'gaps', type: 'text-format', validator: 'requireGapId' },
   { route: '/v1/gaps/:id/reassess', param: 'id', table: 'gaps', type: 'text-format', validator: 'requireGapId' },
   { route: '/v1/rules/:ruleId/versions/:version/withdraw', param: 'ruleId', table: 'rule_versions', type: 'text-format', validator: 'requireRule' },
+  // The version segment was validated in the route from the start and was never described here. The inventory
+  // was matched one entry per route, so the ruleId entry satisfied the check and the second parameter went
+  // unexamined for as long as the gate has existed. The code was right; the measurement was incomplete.
+  { route: '/v1/rules/:ruleId/versions/:version/withdraw', param: 'version', table: 'rule_versions', type: 'text-format', validator: 'requireRule' },
+  // Article 15(8) and 15(10). The packaging key is the author-chosen text every packaging route uses; the
+  // measure and request keys are generated UUIDs, so each is checked as what it is rather than as what the
+  // first segment of the path happens to be.
+  { route: '/v1/packaging/:id/corrective-measures', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/corrective-measures/:measureId/notifications', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/corrective-measures/:measureId/notifications', param: 'measureId', table: 'corrective_measures', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/packaging/:id/authority-requests', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/authority-requests/:requestId/responses', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/authority-requests/:requestId/responses', param: 'requestId', table: 'authority_requests', type: 'uuid', validator: 'requireUuid' },
+  // Article 18(2), 19(2) and 15(4): collections only, so the packaging key is the one parameter.
+  { route: '/v1/packaging/:id/operator-verifications', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/change-log', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  // Migration 056: the markets of one packaging, a collection like the two above.
+  { route: '/v1/packaging/:id/markets', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  // Migrations 057 to 061: the append-only registers. Collections only, so the packaging (or operator) key is the one
+  // parameter, except the entries of one substances assessment, which carry the assessment key as well.
+  { route: '/v1/packaging/:id/deemed-manufacturer-facts', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/reuse-declarations', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/reuse-conditions', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/epr-references', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/beverage-bottle-fact', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/substances-assessments', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/format-classifications', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/format-derogations', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/substances-assessments/:assessmentId/items', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/substances-assessments/:assessmentId/items', param: 'assessmentId', table: 'substances_of_concern_assessments', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/economic-operators/:id/micro-enterprise-statements', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/economic-operators/:id/roles', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/economic-operators/:id/mandates', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/packaging/:id/operators', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/chain-of-custody', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/environmental-claims/:claimId/withdrawal', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/environmental-claims/:claimId/withdrawal', param: 'claimId', table: 'packaging_environmental_claims', type: 'uuid', validator: 'requireUuid' },
+  { route: '/v1/packaging/:id/substance-facts', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/heavy-metal-results', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/pfas-results', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/environmental-claims', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/claims-reviews', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/identification', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/economic-operators/:id/contact-point', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
+  // Annex VII and VIII documents (migration 049). One entry per parameter of each route, as above. The packaging
+  // identifier is text, so the validator is the packaging one; the document, declaration and signature identifiers
+  // are never taken from a URL - a version and a documentation identifier travel in the query or the body and are
+  // validated by the annex adapter in app.mjs.
+  { route: '/v1/packaging/:id/technical-documentation', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/declaration-of-conformity', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/packaging/:id/declaration-of-conformity/signatures', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
   { route: '/v1/catalog/:resource', param: 'resource', table: null, type: 'enum', validator: 'allowlist' },
 ];
 
@@ -54,9 +105,17 @@ const bodyOf = (index) => {
 // 1. The inventory describes reality: no route with a parameter is missing from it, and no entry
 // describes a route that no longer exists.
 const parameterised = routes.filter((route) => route.path.includes(':'));
+const parametersOf = (path) => [...path.matchAll(/:(\w+)/gu)].map((match) => match[1]);
 for (const route of parameterised) {
-  if (!INVENTORY.some((entry) => entry.route === route.path)) {
-    findings.push(`${route.path} takes a parameter and is not in the identifier inventory`);
+  // Per parameter, not per route. The inventory was matched with `find` until a route appeared with two of
+  // them - /v1/packaging/:id/environmental-claims/:claimId/withdrawal - and the first entry won: the gate
+  // checked the packaging identifier against its validator and then demanded the same validator for the claim
+  // identifier, which is a UUID. It reported two findings on correct code and had no way to express the route
+  // at all. A gate that cannot describe a shape the codebase contains is not measuring that shape.
+  for (const parameter of parametersOf(route.path)) {
+    if (!INVENTORY.some((entry) => entry.route === route.path && entry.param === parameter)) {
+      findings.push(`${route.path} takes :${parameter} and that parameter is not in the identifier inventory`);
+    }
   }
 }
 for (const entry of INVENTORY) {
@@ -67,33 +126,39 @@ for (const entry of INVENTORY) {
 
 // 2. Every uuid-keyed route validates, and validates before anything uses the raw value.
 for (const [index, route] of routes.entries()) {
-  const entry = INVENTORY.find((candidate) => candidate.route === route.path);
-  if (!entry) continue;
+  const entries = INVENTORY.filter((candidate) => candidate.route === route.path);
+  if (entries.length === 0) continue;
   const body = bodyOf(index);
   const joined = body.join('\n');
 
-  if (entry.type === 'uuid' || entry.type === 'text-format') {
+  for (const entry of entries) {
+    if (entry.type !== 'uuid' && entry.type !== 'text-format') continue;
     if (!joined.includes(entry.validator)) {
-      findings.push(`${route.path}: ${entry.type} key with no ${entry.validator}`);
+      findings.push(`${route.path}: ${entry.type} key :${entry.param} with no ${entry.validator}`);
       continue;
     }
-    // Position matters. A validator called below a query that already received the raw value is not
-    // a validator; that exact shape shipped and returned 500 on a malformed identifier.
+    // Position matters, and so does which parameter. A validator called below a query that already received
+    // the raw value is not a validator; that exact shape shipped and returned 500 on a malformed identifier.
+    // Each parameter is checked against the validator its own column type calls for, so a route carrying a
+    // text-format key and a UUID key is satisfied only when both are wrapped correctly - and a route that
+    // wraps one of them twice does not thereby satisfy the other.
     for (const [offset, line] of body.entries()) {
       if (line.trimStart().startsWith('//')) continue;
-      for (const match of line.matchAll(/request\.params\.\w+/gu)) {
+      for (const match of line.matchAll(new RegExp(`request\\.params\\.${entry.param}\\b`, 'gu'))) {
         const preceding = line.slice(Math.max(0, match.index - 14), match.index);
         if (!preceding.includes(`${entry.validator}(`)) {
           findings.push(`${route.path}: raw ${match[0]} used at line ${routes[index].line + offset + 1} without ${entry.validator}`);
         }
       }
     }
+    // A textual key must not be checked as a UUID: it rejects every legitimate identifier. Read from the
+    // parameter's own wrapping rather than from the whole body, because a route may legitimately contain a
+    // requireUuid for a different parameter.
+    if (entry.type === 'text-format' && joined.includes(`requireUuid(request.params.${entry.param})`)) {
+      findings.push(`${route.path}: ${entry.table}.${entry.param} is text; requiring a UUID rejects legitimate identifiers`);
+    }
   }
-
-  // A textual key must not be checked as a UUID: it rejects every legitimate identifier.
-  if (entry.type === 'text-format' && joined.includes('requireUuid(')) {
-    findings.push(`${route.path}: ${entry.table}.${entry.param} is text; requiring a UUID rejects legitimate identifiers`);
-  }
+  const entry = entries[0];
   // And `validator: null` is no longer a way to opt a route out of the property.
   if (entry.type !== 'enum' && !entry.validator) {
     findings.push(`${route.path}: ${entry.table}.${entry.param} has no validator; every identifier type needs one`);

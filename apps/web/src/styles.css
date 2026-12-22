@@ -149,3 +149,16 @@
 
 /* 1.1.1: permanent notice on the assessment and dossier screens. Not dismissible; uses the existing note colours. */
 .results-notice{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--line,#b7c5cf);border-left:4px solid #8a5a00;background:#fff8e6;font-size:.88rem;line-height:1.55;color:#33261a}
+
+/* Operator registers: one description-driven form and table (Registers.jsx). Reuses the form, table and note styles above. */
+.registers .reg-field{display:grid;gap:.3rem;margin:0 0 1rem;max-width:44rem}
+.registers .reg-group,.registers .reg-row{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line)}
+.registers .reg-group legend,.registers .reg-row legend{padding:0 .4rem;font-weight:700;font-size:.85rem}
+.registers .reg-inline{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem}
+.registers .reg-inline input{width:auto}
+.registers .reg-unset{font-style:italic;color:#4c5f6a}
+.registers .reg-problem{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--red);border-left:6px solid var(--red);background:#fdf0f1;color:#4a1217;font-size:.88rem;line-height:1.55}
+.registers .reg-problem p{margin:.35rem 0}
+.registers .reg-doc-text{max-height:28rem;overflow:auto;padding:1rem;background:#0a1929;color:#e8f2ef;font:12px/1.55 Consolas,monospace;white-space:pre-wrap}
+.registers .badge-withdrawn{background:#fdf0f1;color:#4a1217}
+.registers [data-currency="superseded"] td{opacity:.75}

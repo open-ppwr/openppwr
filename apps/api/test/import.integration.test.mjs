@@ -128,3 +128,116 @@ test('read-only auditor cannot mutate packaging', async () => {
   assert.equal(denied.response.status, 404);
   assert.equal(denied.body.error.code, 'RESOURCE_NOT_FOUND');
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// CSV quantities and units.
+//
+// The CSV parser used to write `quantity: 1, unit: 'piece'` for every component, so the bill of materials a
+// CSV produced could not state how much of anything there was. The columns `componentQuantities` and
+// `componentUnits` carry that, with the vocabulary and the validation of the JSON 1.1 contract. These tests
+// run against the database because what matters is what is stored, not what the parser returns: the stored
+// lines of a CSV import are compared with the stored lines of the equivalent JSON import.
+// ---------------------------------------------------------------------------------------------------------
+const csvUnitsLine = (componentId, quantity, unit) => ({ componentId, quantity, unit });
+
+function csvImport(body, key) {
+  return request('/v1/imports', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'text/csv', 'idempotency-key': key },
+    body,
+  });
+}
+
+async function storedBomLines(bomId) {
+  const result = await database.admin.query(
+    'SELECT component_id, quantity::float8 AS quantity, quantity_unit, quantity_base::float8 AS quantity_base, quantity_kind FROM bom_lines WHERE bom_id = $1 ORDER BY component_id',
+    [bomId],
+  );
+  return result.rows;
+}
+
+async function storedMass(packagingId) {
+  const result = await database.admin.query('SELECT mass_g::float8 AS mass_g, mass_source_unit FROM packaging WHERE id = $1', [packagingId]);
+  return result.rows[0];
+}
+
+test('CSV quantities and units are stored as the equivalent JSON 1.1 import stores them, and a CSV without them still writes one piece per component', async () => {
+  const seed = {
+    schemaVersion: '1.1',
+    suppliers: [{ id: 'CSVU-SUP', name: 'Fictional supplier for the CSV units test' }],
+    materials: [{ id: 'CSVU-MAT', name: 'Fictional board', family: 'paper' }],
+    components: [
+      { id: 'CSVU-CMP-A', name: 'Body', materialId: 'CSVU-MAT', supplierId: 'CSVU-SUP', massG: 10 },
+      { id: 'CSVU-CMP-B', name: 'Adhesive', materialId: 'CSVU-MAT', supplierId: 'CSVU-SUP', massG: 6 },
+    ],
+    packaging: [
+      { id: 'CSVU-PKG-JSON-G', name: 'JSON grams', packagingType: 'sales', country: 'PL', supplierId: 'CSVU-SUP', recycledContentPct: 40, mass: { value: 26, unit: 'g' }, bom: { id: 'CSVU-BOM-JSON-G', version: 1, lines: [csvUnitsLine('CSVU-CMP-A', 2, 'piece'), csvUnitsLine('CSVU-CMP-B', 6, 'g')] } },
+      { id: 'CSVU-PKG-JSON-KG', name: 'JSON kilograms', packagingType: 'sales', country: 'PL', supplierId: 'CSVU-SUP', recycledContentPct: 40, mass: { value: 0.026, unit: 'kg' }, bom: { id: 'CSVU-BOM-JSON-KG', version: 1, lines: [csvUnitsLine('CSVU-CMP-A', 2, 'piece'), csvUnitsLine('CSVU-CMP-B', 0.006, 'kg')] } },
+    ],
+  };
+  const seeded = await request('/v1/imports', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': `csv-units-seed-${randomUUID()}` },
+    body: JSON.stringify(seed),
+  });
+  assert.equal(seeded.response.status, 201, JSON.stringify(seeded.body));
+
+  const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,massValue,massUnit,componentQuantities,componentUnits';
+  const imported = await csvImport([
+    header,
+    'CSVU-PKG-CSV-G,CSV grams,sales,PL,CSVU-SUP,40,CSVU-BOM-CSV-G,1,CSVU-CMP-A|CSVU-CMP-B,26,g,2|6,piece|g',
+    'CSVU-PKG-CSV-KG,CSV kilograms,sales,PL,CSVU-SUP,40,CSVU-BOM-CSV-KG,1,CSVU-CMP-A|CSVU-CMP-B,0.026,kg,2|0.006,piece|kg',
+  ].join('\n'), `csv-units-new-${randomUUID()}`);
+  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  assert.equal(imported.body.acceptedRows, 2);
+
+  for (const variant of ['G', 'KG']) {
+    const fromJson = await storedBomLines(`CSVU-BOM-JSON-${variant}`);
+    const fromCsv = await storedBomLines(`CSVU-BOM-CSV-${variant}`);
+    assert.equal(fromCsv.length, 2);
+    assert.deepEqual(fromCsv, fromJson, `the CSV bill of materials must be stored exactly as the JSON one (${variant})`);
+    assert.deepEqual(await storedMass(`CSVU-PKG-CSV-${variant}`), await storedMass(`CSVU-PKG-JSON-${variant}`));
+  }
+  // The figures themselves, so that "the same as JSON" cannot hide both being wrong.
+  assert.deepEqual(await storedBomLines('CSVU-BOM-CSV-KG'), [
+    { component_id: 'CSVU-CMP-A', quantity: 2, quantity_unit: 'piece', quantity_base: 2, quantity_kind: 'count' },
+    { component_id: 'CSVU-CMP-B', quantity: 0.006, quantity_unit: 'kg', quantity_base: 6, quantity_kind: 'mass' },
+  ]);
+
+  // A file without the new columns: exactly one piece per component, as before.
+  const legacy = await csvImport([
+    'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds',
+    'CSVU-PKG-LEGACY,Legacy,sales,PL,CSVU-SUP,40,CSVU-BOM-LEGACY,1,CSVU-CMP-A|CSVU-CMP-B',
+  ].join('\n'), `csv-units-legacy-${randomUUID()}`);
+  assert.equal(legacy.response.status, 201, JSON.stringify(legacy.body));
+  assert.deepEqual(await storedBomLines('CSVU-BOM-LEGACY'), [
+    { component_id: 'CSVU-CMP-A', quantity: 1, quantity_unit: 'piece', quantity_base: 1, quantity_kind: 'count' },
+    { component_id: 'CSVU-CMP-B', quantity: 1, quantity_unit: 'piece', quantity_base: 1, quantity_kind: 'count' },
+  ]);
+});
+
+test('CSV rows with a negative or non-numeric quantity, an unknown unit or a quantity without a unit are rejected row by row, and nothing is written', async () => {
+  const counts = async () => (await database.admin.query('SELECT (SELECT count(*)::int FROM packaging) AS packaging, (SELECT count(*)::int FROM boms) AS boms, (SELECT count(*)::int FROM bom_lines) AS bom_lines')).rows[0];
+  const before = await counts();
+  const rows = [
+    { what: 'negative quantity', quantity: '-2', unit: 'piece', code: 'BOM_QUANTITY_INVALID' },
+    { what: 'non-numeric quantity', quantity: 'abc', unit: 'piece', code: 'BOM_QUANTITY_INVALID' },
+    { what: 'unit outside the set', quantity: '2', unit: 'dozen', code: 'BOM_UNIT_INVALID' },
+    { what: 'quantity without a unit', quantity: '2', unit: '', code: 'BOM_UNIT_INVALID' },
+  ];
+  const body = [
+    'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,componentQuantities,componentUnits',
+    ...rows.map((row, index) => `CSVU-NEG-${index + 1},${row.what},sales,PL,CSVU-SUP,40,CSVU-BOM-NEG-${index + 1},1,CSVU-CMP-A,${row.quantity},${row.unit}`),
+  ].join('\n');
+  const rejected = await csvImport(body, `csv-units-negative-${randomUUID()}`);
+  assert.equal(rejected.response.status, 422, JSON.stringify(rejected.body));
+  assert.equal(rejected.body.status, 'rejected');
+  assert.equal(rejected.body.totalRows, 4);
+  assert.equal(rejected.body.rejectedRows, 4);
+  rows.forEach((row, index) => {
+    const entry = rejected.body.errors.find((item) => item.rowNumber === index + 1);
+    assert.ok(entry, `row ${index + 1} (${row.what}) must be in the rejected rows`);
+    assert.deepEqual(entry.errors.map((item) => item.code), [row.code], row.what);
+  });
+  assert.deepEqual(await counts(), before, 'a rejected file must leave no partial catalogue');
+});

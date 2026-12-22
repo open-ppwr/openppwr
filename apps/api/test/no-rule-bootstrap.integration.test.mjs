@@ -25,12 +25,11 @@ import { TEST_FIXTURE_SWITCH, TEST_FIXTURE_SWITCH_VALUE } from '../src/bootstrap
 const previousSwitch = process.env[TEST_FIXTURE_SWITCH];
 const deployments = [];
 
-async function startDeployment(label, { switchValue }) {
+async function startDeployment(database, label, { switchValue }) {
   if (switchValue === undefined) delete process.env[TEST_FIXTURE_SWITCH];
   else process.env[TEST_FIXTURE_SWITCH] = switchValue;
-  const database = await startTestDatabase(`api-no-rule-${label}`);
   await migrate(database.adminUrl);
-  const pool = createPool(database.runtimeUrl);
+  const pool = createPool(database.sharedRuntimeUrl);
   const bootstrapSecret = randomUUID();
   const storageRoot = resolve('.runtime-test', `no-rule-${label}-${randomUUID()}`);
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
@@ -55,8 +54,16 @@ let fresh;
 let fixture;
 
 before(async () => {
-  fresh = await startDeployment('fresh', { switchValue: undefined });
-  fixture = await startDeployment('fixture', { switchValue: TEST_FIXTURE_SWITCH_VALUE });
+  // Both databases can live on one cluster, where roles are shared and starting a database gives them new passwords.
+  // The first deployment then failed whenever its pool opened a connection after the second had started. So both
+  // databases are started first, and both pools use the password that is in force afterwards.
+  const freshDatabase = await startTestDatabase('api-no-rule-fresh');
+  const fixtureDatabase = await startTestDatabase('api-no-rule-fixture');
+  const sameCluster = new URL(freshDatabase.runtimeUrl).port === new URL(fixtureDatabase.runtimeUrl).port;
+  freshDatabase.sharedRuntimeUrl = sameCluster ? freshDatabase.runtimeUrlFor(new URL(fixtureDatabase.runtimeUrl).password) : freshDatabase.runtimeUrl;
+  fixtureDatabase.sharedRuntimeUrl = fixtureDatabase.runtimeUrl;
+  fresh = await startDeployment(freshDatabase, 'fresh', { switchValue: undefined });
+  fixture = await startDeployment(fixtureDatabase, 'fixture', { switchValue: TEST_FIXTURE_SWITCH_VALUE });
 });
 
 after(async () => {
@@ -114,7 +121,10 @@ test('control: with the explicit test switch the same run evaluates the legacy r
 });
 
 test('the switch accepts exactly one value; a boolean-looking value installs nothing', async () => {
-  const lenient = await startDeployment('lenient', { switchValue: 'true' });
+  // The last test of the file: a third database gives the roles new passwords, and no earlier pool is used after it.
+  const database = await startTestDatabase('api-no-rule-lenient');
+  database.sharedRuntimeUrl = database.runtimeUrl;
+  const lenient = await startDeployment(database, 'lenient', { switchValue: 'true' });
   const stored = await lenient.database.admin.query('SELECT count(*)::int AS n FROM rule_versions');
   assert.equal(stored.rows[0].n, 0);
 });
