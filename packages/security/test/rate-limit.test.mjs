@@ -211,3 +211,21 @@ test('bulk export has its own, tighter rule: the 21st export of a minute is refu
   // The positive twin: the same subject still reads, because the budgets are counted apart.
   assert.equal((await run(readMiddleware, req({ identity }), res().value)).passed, true);
 });
+
+// The working report reads a whole tenant and draws a PDF per request, so it has a rule of its own, tighter than the export (R4).
+test('the working report has its own rule, tighter than the export: the 7th report of a minute is refused while exports and reads are not', async () => {
+  const rule = DEFAULT_RATE_LIMIT_RULES.workingReport;
+  assert.ok(rule, 'workingReport has no rule: the route would be unlimited or fail to start');
+  const max = (rules, dimension) => rules.find((entry) => entry.dimension === dimension).max;
+  assert.ok(max(rule, 'subject') < max(DEFAULT_RATE_LIMIT_RULES.bulkExport, 'subject'));
+  assert.ok(max(rule, 'tenant') < max(DEFAULT_RATE_LIMIT_RULES.bulkExport, 'tenant'));
+  const limiter = createRateLimiter({ pool: fakePool(), rules: DEFAULT_RATE_LIMIT_RULES, now: () => 0 });
+  const identity = { actorId: 'actor-1', tenantId: 'tenant-1' };
+  const report = limiter('workingReport');
+  for (let i = 0; i < max(rule, 'subject'); i += 1) assert.equal((await run(report, req({ identity }), res().value)).passed, true, `report ${i + 1}`);
+  const refused = await run(report, req({ identity }), res().value);
+  assert.equal(refused.passed, false);
+  assert.equal(refused.raised.code, 'RATE_LIMITED');
+  assert.equal((await run(limiter('bulkExport'), req({ identity }), res().value)).passed, true, 'the export budget is counted apart');
+  assert.equal((await run(limiter('read'), req({ identity }), res().value)).passed, true);
+});

@@ -12,7 +12,7 @@
 export const EDITIONS = Object.freeze(['community', 'cloud', 'connect', 'regulatory', 'enterprise', 'services']);
 
 export const EDITION_STATUS = Object.freeze({
-  community: 'available', // stable releases 1.0.0, 1.1.1, 1.2.0 and 1.3.0; public repository and image
+  community: 'available', // stable releases 1.0.0, 1.1.1, 1.2.0, 1.3.0 and 1.4.0; public repository and image
   cloud: 'planned', // no code, no customer installation and no onboarding process
   connect: 'earlyAccess', // a SAP connector exists as private code, checked in a laboratory on synthetic data; never run on a live SAP system or at a customer
   regulatory: 'awaitingLegalReview', // a maintained pack does not exist until a named legal review has taken place

@@ -763,7 +763,7 @@ test('micro-enterprise status: the covering statement decides; a missing end dat
 const transfer = (over = {}) => ({ id: 't1', fromOperatorId: 'M', toOperatorId: 'I', transferredOn: '2027-02-01', reusability: 'single_use', retainUntil: '2032-02-01', ...over });
 
 test('Article 22: no transfer is null; a transfer to every importer is recorded; a missing one is null (a gap, not a finding)', () => {
-  assert.deepEqual(computeChainOfCustody({ transfers: [], operators: [resellerLink], at: AT }), { recorded: null, retentionObserved: null, transferCount: 0 });
+  assert.deepEqual(computeChainOfCustody({ transfers: [], operators: [resellerLink], at: AT }), { recorded: null, retentionObserved: null, retentionOfSupplierInformationObserved: null, transferCount: 0 });
   assert.equal(computeChainOfCustody({ transfers: [transfer()], operators: [resellerLink], reusable: false, at: AT }).recorded, true);
   assert.equal(computeChainOfCustody({ transfers: [transfer({ toOperatorId: 'X' })], operators: [resellerLink], reusable: false, at: AT }).recorded, null);
   assert.equal(computeChainOfCustody({ transfers: [transfer({ transferredOn: '2028-02-01' })], operators: [resellerLink], at: AT }).transferCount, 0);
@@ -777,6 +777,11 @@ test('Article 22: retention is observed at 5 / 10 years, false when the packagin
   assert.equal(run(transfer({ reusability: null, retainUntil: null }), false), null);
   assert.equal(run(transfer({ retainUntil: '2031-01-31' }), false), false);
   assert.equal(run(transfer(), null), true);
+  // Article 22(2) names the information of paragraph 1(a) only: a transfer to someone who is not linked to the packaging is not judged, however short its period.
+  const outside = computeChainOfCustody({ transfers: [transfer({ toOperatorId: 'OUTSIDE', retainUntil: '2027-03-01' })], operators: [resellerLink], reusable: false, at: AT });
+  assert.equal(outside.retentionOfSupplierInformationObserved, null);
+  assert.equal(outside.retentionObserved, false, 'the released input still judges every transfer');
+  assert.equal(computeChainOfCustody({ transfers: [transfer({ retainUntil: '2027-03-01' })], operators: [resellerLink], reusable: false, at: AT }).retentionOfSupplierInformationObserved, false);
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -935,4 +940,33 @@ test('Articles 18(6) and 19(5): the days since the non-conformity was identified
   assert.equal(open.taken, null, 'no verdict: a measure with no day is a gap');
   assert.equal(computeCorrectiveMeasures({ measures: [{ id: 'm', nonconformityIdentifiedOn: '2030-06-01', measureTakenOn: '2030-06-02' }], at }).daysSinceIdentified, null, 'a measure taken needs no count');
   assert.equal(computeCorrectiveMeasures({ measures: [{ id: 'm', nonconformityIdentifiedOn: '2030-06-01' }] }).daysSinceIdentified, null, 'no day given');
+});
+
+test('Article 15(10): the calendar count of the released input is unchanged; the next-working-day input holds what no calendar of holidays can settle', () => {
+  const at = new Date('2026-07-01T00:00:00Z');
+  const saturday = () => request({ responseDueOn: '2026-06-13' });
+  const run2 = (requests, responses, when = at) => computeAuthorityRequests({ requests, responses, at: when });
+  // Saturday due day, answered Monday: late by the calendar count (the released input says so), not known by the next-working-day input.
+  const monday = run2([saturday()], [response({ respondedOn: '2026-06-15' })]);
+  assert.equal(monday.inTime, false);
+  assert.equal(monday.inTimeByNextWorkingDay, null);
+  assert.equal(run2([request({ responseDueOn: '2026-06-14' })], [response({ respondedOn: '2026-06-15' })]).inTimeByNextWorkingDay, null, 'Sunday');
+  // Friday due day (25 December 2026 is a holiday in many States) answered Monday: not known, the product holds no calendar of holidays.
+  assert.equal(run2([request({ responseDueOn: '2026-12-25' })], [response({ respondedOn: '2026-12-28' })]).inTimeByNextWorkingDay, null);
+  assert.equal(run2([request({ responseDueOn: '2026-12-25' })], [response({ respondedOn: '2026-12-28' })]).inTime, false);
+  // A weekday due day answered the next day: the same, because that day may be a holiday.
+  assert.equal(run2([request()], [response({ respondedOn: '2026-06-12' })]).inTimeByNextWorkingDay, null);
+  // On time is true in both, and later than the next working day is a breach in both.
+  assert.equal(run2([saturday()], [response({ respondedOn: '2026-06-13' })]).inTimeByNextWorkingDay, true);
+  assert.equal(run2([saturday()], [response({ respondedOn: '2026-06-16' })]).inTimeByNextWorkingDay, false);
+  assert.equal(run2([saturday()], [response({ respondedOn: '2026-06-16' })]).inTime, false);
+  // Still open: Sunday after the Saturday is not known, Tuesday is a breach.
+  assert.equal(run2([saturday()], [], new Date('2026-06-14T10:00:00Z')).inTimeByNextWorkingDay, null);
+  assert.equal(run2([saturday()], [], new Date('2026-06-16T00:00:00Z')).inTimeByNextWorkingDay, false);
+  // The completeness input follows the same two readings.
+  assert.equal(run2([saturday()], [], new Date('2026-06-14T10:00:00Z')).complete, false);
+  assert.equal(run2([saturday()], [], new Date('2026-06-14T10:00:00Z')).completeByNextWorkingDay, null);
+  // A breach on another request outweighs the unknown one.
+  const second = request({ id: 'r2', receivedOn: '2026-05-01', responseDueOn: '2026-05-11' });
+  assert.equal(run2([saturday(), second], [response({ respondedOn: '2026-06-15' }), response({ requestId: 'r2', respondedOn: '2026-05-20' })]).inTimeByNextWorkingDay, false);
 });

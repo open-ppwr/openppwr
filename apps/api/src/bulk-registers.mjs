@@ -15,6 +15,9 @@ import {
 } from './operator-service.mjs';
 import { OUTCOMES, VERIFICATION_KINDS, OPERATOR_ROLES as VERIFIED_ROLES, recordOperatorVerification } from './operator-duties-service.mjs';
 import { MARKET_ROLES, recordPackagingMarket } from './packaging-markets-service.mjs';
+import { COMPOSTABILITY_BULK_REGISTERS } from './compostability-service.mjs';
+import { PLANT_BULK_REGISTERS } from './recycled-content-plants-service.mjs';
+import { REUSE_COUNT_BULK_REGISTERS } from './reuse-counts-service.mjs';
 
 const column = (name, field, type, extra = {}) => Object.freeze({ name, field, type, ...extra });
 const packagingColumn = column('packaging_id', 'packagingId', 'text', { required: true, description: 'Identifier of the packaging record, as in the catalogue.' });
@@ -96,6 +99,10 @@ export const BULK_REGISTERS = Object.freeze([
     ]),
     record: (pool, identity, packagingId, body, options) => recordPackagingMarket(pool, identity, packagingId, body, options),
   }),
+  // Registers of migrations 093-095: each is described next to the register it imports into.
+  ...COMPOSTABILITY_BULK_REGISTERS,
+  ...PLANT_BULK_REGISTERS,
+  ...REUSE_COUNT_BULK_REGISTERS,
 ]);
 
 const BY_KEY = new Map(BULK_REGISTERS.map((spec) => [spec.key, spec]));

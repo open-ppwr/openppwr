@@ -28,7 +28,7 @@ export const CATALOGUE = {
   packaging: [packagingRow('PKG-A', 'SUP-1'), packagingRow('PKG-B', 'SUP-2'), packagingRow('PKG-C', 'SUP-1')],
 };
 
-export async function startHarness(name) {
+export async function startHarness(name, { extraRouteModules = [] } = {}) {
   const h = { storageRoot: resolve('.runtime-test', `${name}-${randomUUID()}`), operators: {} };
   h.database = await startTestDatabase(name);
   await migrate(h.database.adminUrl);
@@ -38,12 +38,12 @@ export async function startHarness(name) {
   const big = [{ dimension: 'subject', windowMs: 60_000, max: 1_000_000 }];
   const rateLimiterFactory = ({ pool: limiterPool }) => createRateLimiter({
     pool: limiterPool,
-    rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, gapWrite: big, credentialRotate: big, bulkExport: big },
+    rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, gapWrite: big, credentialRotate: big, bulkExport: big, workingReport: big },
   });
   const bootstrapSecret = `bulk-${randomUUID()}-${randomUUID()}`;
   const app = createApp({
     pool: h.pool, bootstrapToken: bootstrapSecret, storageRoot: h.storageRoot, rateLimiterFactory,
-    routeModules: [registerBulkRoutes, createSupplierAccessRoutes({ credentialPool: h.supplierAccessPool })],
+    routeModules: [registerBulkRoutes, createSupplierAccessRoutes({ credentialPool: h.supplierAccessPool }), ...extraRouteModules],
   });
   await new Promise((done) => { h.server = app.listen(0, '127.0.0.1', done); });
   h.baseUrl = `http://127.0.0.1:${h.server.address().port}`;

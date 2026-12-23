@@ -29,6 +29,11 @@ import * as restrictedFormats from '../src/restricted-formats-service.mjs';
 import * as siteDuties from '../src/site-duties-service.mjs';
 import * as substancesOfConcern from '../src/substances-of-concern-service.mjs';
 import * as obligationRecords from '../src/obligation-records-service.mjs';
+import * as compostability from '../src/compostability-service.mjs';
+import * as reuseCounts from '../src/reuse-counts-service.mjs';
+import * as eprRegistration from '../src/epr-registration-registers.mjs';
+import * as actCriteria from '../src/act-criteria-service.mjs';
+import * as recycledContentPlants from '../src/recycled-content-plants-service.mjs';
 
 let database; let pool; let server; let baseUrl; let identities; let tenantId; let actorId;
 const operators = {};
@@ -228,6 +233,8 @@ const WRITERS = [
   { name: 'engine register about a packaging (reuse conditions)', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/reuse-conditions', { conditionKind: 'art_11_1_d_emptied_without_damage', conditionMet: true, statedOn: '2026-05-01', evidenceId }) },
   { name: 'engine register about an operator (micro-enterprise statement)', subject: 'operator', send: (evidenceId) => post(`/v1/economic-operators/${operators.bridged}/micro-enterprise-statements`, { isMicroEnterprise: true, validFrom: `2024-${String(1 + (microDay++ % 12)).padStart(2, '0')}-0${1 + Math.floor(microDay / 12)}`, evidenceId }) },
   { name: 'engine register about a re-use system', subject: 'operator', send: (evidenceId) => post('/v1/reuse-systems', { systemName: `System ${randomUUID()}`, loopType: 'open_loop', systemOperatorId: operators.bridged, evidenceId }) },
+  { name: 'engine register of 1.4.0 about a packaging (formats of Article 9(1))', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/art91-formats', { beverageBagOrSoftSingleServeUnit: false, stickyLabelFruitVegetables: false, statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
+  { name: 'engine register of 1.4.0 about a packaging (transport units)', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/transport-annual-units', { countryCode: 'DE', calendarYear: 2025, target: 'art_29_1', reusableInSystemUnits: 1, otherUnits: 1, evidenceId }, 'packaging_editor') },
   { name: 'heavy-metal result', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/heavy-metal-results', { componentId: 'CMP-A', metal: 'lead', value: 1, valueUnit: 'mg/kg', valueQualifier: 'measured', measuredOn: '2026-12-01', evidenceId }) },
   { name: 'corrective measure', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/corrective-measures', { nonconformityDescription: 'x', nonconformityIdentifiedOn: '2026-12-01', measureKind: 'recall', evidenceId }) },
   { name: 'operator verification', subject: 'packaging', send: (evidenceId) => post('/v1/packaging/PKG-A/operator-verifications', { operatorId: operators.bridged, operatorRole: 'importer', verificationKind: 'art_18_2_b_labelling', verifiedOn: '2026-01-15', outcome: 'confirmed', evidenceId }) },
@@ -283,7 +290,7 @@ test('the refusals have a stable code and a text in English, Polish and German, 
 // ---------------------------------------------------------------------------------------------------
 // The catalogue: every table that holds an evidence_id has a writer guarded here
 
-const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords];
+const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords, compostability, reuseCounts, eprRegistration, actCriteria, recycledContentPlants];
 // Tables written outside the engine, with the function that guards the file (each driven by a test above).
 const GUARDED_OUTSIDE_THE_ENGINE = {
   packaging_heavy_metal_results: 'substance-service.mjs recordHeavyMetalResult',
@@ -297,7 +304,7 @@ const GUARDED_OUTSIDE_THE_ENGINE = {
   technical_documentation_test_reports: 'app.mjs recordAnnexTechnicalDocumentation',
 };
 
-test('every table with an evidence_id has a guarded writer (the count is stated: 45 tables, 36 of the engine and 9 outside it)', async () => {
+test('every table with an evidence_id has a guarded writer (the count is stated: 54 tables, 45 of the engine and 9 outside it)', async () => {
   const columns = await admin(
     `SELECT DISTINCT c.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class f ON f.oid = k.confrelid
       WHERE k.contype = 'f' AND f.relname = 'evidence_files' AND c.relname <> 'scan_jobs'`);
@@ -314,7 +321,7 @@ test('every table with an evidence_id has a guarded writer (the count is stated:
   const accounted = new Set([...engine, ...Object.keys(GUARDED_OUTSIDE_THE_ENGINE)]);
   assert.deepEqual([...inDatabase].filter((table) => !accounted.has(table)).sort(), [], 'a table that takes a file with no guarded writer');
   assert.deepEqual([...accounted].filter((table) => !inDatabase.has(table)).sort(), [], 'a writer for a table that does not hold a file');
-  assert.equal(engine.size, 36, [...engine].sort().join(', '));
+  assert.equal(engine.size, 45, [...engine].sort().join(', '));
   assert.equal(Object.keys(GUARDED_OUTSIDE_THE_ENGINE).length, 9);
-  assert.equal(inDatabase.size, 45);
+  assert.equal(inDatabase.size, 54);
 });

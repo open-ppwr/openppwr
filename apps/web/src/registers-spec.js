@@ -25,6 +25,10 @@
 
 import { EXCHANGE_ROUTES } from './exchange-logic.js';
 import { DOCUMENT_UPLOAD_ROUTES } from './document-upload-logic.js';
+import {
+  EPR_REGISTRATION_REGISTERS, EPR_STATUS_ORGANISATION_FIELDS, EPR_STATUS_REGISTRATION_COLUMNS, EPR_STATUS_REGISTRATION_FIELDS,
+} from './registers-spec-epr-registration.js';
+import { PREPARED_ACTS_REGISTERS } from './registers-spec-prepared-acts.js';
 
 export const OPERATOR_ROLES = ['manufacturer', 'authorised_representative', 'importer', 'distributor', 'fulfilment_service_provider', 'supplier'];
 export const DESIGNATION_BASES = ['own_name_or_trademark', 'modification'];
@@ -636,15 +640,17 @@ export const REGISTERS = [
   {
     id: 'epr-status', group: 'epr', scope: 'operator', view: 'rows', current: true,
     list: { route: '/v1/economic-operators/:id/epr-status' },
-    columns: [col('countryCode'), col('basis', 'enum'), col('registrationNumber', 'text', { fact: true }), col('registeredOn', 'date', { fact: true }), col('fulfilmentMode', 'enum', { fact: true }), ...stateColumns],
+    columns: [col('countryCode'), col('basis', 'enum'), col('registrationNumber', 'text', { fact: true }), col('registeredOn', 'date', { fact: true }), col('fulfilmentMode', 'enum', { fact: true }), ...EPR_STATUS_REGISTRATION_COLUMNS, ...stateColumns],
     write: {
       method: 'POST', route: '/v1/economic-operators/:id/epr-status', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), choice('basis', PRODUCER_BASES, { required: true }), text('brandNames'),
         text('nationalIdentificationCode'), text('taxIdentificationNumber'), text('registrationNumber'), date('registeredOn'),
+        ...EPR_STATUS_REGISTRATION_FIELDS,
         choice('fulfilmentMode', FULFILMENT_MODES),
         text('proName', { showIf: isPro }), text('proNationalIdentificationCode', { showIf: isPro }),
         date('proAgreementValidFrom', { showIf: isPro }), date('proAgreementValidTo', { showIf: isPro }),
+        ...EPR_STATUS_ORGANISATION_FIELDS,
         evidence(), supersedes(),
       ],
     },
@@ -964,12 +970,31 @@ export const REGISTERS = [
       fields: [choice('partBItem', DIRECTIVE_2019_904_PART_B_ITEMS, { required: true }), tri('applies', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
+  // Migrations 090-096: registration records of Article 44, compostability, plants, re-use counts, act criteria.
+  { id: 'epr-registration-inputs', group: 'epr', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v1/packaging/:id/epr-registration-inputs' }, columns: [] },
+  { id: 'component-facts', group: 'documentation', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v1/packaging/:id/component-facts' }, columns: [] },
+  ...EPR_REGISTRATION_REGISTERS,
+  ...PREPARED_ACTS_REGISTERS,
 ];
 
 export const REGISTER_BY_ID = new Map(REGISTERS.map((register) => [register.id, register]));
 
 // ---------------------------------------------------------------------------------------------------
 // The route inventory this description claims to cover. The test compares it with `app.mjs`.
+
+// Routes of migrations 090-096 that have no register screen of their own, with the reason. Each is served and tested by the API; a screen
+// needs a scope the register screens do not have yet (a component, a manufacturing plant, a year and a Member State as a query), or the
+// record cannot be made at all in this release. The test of the routes keeps this list from growing unseen: a route in it that the API
+// stops serving is reported.
+export const ROUTES_WITHOUT_OWN_SCREEN = Object.freeze([
+  'GET /v1/epr/report-variant', // information for a year and a Member State: a query form, not a register
+  'POST /v1/compostability/none-of-the-formats', // the several-packagings form of Article 9(1) is the bulk import of the exchange screen
+  'GET /v1/components/:id/kind-statements', 'POST /v1/components/:id/kind-statements', // scope: one component
+  'GET /v1/components/:id/recycled-origin', 'POST /v1/components/:id/recycled-origin', // scope: one component
+  'GET /v1/manufacturing-plants/:plantCode/recycled-content-average', // scope: one manufacturing plant
+  'POST /v1/economic-operators/:id/beverage-sales/import', // the CSV import of the exchange screen
+  'GET /v1/packaging/:id/act-assessments', 'POST /v1/packaging/:id/act-assessments', // no act is adopted, so no assessment can be recorded
+]);
 
 export function declaredRoutes() {
   const routes = new Set();
@@ -983,6 +1008,9 @@ export function declaredRoutes() {
   // The upload of a document to a packaging or an operator (`DocumentUpload.jsx`) is shown under every register that cites a file.
   for (const route of DOCUMENT_UPLOAD_ROUTES) routes.add(route);
   for (const route of EXCHANGE_ROUTES) if (!route.includes('/suppliers/') && !route.includes('/supplier-accounts/')) routes.add(route);
+  // The working report (`WorkingReportPanel.jsx`), offered at the results and at the refusal of the freeze.
+  routes.add('POST /v1/working-reports');
+  for (const route of ROUTES_WITHOUT_OWN_SCREEN) routes.add(route);
   return routes;
 }
 

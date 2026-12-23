@@ -1,0 +1,608 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "rules": [
+    {
+      "ruleId": "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(1) (text line 785): \"By way of derogation from Article 6(1), by 12 February 2028, where packaging referred to in Article 3(1), point (1)(f), and sticky labels affixed to fruit and vegetables are placed on the market, that packaging and sticky labels shall be compatible with the standard for composting in industrially controlled conditions in bio-waste treatment facilities and shall be compatible, where required by the Member States, with the home-composting standards referred to in paragraph 6 of this Article.\" Applies from 12 February 2028. The rule applies to a packaging that the operator states is one of the two formats (derived.art91FormatApplies = true); a packaging stated to be neither is NOT_APPLICABLE; a packaging whose format is not stated is UNKNOWN, never NOT_APPLICABLE. Check: the operator states that the packaging is compatible with the standard for industrial composting, names the standard and cites a file that counts as evidence for this packaging (clean, accepted, unexpired, bound to this packaging); a recorded 'not compatible' is a violation whatever else is missing; a missing statement, standard or file is UNKNOWN. Not tested: which document is \"the standard\" (the harmonised standards of Article 9(6) do not exist; the name is the operator's statement and no list is held), the exclusions of Article 9(2) and 9(3), and the content of the file. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.industrialCompostingCompatibilityStated"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "industrial-composting-compatible",
+          "input": "derived.industrialCompostingCompatibilityStated",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.prepared.compostability.industrial"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.industrial"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART9-1-HOME-COMPOSTABLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(1) (text line 785): \"By way of derogation from Article 6(1), by 12 February 2028, where packaging referred to in Article 3(1), point (1)(f), and sticky labels affixed to fruit and vegetables are placed on the market, that packaging and sticky labels shall be compatible with the standard for composting in industrially controlled conditions in bio-waste treatment facilities and shall be compatible, where required by the Member States, with the home-composting standards referred to in paragraph 6 of this Article.\" Applies from 12 February 2028, to the packaging of Article 9(1) in the Member States that require home composting (\"where required by the Member States\"). Conditions: the packaging is one of the two formats AND at least one Member State of its markets is recorded as requiring home composting (derived.homeCompostingRequiredMarketCount > 0). Check: no market that requires it has a recorded statement of 'not compatible' (derived.homeCompostingIncompatibleMarketCount = 0). A Member State with no recorded requirement is unknown, never 'not required'; a recorded 'not compatible' in one market is a violation that a market with an unstated requirement does not hide; a market whose statement lacks the standard or the file leaves the count undetermined (UNKNOWN). Not tested: the requirement of each Member State (the operator states it; the Regulation holds no list), the content of the standard and of the file. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.homeCompostingRequiredMarketCount",
+        "derived.homeCompostingIncompatibleMarketCount"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "a-market-requires-home-composting",
+            "input": "derived.homeCompostingRequiredMarketCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-market-recorded-incompatible",
+          "input": "derived.homeCompostingIncompatibleMarketCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.prepared.compostability.home"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.home"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(4) (text line 792): \"Compliance with the requirements set out in paragraphs 1, 2 and 3, of this Article shall be demonstrated in the technical information concerning the packaging referred to in Annex VII.\" Applies together with Article 9(1), from 12 February 2028, to the two formats of Article 9(1). Check: the technical information holds every element recorded (the format, the industrial result with the name of the standard and a citable file, and for each market that requires home composting the requirement, the result, the standard and a citable file) (derived.compostabilityDocumentationComplete = true). An element that is not recorded gives UNKNOWN with the list of what is missing; this rule has no violation branch, because a missing element is not a recorded breach. Not tested: the content of the documents, Article 9(2) and 9(3), and the other sections of Annex VII. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.compostabilityDocumentationComplete"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "documentation-complete",
+          "input": "derived.compostabilityDocumentationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.prepared.compostability.documentation"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.documentation"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (a), text line 715: \"50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles;\" Threshold 50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_pet. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-a",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_pet"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-a",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 50,
+          "explanationKey": "assessment.prepared.recycled_content.2040.contact_sensitive_pet"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.contact_sensitive_pet"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (b), text line 717: \"25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles;\" Threshold 25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-b",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-b",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 25,
+          "explanationKey": "assessment.prepared.recycled_content.2040.contact_sensitive_other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.contact_sensitive_other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (c), text line 719: \"65 % for single-use plastic beverage bottles;\" Threshold 65 % for single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is single_use_plastic_beverage_bottle. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-c",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "single_use_plastic_beverage_bottle"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-c",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 65,
+          "explanationKey": "assessment.prepared.recycled_content.2040.single_use_plastic_beverage_bottle"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.single_use_plastic_beverage_bottle"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (d), text line 721: \"65 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph.\" Threshold 65 % for plastic packaging other than those referred to in points (a), (b) and (c). Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-d",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-d",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 65,
+          "explanationKey": "assessment.prepared.recycled_content.2040.other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (a), text line 706: \"30 % for contact-sensitive packaging made from polyethylene terephthalate (PET) as the major component, except single-use plastic beverage bottles;\" Threshold 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_pet. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-a",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_pet"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-a",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.prepared.recycled_content.2030.contact_sensitive_pet"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.contact_sensitive_pet"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (b), text line 708: \"10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles;\" Threshold 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-b",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-b",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 10,
+          "explanationKey": "assessment.prepared.recycled_content.2030.contact_sensitive_other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.contact_sensitive_other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (c), text line 710: \"30 % for single-use plastic beverage bottles;\" Threshold 30 % for single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is single_use_plastic_beverage_bottle. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-c",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "single_use_plastic_beverage_bottle"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-c",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.prepared.recycled_content.2030.single_use_plastic_beverage_bottle"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.single_use_plastic_beverage_bottle"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (d), text line 712: \"35 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph.\" Threshold 35 % for plastic packaging other than those referred to in points (a), (b) and (c). Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-d",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-d",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 35,
+          "explanationKey": "assessment.prepared.recycled_content.2030.other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.other_plastic"
+      ]
+    }
+  ]
+}

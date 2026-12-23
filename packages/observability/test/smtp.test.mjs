@@ -350,8 +350,11 @@ test('bytes sent before the TLS handshake end the session instead of being execu
   const server = await startServer({ injectAfterStartTls: true });
   await assert.rejects(
     send(server, { tls: 'starttls' }),
-    (error) => error.reason === 'starttls_injection',
+    // Where the injected bytes arrive decides who refuses them: with the 220 they are found in the buffer, after it they reach the TLS
+    // handshake and break it. Both end the session; what must never happen is a further command.
+    (error) => ['starttls_injection', 'connect_failed'].includes(error.reason),
   );
+  assert.deepEqual(server.sessions[0].commands.map((line) => line.split(' ')[0].toUpperCase()), ['EHLO', 'STARTTLS']);
 });
 
 test('a server offering no mechanism this client can use is refused, not fallen back from', async () => {

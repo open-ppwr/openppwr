@@ -1,7 +1,7 @@
 {
   "schemaVersion": "rule-package-1",
   "packageId": "openppwr-ppwr-k1",
-  "packageVersion": "2026.12.13",
+  "packageVersion": "2026.12.14",
   "issuer": "OpenPPWR Community - K1 rule pack, draft, no legal review (D-AI-76); not maintained regulatory content",
   "issuedAt": "2026-12-22T00:00:00.000Z",
   "jurisdiction": "EU",
@@ -784,6 +784,50 @@
       ]
     },
     {
+      "ruleId": "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME",
+      "version": "1.2.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(10) - manufacturers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of the packaging with the requirements laid down in or pursuant to Articles 5 to 12, including the technical documentation, in one or more languages which can be easily understood by that authority; that information and documentation shall be provided in electronic form and, on request, in paper form; the relevant documents shall be made available within 10 days of receipt of the request from the national authority. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 10. The only figure is the 10 days of the text. It is not a threshold of this rule: the due date (receipt of the request plus 10 days) is computed by the data layer and the rule reads the resulting flags. The text says \"10 days\" and does not say calendar or working days, nor whether the day of receipt counts (open point for legal review). Applicability: the rule applies only where at least one reasoned request from a national authority is recorded (applicability.inputConditions[derived.authorityRequestCount gt 0]); with none it is NOT_APPLICABLE and creates no gap. A request still open and not yet due does not make the answer false. This is a data-completeness check only. One check: every recorded request has a response dated on or before its due date. A request with no response gives UNKNOWN until the next working day after its due day and fails after that day (CHANGE IN 1.2.0 below). Whether the response records the information as complete is the rule PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE; that is the operator's own record, and the product cannot establish that the information was in fact complete or that the authority accepted it. What it does NOT test: that the request was \"reasoned\"; the language of the response; the electronic and paper forms; the last sentence of paragraph 10, cooperation with the national authority on remedying non-compliance. Articles 17(2)(d) and 18(8) (the same 10 days for an authorised representative and an importer) and 19(6) (no day count) are not tested. VERSION BUMP (review R1b): the version has one check (requests-answered-in-time); the check responses-complete is the rule PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE. The earlier version stays in the package unchanged, as released with 1.2.0 and as stored assessments name it; the higher version wins the selection from the same effective date. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so an input that no check reads, or a second check, would hide a recorded violation. CHANGE IN 1.2.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "10",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.authorityRequestCount",
+        "derived.authorityRequestsAnsweredByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "authority-request-recorded",
+            "input": "derived.authorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "requests-answered-in-time",
+          "input": "derived.authorityRequestsAnsweredByNextWorkingDay",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authority_request.answered_in_time"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.authority_request.answered_in_time"
+      ]
+    },
+    {
       "ruleId": "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE",
       "version": "1.0.0",
       "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(10) - manufacturers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of the packaging with the requirements laid down in or pursuant to Articles 5 to 12, including the technical documentation, in one or more languages which can be easily understood by that authority; that information and documentation shall be provided in electronic form and, on request, in paper form; the relevant documents shall be made available within 10 days of receipt of the request from the national authority. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 10. The only figure is the 10 days of the text. It is not a threshold of this rule: the due date (receipt of the request plus 10 days) is computed by the data layer and the rule reads the resulting flags. The text says \"10 days\" and does not say calendar or working days, nor whether the day of receipt counts (open point for legal review). Applicability: the rule applies only where at least one reasoned request from a national authority is recorded (applicability.inputConditions[derived.authorityRequestCount gt 0]); with none it is NOT_APPLICABLE and creates no gap. A request still open and not yet due does not make the answer false. This is a data-completeness check only. One check: every recorded request has a response that records the information as complete. A request with no complete response after its due date fails; before that day it gives UNKNOWN. This is the operator's own record; the product cannot establish that the information was in fact complete or that the authority accepted it. What it does NOT test: that the request was \"reasoned\"; the language of the response; the electronic and paper forms; the last sentence of paragraph 10, cooperation with the national authority on remedying non-compliance. Articles 17(2)(d) and 18(8) (the same 10 days for an authorised representative and an importer) and 19(6) (no day count) are not tested. STRUCTURE (review R1b): this rule has one check, a response that records the information as complete; the other check of the released rule PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.0.0 is the rule PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.1.0, because the engine returns UNKNOWN when any required input is missing and one check would hide the other. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
@@ -818,6 +862,50 @@
         {
           "id": "responses-complete",
           "input": "derived.authorityResponsesComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authority_request.response_complete"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.authority_request.response_complete"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(10) - manufacturers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of the packaging with the requirements laid down in or pursuant to Articles 5 to 12, including the technical documentation, in one or more languages which can be easily understood by that authority; that information and documentation shall be provided in electronic form and, on request, in paper form; the relevant documents shall be made available within 10 days of receipt of the request from the national authority. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 10. The only figure is the 10 days of the text. It is not a threshold of this rule: the due date (receipt of the request plus 10 days) is computed by the data layer and the rule reads the resulting flags. The text says \"10 days\" and does not say calendar or working days, nor whether the day of receipt counts (open point for legal review). Applicability: the rule applies only where at least one reasoned request from a national authority is recorded (applicability.inputConditions[derived.authorityRequestCount gt 0]); with none it is NOT_APPLICABLE and creates no gap. A request still open and not yet due does not make the answer false. This is a data-completeness check only. One check: every recorded request has a response that records the information as complete. A request with no complete response gives UNKNOWN until the next working day after its due day and fails after that day. This is the operator's own record; the product cannot establish that the information was in fact complete or that the authority accepted it. What it does NOT test: that the request was \"reasoned\"; the language of the response; the electronic and paper forms; the last sentence of paragraph 10, cooperation with the national authority on remedying non-compliance. Articles 17(2)(d) and 18(8) (the same 10 days for an authorised representative and an importer) and 19(6) (no day count) are not tested. STRUCTURE (review R1b): this rule has one check, a response that records the information as complete; the other check of the released rule PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.0.0 is the rule PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.1.0, because the engine returns UNKNOWN when any required input is missing and one check would hide the other. CHANGE IN 1.1.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "10",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.authorityRequestCount",
+        "derived.authorityResponsesCompleteByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "authority-request-recorded",
+            "input": "derived.authorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "responses-complete",
+          "input": "derived.authorityResponsesCompleteByNextWorkingDay",
           "operator": "eq",
           "value": true,
           "explanationKey": "assessment.k1.authority_request.response_complete"
@@ -1375,6 +1463,41 @@
         {
           "id": "chain-of-custody-retention-observed",
           "input": "derived.chainOfCustodyRetentionObserved",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.chain_of_custody.retention_observed"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.chain_of_custody.retention_observed"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 22(1) - economic operators shall, upon request, provide information to the market surveillance authorities on (a) the identity of any economic operator that has supplied them with packaging or packaged products and (b) the identity of any economic operator to which they have supplied packaging or packaged products; Article 22(2) - they shall be able to provide it (a) for single-use packaging for 5 years from the date they supplied or were supplied with the packaging, (b) for reusable packaging for 10 years from that date. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 22 states no separate date. The numbers 5 and 10 are the periods of Article 22(2); they are computed into the retention date of each transfer by the database (migration 058) and compared there, not in this rule. Applicability: there is no input condition. This is a data-completeness check only. One check: no recorded transfer to an operator linked to the packaging carries a retention date earlier than the period of Article 22(2) gives for this packaging (a packaging recorded as reusable whose transfer is recorded as single-use is judged against 10 years); a transfer with no stated reusability, a packaging with no transfer recorded, and a packaging whose transfers all go to operators not linked to it give UNKNOWN. Whether every importer and distributor is the receiving party of a recorded transfer is the rule PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED. It does NOT test that the information can in fact be provided \"upon request\", that the recorded identities are correct, that every supply the operator made is recorded (point (b), supplies made onward, is not tested for completeness) or what happens after the retention date. STRUCTURE (review R1b): this rule has one check, no recorded transfer to an operator linked to the packaging carries a retention date earlier than the period of Article 22(2) gives for this packaging; the other check of the released rule PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED@1.0.0 is the rule PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED@1.1.0, because the engine returns UNKNOWN when any required input is missing and one check would hide the other. CHANGE IN 1.1.0: Article 22(2) sets the retention period for 'the information referred to in paragraph 1, point (a)' only, the identity of whoever supplied the operator; the identity of the recipients of point (b) has no period in the text. Only a transfer whose receiver is an operator linked to the packaging is judged, so a shorter period on a transfer to someone outside the chain is not a finding. The earlier version stays in the package unchanged, as released, and judges every transfer. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 22",
+        "paragraph": "1 and 2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.chainOfCustodyRetentionOfSupplierInformationObserved"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": []
+      },
+      "checks": [
+        {
+          "id": "chain-of-custody-retention-observed",
+          "input": "derived.chainOfCustodyRetentionOfSupplierInformationObserved",
           "operator": "eq",
           "value": true,
           "explanationKey": "assessment.k1.chain_of_custody.retention_observed"
@@ -2052,6 +2175,50 @@
         {
           "id": "first-market-registration-recorded",
           "input": "derived.eprFirstMarketRegistrationMissingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44.registration_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44.registration_recorded"
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "register-operating-first-market",
+            "input": "derived.eprRegisterOperatingFirstMarketCount",
+            "operator": "gte",
+            "value": 1
+          }
+        ]
+      },
+      "ruleId": "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(2): producers register \"in each Member State where they make packaging or packaged products available [...] for the first time\", and Article 44(4): a producer shall not make packaging available before registration. This rule reads only whether a registration number is RECORDED for each first market; it does not check that the number is valid or that the register accepts it. A missing registration number gives UNKNOWN with the reason, never FAIL: The registers of Article 44 are not operational: the implementing act of Article 44(14) (format of registration and reporting) is NOT adopted as of 2026-12-22, so a registration number is free text and nothing is looked up in a register. National registers and their deadlines remain separate and are not evaluated here. Where a producer entrusted a producer responsibility organisation (Article 46(1)), \"the obligations set out in this Article shall be met by that organisation, unless otherwise specified by the Member State\"; a producer whose recorded agreement with such an organisation is valid on the day is outside this rule (NOT_APPLICABLE), an agreement with no recorded start gives UNKNOWN, and what a Member State specified otherwise is not modelled; for any other producer, a number recorded on the producer's status or on the packaging's EPR reference is accepted. Inputs: derived.eprRegisterOperatingFirstMarketCount (the Member States of first making available with a working national register, a first availability date on or before the day and a producer without a valid organisation agreement; the rule applies when it is 1 or more) and derived.eprRegisterOperatingRegistrationNumberMissingCount (0, or null when any such Member State has no number recorded, no register fact or no producer; never a positive count). A first availability date that is not recorded gives UNKNOWN. CHANGE IN 1.1.0: the rule applies to the Member States of first making available whose national register is recorded as working on the day (national_producer_register_facts); a Member State recorded as having no register, or none yet, is outside the rule and leaves no gap, and a Member State with no such record is UNKNOWN. The earlier version stays in the package unchanged, as released, and reads every first market whatever its register. The application and the registration itself are the subject of PPWR-EPR-A44-2-APPLICATION-FILED and PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY; this rule reads only that a registration number is recorded. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "requiredInputs": [
+        "derived.eprRegisterOperatingFirstMarketCount",
+        "derived.eprRegisterOperatingRegistrationNumberMissingCount"
+      ],
+      "checks": [
+        {
+          "id": "first-market-registration-recorded",
+          "input": "derived.eprRegisterOperatingRegistrationNumberMissingCount",
           "operator": "eq",
           "value": 0,
           "explanationKey": "assessment.epr.a44.registration_recorded"
@@ -3659,6 +3826,50 @@
       ]
     },
     {
+      "ruleId": "PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(8) - importers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of packaging, in one or more languages which can be easily understood by that authority, \"The relevant documents shall be made available within 10 days of receipt of the request from the national authority.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the importer's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. One check: the 10 days; the completeness of the response is the rule PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE. STRUCTURE (review R1b): the completeness check is the rule PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. CHANGE IN 1.1.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 18",
+        "paragraph": "8",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.importerAuthorityRequestCount",
+        "derived.importerAuthorityRequestsAnsweredByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "request-recorded",
+            "input": "derived.importerAuthorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "requests-answered-in-time",
+          "input": "derived.importerAuthorityRequestsAnsweredByNextWorkingDay",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.importer.request_in_time"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.importer.request_in_time"
+      ]
+    },
+    {
       "ruleId": "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE",
       "version": "1.0.0",
       "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(8) - importers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of packaging, in one or more languages which can be easily understood by that authority, \"The relevant documents shall be made available within 10 days of receipt of the request from the national authority.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the importer's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. One check: every response recorded to a request in the importer's role is recorded as complete (completeness stated by the operator); the 10 days are the rule PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME. STRUCTURE (review R1b): the in-time check and the completeness check were two checks of one rule. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
@@ -3693,6 +3904,50 @@
         {
           "id": "responses-complete",
           "input": "derived.importerAuthorityResponsesComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.importer.response_complete"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.importer.response_complete"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(8) - importers shall, upon a reasoned request from a national authority, provide all the information and documentation necessary to demonstrate the conformity of packaging, in one or more languages which can be easily understood by that authority, \"The relevant documents shall be made available within 10 days of receipt of the request from the national authority.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the importer's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. One check: every response recorded to a request in the importer's role is recorded as complete (completeness stated by the operator); the 10 days are the rule PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME. STRUCTURE (review R1b): the in-time check and the completeness check were two checks of one rule. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. CHANGE IN 1.1.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 18",
+        "paragraph": "8",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.importerAuthorityRequestCount",
+        "derived.importerAuthorityResponsesCompleteByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "request-recorded",
+            "input": "derived.importerAuthorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "responses-complete",
+          "input": "derived.importerAuthorityResponsesCompleteByNextWorkingDay",
           "operator": "eq",
           "value": true,
           "explanationKey": "assessment.k1.importer.response_complete"
@@ -3747,6 +4002,50 @@
       ]
     },
     {
+      "ruleId": "PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 17(2), point (d) - the authorised representative shall perform the tasks specified in the mandate, which include, \"upon a request from a competent national authority, make available relevant documents within 10 days of the receipt of such a request\". Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the representative's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. The rule applies where a request is recorded in the representative's role; whether a mandate exists is not tested. One check: the 10 days; the completeness of the response is the rule PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE. STRUCTURE (review R1b): the completeness check is the rule PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. CHANGE IN 1.1.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "2(d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.representativeAuthorityRequestCount",
+        "derived.representativeAuthorityRequestsAnsweredByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "request-recorded",
+            "input": "derived.representativeAuthorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "requests-answered-in-time",
+          "input": "derived.representativeAuthorityRequestsAnsweredByNextWorkingDay",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.representative.request_in_time"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.representative.request_in_time"
+      ]
+    },
+    {
       "ruleId": "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE",
       "version": "1.0.0",
       "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 17(2), point (d) - the authorised representative shall perform the tasks specified in the mandate, which include, \"upon a request from a competent national authority, make available relevant documents within 10 days of the receipt of such a request\". Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the representative's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. The rule applies where a request is recorded in the representative's role; whether a mandate exists is not tested. One check: every response recorded to a request in the representative's role is recorded as complete (completeness stated by the operator); the 10 days are the rule PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME. STRUCTURE (review R1b): the in-time check and the completeness check were two checks of one rule. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
@@ -3781,6 +4080,50 @@
         {
           "id": "responses-complete",
           "input": "derived.representativeAuthorityResponsesComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.representative.response_complete"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.representative.response_complete"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 17(2), point (d) - the authorised representative shall perform the tasks specified in the mandate, which include, \"upon a request from a competent national authority, make available relevant documents within 10 days of the receipt of such a request\". Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). Applicable only where a request recorded in the representative's role exists. Records are separated by the role in which the operator acted (acting_role on corrective_measures and authority_requests, migration 066, now written by the services); a record with no role stated is read as the manufacturer's and does not appear here. The 10 days are calendar days counted from receipt, as in the Article 15(10) rule; the text does not say working days. The rule applies where a request is recorded in the representative's role; whether a mandate exists is not tested. One check: every response recorded to a request in the representative's role is recorded as complete (completeness stated by the operator); the 10 days are the rule PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME. STRUCTURE (review R1b): the in-time check and the completeness check were two checks of one rule. The engine returns UNKNOWN when any required input is missing, before it compares the checks, so a recorded violation of one check would be hidden by an unrecorded input of another; each check is therefore its own rule, and this rule lists only the inputs its condition and its check read. CHANGE IN 1.1.0: the day of the answer is read with the next working day. An answer that is late by the calendar count but comes on or before the next working day after the due day (Saturday and Sunday to Monday, Friday to Monday, any other day to the next) is not known, not a breach, and a request still open on those days is not known; the reason is Regulation (EEC, Euratom) No 1182/71, Article 3(4), which moves a period ending on a public holiday or a weekend, and whether it governs this Regulation is for a human reviewer. The product holds no calendar of public holidays and does not pretend to one: a due day that is a holiday cannot be told from one that is not. The earlier version stays in the package unchanged, as released, and keeps reading the calendar count. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "2(d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.representativeAuthorityRequestCount",
+        "derived.representativeAuthorityResponsesCompleteByNextWorkingDay"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "request-recorded",
+            "input": "derived.representativeAuthorityRequestCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "responses-complete",
+          "input": "derived.representativeAuthorityResponsesCompleteByNextWorkingDay",
           "operator": "eq",
           "value": true,
           "explanationKey": "assessment.k1.representative.response_complete"
@@ -4759,6 +5102,1328 @@
       ],
       "explanationKeys": [
         "assessment.k1.reuse_targets.b2b_same_member_state_reusable"
+      ]
+    },
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (a) - environmental claims may be made \"only in relation to packaging properties exceeding the applicable minimum requirements\". Applies from 12 August 2026 (Article 71). The rule reads one fact: a claim of the packaging that the operator itself records as NOT going beyond the minimum requirement. It needs no substantiation file and no reviewed claims register, because the statement is the finding; the rules PPWR-K1-A14-CLAIM-BEYOND-MINIMUM and PPWR-K1-A14-CLAIM-SCOPE-STATED, which require a file, stay UNKNOWN without one and so cannot show it. Applicable when at least one claim stands (not withdrawn, not replaced by a correction); FAIL when one or more standing claims are recorded as not beyond the minimum; PASS when every standing claim is recorded as beyond it. A claim with no statement on this point is not a statement: it is not counted here and the completeness of the claim stays with the other rules. The rule cannot establish that a claim recorded as beyond the minimum really is. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.environmentalClaimsStandingCount",
+        "derived.environmentalClaimsDeclaredNotBeyondMinimumCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "environmental-claim-standing",
+            "input": "derived.environmentalClaimsStandingCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-claim-declared-not-beyond-minimum",
+          "input": "derived.environmentalClaimsDeclaredNotBeyondMinimumCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.declared_not_beyond_minimum"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.environmental_claims.declared_not_beyond_minimum"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 10(1) and Annex IV. Annex IV, Part B, point (b), as Article 10(4) points to it, requires per criterion that \"all reduction opportunities with a given packaging material shall be investigated\" and that \"substitution of one packaging material with another shall not be considered sufficient\". Applies from 1 January 2030, the date of Article 10(1). Fact read: a criterion recorded as one for which the reduction opportunities were NOT investigated. It needs no evidence file and no complete assessment: the statement is the finding, and PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE (which requires a file and a complete record) stays UNKNOWN beside it. Applies to the criteria of the assessment that stands on the assessment day. FAIL when at least one criterion is recorded in these terms, whatever is missing for the other criteria; PASS when all eight criteria are recorded and none says so; UNKNOWN when the criteria are not all recorded and none says so. The rule does not judge any description and sets no weight or volume limit. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 10",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.minimisationReductionNotInvestigatedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": []
+      },
+      "checks": [
+        {
+          "id": "reduction-opportunities-investigated",
+          "input": "derived.minimisationReductionNotInvestigatedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.minimisation.reduction_investigated"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.minimisation.reduction_investigated"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 10(1) and Annex IV. Annex IV, Part B, point (b), as Article 10(4) points to it, requires per criterion that \"all reduction opportunities with a given packaging material shall be investigated\" and that \"substitution of one packaging material with another shall not be considered sufficient\". Applies from 1 January 2030, the date of Article 10(1). Fact read: a criterion recorded as one for which the reduction rests on the substitution of one packaging material with another alone. It needs no evidence file and no complete assessment: the statement is the finding, and PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE (which requires a file and a complete record) stays UNKNOWN beside it. Applies to the criteria of the assessment that stands on the assessment day. FAIL when at least one criterion is recorded in these terms, whatever is missing for the other criteria; PASS when all eight criteria are recorded and none says so; UNKNOWN when the criteria are not all recorded and none says so. The rule does not judge any description and sets no weight or volume limit. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 10",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.minimisationMaterialSubstitutionOnlyCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": []
+      },
+      "checks": [
+        {
+          "id": "reduction-not-substitution-only",
+          "input": "derived.minimisationMaterialSubstitutionOnlyCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.minimisation.not_substitution_only"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.minimisation.not_substitution_only"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART10-4-MINIMISATION-DOCUMENTED",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 10(4) - \"Compliance with the requirements set out in paragraphs 1 and 2 of this Article shall be demonstrated in the technical documentation referred to in Annex VII, which shall contain the following elements:\" (a) \"an explanation of the technical specifications, standards and conditions used to assess the packaging against the performance criteria and methodology set out in Annex IV\"; (b) \"for each of those performance criteria, the identification of the design requirements which prevent further reduction of the packaging weight or volume\"; (c) \"any test results, studies or other relevant sources, such as modelling and simulations, used to assess the minimum necessary volume or weight of the packaging\". Applies from 1 January 2030, the date of Article 10(1), because the paragraph documents compliance with paragraphs 1 and 2 and Article 10(2) carries no date of its own. Elements read: (a) the assessment method description of the minimisation assessment; (b) a design requirement recorded for each of the eight criteria of the register; (c) the test results description, or a usable file named by the assessment. The product does not judge the content of any element. Data-completeness check only: the verdict is computed from the registers by packages/packaging-master/src/documentation-sections.mjs, the same code that builds the section of the technical documentation. true means a record exists and every element named is present; a record with an element not recorded (no file, an expired or unreviewed file, an empty description) and no record at all are both UNKNOWN, and the gap is named; the rule cannot fail, because an element that is not recorded is not a fact (data that was correct under release 1.2.0 stays correct). A file named by a record counts only if it belongs to this packaging and is clean, accepted, unexpired and not replaced on the day. VERSION 1.1.0: the rule reads derived.minimisationDocumentationWithoutShortfall, which is the former verdict except that it is never true while a criterion is recorded as one whose reduction opportunities were not investigated or whose reduction rests on material substitution alone (Annex IV, Part B). Documentation that records such a statement does not demonstrate compliance, so the rule answers UNKNOWN (the gap names annex_iv_shortfall_recorded) and never PASS; the statement itself is the finding of PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED and PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY. Version 1.0.0 stays unchanged. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 10",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.minimisationDocumentationWithoutShortfall"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": []
+      },
+      "checks": [
+        {
+          "id": "art10-4-minimisation-documented",
+          "input": "derived.minimisationDocumentationWithoutShortfall",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.minimisation.documented"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.minimisation.documented"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 11(3) - \"Compliance with the requirements set out in paragraph 1 of this Article shall be demonstrated in the technical information concerning the packaging referred to in Annex VII.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\") to packaging recorded as reusable. Elements read: each of the nine conditions of Article 11(1), points (a) to (i), that the operator states as met must name a usable file. A condition stated as NOT met is the finding of the rule on Article 11(1), not of this one; a condition with no statement leaves the verdict open (UNKNOWN), and so does a condition stated as met that lacks its file: the rule never gives FAIL, whatever else is recorded. The product does not judge whether the file shows the condition. Data-completeness check only: the verdict is computed from the registers by packages/packaging-master/src/documentation-sections.mjs, the same code that builds the section of the technical documentation. true means a record exists and every element named is present; a record with an element not recorded (no file, an expired or unreviewed file, an empty description) and no record at all are both UNKNOWN, and the gap is named; the rule cannot fail, because an element that is not recorded is not a fact (data that was correct under release 1.2.0 stays correct). A file named by a record counts only if it belongs to this packaging and is clean, accepted, unexpired and not replaced on the day. VERSION 1.1.0: the description is corrected; inputs, checks, evidence and dates are unchanged. Version 1.0.0 stays unchanged. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 11",
+        "paragraph": "3",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "reusable",
+        "derived.reuseConditionsDocumentationComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-recorded-reusable",
+            "input": "reusable",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "art11-3-reuse-compliance-demonstrated",
+          "input": "derived.reuseConditionsDocumentationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.reuse.compliance_demonstrated"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.reuse.compliance_demonstrated"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 26(2) - \"The description of the system’s compliance with requirements pursuant to paragraph 1 of this Article shall be drawn up as part of the technical documentation on reusable packaging to be provided pursuant to Article 11(3).\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\") to packaging recorded as reusable. Elements read: for each point of Annex VI that the operator states as met, the basis of the statement; for each Member State where the packaging is made available, the incentive described or the use of an existing system. A point or a market with no statement leaves the verdict open (UNKNOWN), and so does a stated one that lacks its description: the rule never gives FAIL, whatever else is recorded. The written confirmations of the participants (second sentence of the paragraph) are the rule PPWR-ART26-2-PARTICIPANT-CONFIRMATIONS. Data-completeness check only: the verdict is computed from the registers by packages/packaging-master/src/documentation-sections.mjs, the same code that builds the section of the technical documentation. true means a record exists and every element named is present; a record with an element not recorded (no file, an expired or unreviewed file, an empty description) and no record at all are both UNKNOWN, and the gap is named; the rule cannot fail, because an element that is not recorded is not a fact (data that was correct under release 1.2.0 stays correct). A file named by a record counts only if it belongs to this packaging and is clean, accepted, unexpired and not replaced on the day. VERSION 1.1.0: the description is corrected; inputs, checks, evidence and dates are unchanged. Version 1.0.0 stays unchanged. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 26",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "reusable",
+        "derived.reuseSystemDescriptionComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-recorded-reusable",
+            "input": "reusable",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "art26-2-system-description-in-documentation",
+          "input": "derived.reuseSystemDescriptionComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.reuse_system.description_in_documentation"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.reuse_system.description_in_documentation"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART18-7-IMPORTER-RETENTION-RECORDED",
+      "version": "1.1.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 18(7) - \"Importers shall keep a copy of the EU declaration of conformity at the disposal of the market surveillance authorities and ensure that the technical documentation referred to in Annex VII and required under or pursuant to Articles 5 to 11 can be made available to those authorities, upon request, as follows: (a) as regards single-use packaging: for 5 years from the date the packaging was placed on the market; and (b) as regards reusable packaging: for 10 years from the date the packaging was placed on the market.\" Each importer linked to the packaging states in importer_retention_records (migration 083) that it holds the copy, ensures access and keeps both until a date; the database refuses a date earlier than the end of the 5 or 10 years. The rule passes when every importer states it holds the copy and ensures access, fails when one states it does not, and is UNKNOWN while an importer has no record. No importer linked: not applicable (whether an importer exists at all is not decided here). VERSION 1.1.0: the rule applies only while the duty is in force for at least one linked importer (derived.importerRetentionActiveCount above 0). An importer whose every recorded keeping period (5 or 10 years from the day the packaging was placed on the market) ended before the assessment day no longer owes the copy, so a packaging where that holds for every importer is NOT_APPLICABLE, not PASS: the rule no longer confirms a copy that is not required to exist. An importer with no record, or with a period that has no recorded end, still counts as in force. Version 1.0.0 stays unchanged. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 18",
+        "paragraph": "7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.importerRetentionActiveCount",
+        "derived.importerRetentionObserved"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "importer-duty-in-force",
+            "input": "derived.importerRetentionActiveCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "art18-7-importer-retention-recorded",
+          "input": "derived.importerRetentionObserved",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.importer_retention.observed"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.importer_retention.observed"
+      ]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-4-HEAVY-METALS-EXCEEDANCE-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(4) - the sum of the concentrations of lead, cadmium, mercury and hexavalent chromium resulting from substances present in packaging or packaging components shall not exceed 100 mg/kg. Applies from 29 October 2026, as PPWR-K1-A5-4-HEAVY-METALS 3.0.0 does. This rule reads the recorded fact alone and requires no file: the recorded results show the limit exceeded, including an exceedance that holds before every metal or every result is usable (lead alone above 100 mg/kg in one component), with no derogation relied on that covers it. The rule PPWR-K1-A5-4-HEAVY-METALS, which requires a declaration file, answers UNKNOWN while the file is missing and so cannot show it. The rule applies only where the fact is recorded: it gives FAIL then, NOT_APPLICABLE when the recorded figures do not show the finding, and UNKNOWN while the figure is not known; it never gives PASS. It reads derived.heavyMetalsLimitSatisfied, the same input as that rule, so the derogations of Article 70(3) and of Decision (EU) 2026/1948 are treated as there. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-10-29",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.heavyMetalsLimitSatisfied"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "finding-recorded",
+            "input": "derived.heavyMetalsLimitSatisfied",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "finding-not-recorded",
+          "input": "derived.heavyMetalsLimitSatisfied",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.heavy_metals.exceedance_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.heavy_metals.exceedance_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5A-PFAS-SINGLE-AT-OR-ABOVE-LIMIT-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(5)(a) - food-contact packaging must not be placed on the market containing an individual PFAS, measured by targeted PFAS analysis, at or above 25 ppb. Applies from 12 August 2026. This rule reads the recorded fact alone and requires no file: a recorded laboratory figure of 25 ppb or more. The rule PPWR-K1-A5-5A-PFAS-SINGLE, which requires a declaration file, answers UNKNOWN while the file is missing and so cannot show it. The rule applies only where the fact is recorded: it gives FAIL then, NOT_APPLICABLE when the recorded figures do not show the finding, and UNKNOWN while the figure is not known; it never gives PASS. The figure is computed only for packaging recorded as food contact, so the rule never applies to other packaging, and the input is null (UNKNOWN) where the results are inconclusive. The threshold is the one of PPWR-K1-A5-5A-PFAS-SINGLE; the wording is at or above, so the finding starts at 25 ppb. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.pfasSingleMaxPpb"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "finding-recorded",
+            "input": "derived.pfasSingleMaxPpb",
+            "operator": "gte",
+            "value": 25
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "finding-not-recorded",
+          "input": "derived.pfasSingleMaxPpb",
+          "operator": "lt",
+          "value": 25,
+          "explanationKey": "assessment.k1.pfas.single_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.pfas.single_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5B-PFAS-SUM-AT-OR-ABOVE-LIMIT-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(5)(b) - food-contact packaging must not be placed on the market containing the sum of the PFAS measured by targeted PFAS analysis at or above 250 ppb. Applies from 12 August 2026. This rule reads the recorded fact alone and requires no file: a recorded laboratory figure of 250 ppb or more. The rule PPWR-K1-A5-5B-PFAS-SUM, which requires a declaration file, answers UNKNOWN while the file is missing and so cannot show it. The rule applies only where the fact is recorded: it gives FAIL then, NOT_APPLICABLE when the recorded figures do not show the finding, and UNKNOWN while the figure is not known; it never gives PASS. The figure is computed only for packaging recorded as food contact, so the rule never applies to other packaging, and the input is null (UNKNOWN) where the results are inconclusive. The threshold is the one of PPWR-K1-A5-5B-PFAS-SUM; the wording is at or above, so the finding starts at 250 ppb. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.pfasTargetedSumPpb"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "finding-recorded",
+            "input": "derived.pfasTargetedSumPpb",
+            "operator": "gte",
+            "value": 250
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "finding-not-recorded",
+          "input": "derived.pfasTargetedSumPpb",
+          "operator": "lt",
+          "value": 250,
+          "explanationKey": "assessment.k1.pfas.sum_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.pfas.sum_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-K1-A5-5C-PFAS-TOTAL-AT-OR-ABOVE-LIMIT-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(5)(c) - food-contact packaging must not be placed on the market containing total PFAS, including polymeric PFAS, at or above 50 ppm. Applies from 12 August 2026. This rule reads the recorded fact alone and requires no file: a recorded laboratory figure of 50 ppm or more. The rule PPWR-K1-A5-5C-PFAS-TOTAL, which requires a declaration file, answers UNKNOWN while the file is missing and so cannot show it. The rule applies only where the fact is recorded: it gives FAIL then, NOT_APPLICABLE when the recorded figures do not show the finding, and UNKNOWN while the figure is not known; it never gives PASS. The figure is computed only for packaging recorded as food contact, so the rule never applies to other packaging, and the input is null (UNKNOWN) where the results are inconclusive. The threshold is the one of PPWR-K1-A5-5C-PFAS-TOTAL; the wording is at or above, so the finding starts at 50 ppm. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "5(c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.pfasTotalPpm"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "finding-recorded",
+            "input": "derived.pfasTotalPpm",
+            "operator": "gte",
+            "value": 50
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "finding-not-recorded",
+          "input": "derived.pfasTotalPpm",
+          "operator": "lt",
+          "value": 50,
+          "explanationKey": "assessment.k1.pfas.total_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.pfas.total_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-DEFECT-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(1) - packaging placed on the market shall be so manufactured that the presence and concentration of substances of concern as constituents of the packaging material or of any of the packaging components is minimised. Applies from 12 August 2026. The duty has no number and no threshold is written here. This rule reads the recorded fact alone and requires no file: the latest assessment of substances of concern records the outcome substances identified without a named substance or a measure. The state of the file it points to (expired, rejected, infected, of another type) is not read: it is a state of the file, not a finding about the substances, and the rule PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT answers UNKNOWN for it. The rule PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT, which requires a declaration file, answers UNKNOWN while the file is missing and so cannot show it. The rule applies only where the fact is recorded: it gives FAIL then, NOT_APPLICABLE when the recorded figures do not show the finding, and UNKNOWN while the figure is not known; it never gives PASS. It does not test that the assessment is right or sufficient. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.substancesAssessmentContentComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "finding-recorded",
+            "input": "derived.substancesAssessmentContentComplete",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "finding-not-recorded",
+          "input": "derived.substancesAssessmentContentComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.substances_assessment.defect_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.substances_assessment.defect_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-2-APPLICATION-FILED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(2): \"Producers shall be obliged to register in the register referred to in paragraph 1 of this Article in each Member State where they make packaging or packaged products available on the territory of the Member State for the first time\" \"by submitting an application for registration to the competent authority responsible for the register\". Applies from 12 August 2026 (Article 71). Check: in every Member State of first making available whose register works on the day, the producer states that it applied or that it is registered; a producer that states it has not applied is a violation; a producer with no state recorded is UNKNOWN. An application is enough for this paragraph; the registration itself is the subject of paragraph 4 and of its own rule. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations \"shall be met by that organisation, unless otherwise specified by the Member State\": a producer with a recorded agreement valid on the day is outside the rule, and what a Member State specified is not modelled. Scope not modelled: Article 44(2) also covers producers that unpack packaged products without being end users; this rule reads only the first making available of packaging or packaged products, and nothing here says that an unpacking duty is met or not. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprRegisterOperatingFirstMarketCount",
+        "derived.eprRegistrationNotAppliedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "register-works-first-market",
+            "input": "derived.eprRegisterOperatingFirstMarketCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-filed",
+          "input": "derived.eprRegistrationNotAppliedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_2.application_filed"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_2.application_filed"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(4): \"Producers shall not make available packaging or packaged products on the territory of a Member State for the first time\" \"if they or, where applicable, in accordance with Article 45, their authorised representatives for the extended producer responsibility are not registered in that Member State\". Applies from 12 August 2026 (Article 71). Check: in every Member State whose register worked on the day of the first making available, the registration (not the application) is dated on or before that day; an application only, or a producer that states it is not registered, is a violation; a first making available that lies ahead of the day of the assessment, or that precedes the day the register began, is outside the rule. The registration of an authorised representative is recorded on the status of the producer it represents. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations \"shall be met by that organisation, unless otherwise specified by the Member State\": a producer with a recorded agreement valid on the day is outside the rule, and what a Member State specified is not modelled. Scope not modelled: Article 44(2) also covers producers that unpack packaged products without being end users; this rule reads only the first making available of packaging or packaged products, and nothing here says that an unpacking duty is met or not. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprAvailabilityUnderRegisterCount",
+        "derived.eprMadeAvailableWhileUnregisteredCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "first-availability-under-register",
+            "input": "derived.eprAvailabilityUnderRegisterCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-before-availability",
+          "input": "derived.eprMadeAvailableWhileUnregisteredCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_4.registered_before_availability"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_4.registered_before_availability"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(5): \"The application for registration shall include the information to be provided in accordance with Part A of Annex IX.\" Applies from 12 August 2026 (Article 71). Check: for every Member State in which the producer states that it applied or is registered, every item of Annex IX, Part A, point 1 is recorded (name, address, web address, e-mail address and a single contact point of the producer; the national identification code and the tax identification number; how the producer meets its responsibilities under Article 45), and, where an authorised representative is mandated, its name, address, telephone and e-mail address, and, where a producer responsibility organisation is entrusted, the items of point 2 and the certificate of the organisation as a usable stored file. The telephone number and the brand names of point 1(a) are named \"if any\" and \"if available\" and never block. The answer is PASS or UNKNOWN with the missing items named, never FAIL: a missing item is a gap to fill, and the product cannot tell what was submitted to a register. Additional information a Member State may request is not evaluated. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations may be met by that organisation unless the Member State specified otherwise; this rule does not read an agreement with an organisation and does not take such a producer out of the rule, so the state the producer itself recorded is judged as recorded. What a Member State specified is not modelled. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "5",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprApplicationCountryCount",
+        "derived.eprApplicationInformationComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "application-recorded",
+            "input": "derived.eprApplicationCountryCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-information-complete",
+          "input": "derived.eprApplicationInformationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_5.application_information_complete"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_5.application_information_complete"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(7): the producer or, where applicable, its authorised representative or the producer responsibility organisation \"shall submit the information set out in Part B, point 1, of Annex IX to the competent authority responsible for the register, by 1 June for each full preceding calendar year\". Applies from 12 August 2026 (Article 71). Check: for each full calendar year of registration whose 1 June has passed (the later of the day of registration and the day the register began is on or before 1 January of the year), a report of either kind of Annex IX, Part B (point 1, or the simplified point 2 for under 10 tonnes) is recorded as submitted on or before 1 June of the following year; a report recorded as submitted later, or as not submitted, is a violation; a year with no statement is UNKNOWN. The day 1 June itself is on time. Who submits, as national law stipulates, is recorded and not decided here. Not tested: the content of the report, an audit by independent auditors, the quarterly reporting a Member State may require. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations may be met by that organisation unless the Member State specified otherwise; this rule does not read an agreement with an organisation and does not take such a producer out of the rule, so the state the producer itself recorded is judged as recorded. What a Member State specified is not modelled. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprReportingYearsDueCount",
+        "derived.eprAnnualReportsLateOrMissingCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "report-years-due",
+            "input": "derived.eprReportingYearsDueCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "annual-reports-submitted",
+          "input": "derived.eprAnnualReportsLateOrMissingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_7.annual_report_submitted"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_7.annual_report_submitted"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED",
+      "version": "1.1.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(12): the producer, its authorised representative for the extended producer responsibility or the producer responsibility organisation \"shall, without undue delay, notify the competent authority of any changes to the information contained in the registration\". Applies from 12 August 2026 (Article 71). The text sets no number of days. New in version 1.1.0: only a change stated for a Member State in which the producer states that it is REGISTERED counts (an application has no registration whose information could change); a change in a Member State whose registration state is not recorded is UNKNOWN. Check: every such change has a notification dated on or after it (PASS); a change with no notification day is UNKNOWN, never a failure, because no day makes an absent notification late. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "12",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprRegisteredChangeCount",
+        "derived.eprRegisteredChangesNotified"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "registered-change-stated",
+            "input": "derived.eprRegisteredChangeCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-changes-notified",
+          "input": "derived.eprRegisteredChangesNotified",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_12.changes_notified"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_12.changes_notified"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(1) (text line 785): \"By way of derogation from Article 6(1), by 12 February 2028, where packaging referred to in Article 3(1), point (1)(f), and sticky labels affixed to fruit and vegetables are placed on the market, that packaging and sticky labels shall be compatible with the standard for composting in industrially controlled conditions in bio-waste treatment facilities and shall be compatible, where required by the Member States, with the home-composting standards referred to in paragraph 6 of this Article.\" Applies from 12 February 2028. The rule applies to a packaging that the operator states is one of the two formats (derived.art91FormatApplies = true); a packaging stated to be neither is NOT_APPLICABLE; a packaging whose format is not stated is UNKNOWN, never NOT_APPLICABLE. Check: the operator states that the packaging is compatible with the standard for industrial composting, names the standard and cites a file that counts as evidence for this packaging (clean, accepted, unexpired, bound to this packaging); a recorded 'not compatible' is a violation whatever else is missing; a missing statement, standard or file is UNKNOWN. Not tested: which document is \"the standard\" (the harmonised standards of Article 9(6) do not exist; the name is the operator's statement and no list is held), the exclusions of Article 9(2) and 9(3), and the content of the file. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.industrialCompostingCompatibilityStated"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "industrial-composting-compatible",
+          "input": "derived.industrialCompostingCompatibilityStated",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.prepared.compostability.industrial"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.industrial"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART9-1-HOME-COMPOSTABLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(1) (text line 785): \"By way of derogation from Article 6(1), by 12 February 2028, where packaging referred to in Article 3(1), point (1)(f), and sticky labels affixed to fruit and vegetables are placed on the market, that packaging and sticky labels shall be compatible with the standard for composting in industrially controlled conditions in bio-waste treatment facilities and shall be compatible, where required by the Member States, with the home-composting standards referred to in paragraph 6 of this Article.\" Applies from 12 February 2028, to the packaging of Article 9(1) in the Member States that require home composting (\"where required by the Member States\"). Conditions: the packaging is one of the two formats AND at least one Member State of its markets is recorded as requiring home composting (derived.homeCompostingRequiredMarketCount > 0). Check: no market that requires it has a recorded statement of 'not compatible' (derived.homeCompostingIncompatibleMarketCount = 0). A Member State with no recorded requirement is unknown, never 'not required'; a recorded 'not compatible' in one market is a violation that a market with an unstated requirement does not hide; a market whose statement lacks the standard or the file leaves the count undetermined (UNKNOWN). Not tested: the requirement of each Member State (the operator states it; the Regulation holds no list), the content of the standard and of the file. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.homeCompostingRequiredMarketCount",
+        "derived.homeCompostingIncompatibleMarketCount"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "a-market-requires-home-composting",
+            "input": "derived.homeCompostingRequiredMarketCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-market-recorded-incompatible",
+          "input": "derived.homeCompostingIncompatibleMarketCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.prepared.compostability.home"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.home"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION",
+      "version": "1.0.0",
+      "sourceReference": "Article 9(4) (text line 792): \"Compliance with the requirements set out in paragraphs 1, 2 and 3, of this Article shall be demonstrated in the technical information concerning the packaging referred to in Annex VII.\" Applies together with Article 9(1), from 12 February 2028, to the two formats of Article 9(1). Check: the technical information holds every element recorded (the format, the industrial result with the name of the standard and a citable file, and for each market that requires home composting the requirement, the result, the standard and a citable file) (derived.compostabilityDocumentationComplete = true). An element that is not recorded gives UNKNOWN with the list of what is missing; this rule has no violation branch, because a missing element is not a recorded breach. Not tested: the content of the documents, Article 9(2) and 9(3), and the other sections of Annex VII. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 9",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2028-02-12",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.art91FormatApplies",
+        "derived.compostabilityDocumentationComplete"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "packaging-is-an-art-9-1-format",
+            "input": "derived.art91FormatApplies",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "documentation-complete",
+          "input": "derived.compostabilityDocumentationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.prepared.compostability.documentation"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.compostability.documentation"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (a), text line 715: \"50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles;\" Threshold 50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_pet. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-a",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_pet"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-a",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 50,
+          "explanationKey": "assessment.prepared.recycled_content.2040.contact_sensitive_pet"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.contact_sensitive_pet"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (b), text line 717: \"25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles;\" Threshold 25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-b",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-b",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 25,
+          "explanationKey": "assessment.prepared.recycled_content.2040.contact_sensitive_other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.contact_sensitive_other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (c), text line 719: \"65 % for single-use plastic beverage bottles;\" Threshold 65 % for single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is single_use_plastic_beverage_bottle. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-c",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "single_use_plastic_beverage_bottle"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-c",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 65,
+          "explanationKey": "assessment.prepared.recycled_content.2040.single_use_plastic_beverage_bottle"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.single_use_plastic_beverage_bottle"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC",
+      "version": "1.0.0",
+      "sourceReference": "Article 7(2) (text line 713): \"By 1 January 2040, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (d), text line 721: \"65 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph.\" Threshold 65 % for plastic packaging other than those referred to in points (a), (b) and (c). Compared figure: derived.recycledContentPlantYearAverageLowest72, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The figure is read from 1 January 2040, and only when the calculation and verification of Article 7(11) (text line 761: \"By 1 January 2029 or 24 months from the date of entry into force of the implementing act referred to in paragraph 8, whichever is the latest, the calculation and verification of the percentage of recycled content contained in packaging under paragraph 1 shall comply with the rules laid down in the implementing act adopted pursuant to paragraph 8\"; paragraph 11 names paragraph 1 only, so whether it also governs paragraph 2 is a question for legal review, and this rule treats it as governing: the answer stays UNKNOWN until an act is recorded) has a date set by the implementing act of Article 7(8); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached72 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "2, point (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2040-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached72",
+        "derived.recycledContentPlantYearAverageLowest72",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-d",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached72",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-d",
+          "input": "derived.recycledContentPlantYearAverageLowest72",
+          "operator": "gte",
+          "value": 65,
+          "explanationKey": "assessment.prepared.recycled_content.2040.other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2040.other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (a), text line 706: \"30 % for contact-sensitive packaging made from polyethylene terephthalate (PET) as the major component, except single-use plastic beverage bottles;\" Threshold 30 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_pet. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-a",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_pet"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-a",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.prepared.recycled_content.2030.contact_sensitive_pet"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.contact_sensitive_pet"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (b), text line 708: \"10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles;\" Threshold 10 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is contact_sensitive_other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (b)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-b",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "contact_sensitive_other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-b",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 10,
+          "explanationKey": "assessment.prepared.recycled_content.2030.contact_sensitive_other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.contact_sensitive_other_plastic"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (c), text line 710: \"30 % for single-use plastic beverage bottles;\" Threshold 30 % for single-use plastic beverage bottles. Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is single_use_plastic_beverage_bottle. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (c)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-c",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "single_use_plastic_beverage_bottle"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-c",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.prepared.recycled_content.2030.single_use_plastic_beverage_bottle"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.single_use_plastic_beverage_bottle"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC",
+      "version": "2.0.0",
+      "sourceReference": "Article 7(1) (text line 704): \"By 1 January 2030 or 3 years from the date of entry into force of the implementing act referred to in paragraph 8 of this Article, whichever is the latest, any plastic part of packaging placed on the market shall contain the following minimum percentage of recycled content recovered from post-consumer plastic waste, per packaging type and format as referred to in Table 1 of Annex II, calculated as an average per manufacturing plant and year:\" Point (d), text line 712: \"35 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph.\" Threshold 35 % for plastic packaging other than those referred to in points (a), (b) and (c). Compared figure: derived.recycledContentPlantYearAverageLowest, the lowest average per manufacturing plant and year among the plants that made the packaging, weighted by the plastic mass of each packaging times the pieces made, from the approved bill of materials and the production recorded per plant (packages/packaging-master/src/plant-average.mjs). It is a working calculation, not the methodology of Article 7(8). A plant whose average cannot be computed (a packaging of the plant with no recorded mass, share or category) leaves the figure undetermined unless a computable plant is already below the threshold; a recorded shortfall is not hidden by an unknown plant, and an unknown plant is never counted as zero. The date from which the figure is read is the later of 1 January 2030 and 3 years after the entry into force of the implementing act of Article 7(8) (text line 704); no such act is adopted (as of 2026-12-22), so the gate derived.recycledContentActDateReached71 is empty and the answer is UNKNOWN with the reason 'implementing act not in force', never FAIL and never PASS. The rule applies where derived.recycledContentCategory is other_plastic. Exclusions applied: Article 7(4), points (a) to (h), and Article 7(5), point (a), name grounds on which paragraphs 1 and 2 shall not apply; a ground the operator records as applying (register exemption_facts) makes this rule NOT_APPLICABLE. Not tested: the origin of the waste of Article 7(3) (the equivalence of third-country rules is for the implementing act of Article 7(10), which is not adopted), Article 7(6) and 7(7). Method: while the implementing act of Article 7(8) is not adopted the answer is UNKNOWN. When an act is recorded, this version would compare the figure of the working method of this product (the plant-year average), not the method of the act; this version is therefore not to be read as applying the method of the act, and a version that applies it is to be added when the act exists. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "paragraph": "1, point (d)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "effectiveFrom": "2030-01-01",
+      "publicationDate": "2025-01-22",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredEvidence": [],
+      "requiredInputs": [
+        "derived.recycledContentCategory",
+        "derived.recycledContentActDateReached71",
+        "derived.recycledContentPlantYearAverageLowest",
+        "derived.exemptionArt7Applies"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "recycled-content-category-d",
+            "input": "derived.recycledContentCategory",
+            "operator": "eq",
+            "value": "other_plastic"
+          },
+          {
+            "id": "methodology-act-date-reached",
+            "input": "derived.recycledContentActDateReached71",
+            "operator": "eq",
+            "value": true
+          },
+          {
+            "id": "art7-exemption-not-recorded",
+            "input": "derived.exemptionArt7Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "plant-year-average-minimum-d",
+          "input": "derived.recycledContentPlantYearAverageLowest",
+          "operator": "gte",
+          "value": 35,
+          "explanationKey": "assessment.prepared.recycled_content.2030.other_plastic"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.prepared.recycled_content.2030.other_plastic"
       ]
     }
   ]

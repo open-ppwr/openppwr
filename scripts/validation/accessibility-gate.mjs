@@ -10,6 +10,7 @@
 // manual keyboard, focus, zoom and screen-reader work is recorded in
 // docs/ux/ACCESSIBILITY_AUDIT_WCAG22.md, and this gate exists to stop regressions in the part a
 // machine can judge.
+import { browserPath } from '../testing/browser-path.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -17,7 +18,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { chromium } from '@playwright/test';
 import { preview as createVitePreview } from 'vite';
 
-const edgePath = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const edgePath = browserPath();
 const locales = ['pl', 'en', 'de'];
 const routes = [
   '', 'product', 'community', 'enterprise', 'cloud', 'connect', 'regulatory', 'services',

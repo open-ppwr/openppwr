@@ -6,6 +6,8 @@
 // Each entry is a sentence that says what the recorded data shows; none says the packaging IS or IS NOT compliant. `pass` is the sentence
 // for a check that holds, `fail` for a check that is recorded as not holding (UNKNOWN has no sentence of its own: it is a missing input).
 
+import { PREPARED_ACTS_RULE_EXPLANATIONS } from './prepared-acts-texts.mjs';
+
 const entry = (enPass, enFail, plPass, plFail, dePass, deFail) => ({
   en: { pass: enPass, fail: enFail },
   pl: { pass: plPass, fail: plFail },
@@ -13,6 +15,7 @@ const entry = (enPass, enFail, plPass, plFail, dePass, deFail) => ({
 });
 
 export const ruleExplanations = Object.freeze({
+  ...PREPARED_ACTS_RULE_EXPLANATIONS,
   // Article 5(4) with the derogations Article 70(3) keeps in force (Decisions 2001/171/EC and 2009/292/EC).
   'assessment.k1.heavy_metals.sum_limit': entry(
     'The recorded sum of lead, cadmium, mercury and hexavalent chromium is at or below the figure stated in Article 5(4), or the packaging is recorded as meeting every condition of a derogation that Article 70(3) keeps in force (Decision 2001/171/EC for glass, Decision 2009/292/EC for plastic crates and pallets).',
@@ -482,5 +485,102 @@ export const ruleExplanations = Object.freeze({
     'Środek naprawczy zapisany dla dystrybutora nie ma dnia, w którym został podjęty (art. 19 ust. 5).',
     'Jede für den Händler erfasste Korrekturmaßnahme trägt den Tag, an dem sie ergriffen wurde (Artikel 19 Absatz 5).',
     'Eine für den Händler erfasste Korrekturmaßnahme trägt keinen Tag, an dem sie ergriffen wurde (Artikel 19 Absatz 5).',
+  ),
+  "assessment.k1.environmental_claims.declared_not_beyond_minimum": entry(
+    "No environmental claim of the packaging is recorded as going no further than the minimum requirements (Article 14, first paragraph, point (a)).",
+    "At least one environmental claim of the packaging is recorded as not going beyond the minimum requirements (Article 14, first paragraph, point (a)); this is read without any file.",
+    "Żadne oświadczenie środowiskowe dotyczące opakowania nie jest zapisane jako nieprzekraczające wymagań minimalnych (art. 14 akapit pierwszy lit. a).",
+    "Co najmniej jedno oświadczenie środowiskowe dotyczące opakowania zapisano jako nieprzekraczające wymagań minimalnych (art. 14 akapit pierwszy lit. a); odczyt nie wymaga żadnego pliku.",
+    "Keine Umweltaussage zur Verpackung ist als über die Mindestanforderungen nicht hinausgehend erfasst (Artikel 14 Absatz 1 Buchstabe a).",
+    "Mindestens eine Umweltaussage zur Verpackung ist als nicht über die Mindestanforderungen hinausgehend erfasst (Artikel 14 Absatz 1 Buchstabe a); dies wird ohne Datei gelesen.",
+  ),
+  "assessment.k1.minimisation.reduction_investigated": entry(
+    "Every criterion of the minimisation assessment is recorded as one for which the reduction opportunities were investigated (Annex IV, Part B).",
+    "At least one criterion of the minimisation assessment is recorded as one for which the reduction opportunities were not investigated (Annex IV, Part B); this is read without any file.",
+    "Każde kryterium oceny minimalizacji jest zapisane jako takie, dla którego zbadano możliwości redukcji (załącznik IV część B).",
+    "Co najmniej jedno kryterium oceny minimalizacji zapisano jako takie, dla którego nie zbadano możliwości redukcji (załącznik IV część B); odczyt nie wymaga żadnego pliku.",
+    "Jedes Kriterium der Minimierungsbewertung ist als eines erfasst, für das die Reduzierungsmöglichkeiten untersucht wurden (Anhang IV Teil B).",
+    "Mindestens ein Kriterium der Minimierungsbewertung ist als eines erfasst, für das die Reduzierungsmöglichkeiten nicht untersucht wurden (Anhang IV Teil B); dies wird ohne Datei gelesen.",
+  ),
+  "assessment.k1.minimisation.not_substitution_only": entry(
+    "No criterion of the minimisation assessment is recorded as resting on the substitution of one packaging material with another alone (Annex IV, Part B).",
+    "At least one criterion of the minimisation assessment is recorded as resting on the substitution of one packaging material with another alone (Annex IV, Part B); this is read without any file.",
+    "Żadne kryterium oceny minimalizacji nie jest zapisane jako oparte wyłącznie na zastąpieniu jednego materiału opakowaniowego innym (załącznik IV część B).",
+    "Co najmniej jedno kryterium oceny minimalizacji zapisano jako oparte wyłącznie na zastąpieniu jednego materiału opakowaniowego innym (załącznik IV część B); odczyt nie wymaga żadnego pliku.",
+    "Kein Kriterium der Minimierungsbewertung ist als allein auf dem Ersatz eines Verpackungsmaterials durch ein anderes beruhend erfasst (Anhang IV Teil B).",
+    "Mindestens ein Kriterium der Minimierungsbewertung ist als allein auf dem Ersatz eines Verpackungsmaterials durch ein anderes beruhend erfasst (Anhang IV Teil B); dies wird ohne Datei gelesen.",
+  ),
+  "assessment.k1.heavy_metals.exceedance_recorded": entry(
+    "The recorded results do not show the sum of lead, cadmium, mercury and hexavalent chromium above the figure stated in Article 5(4).",
+    "The recorded results show the sum of lead, cadmium, mercury and hexavalent chromium above the figure stated in Article 5(4), or the metals measured so far already exceed it on their own; no declaration file is needed to read this.",
+    "Zapisane wyniki nie pokazują sumy ołowiu, kadmu, rtęci i chromu sześciowartościowego powyżej wartości z art. 5 ust. 4.",
+    "Zapisane wyniki pokazują sumę ołowiu, kadmu, rtęci i chromu sześciowartościowego powyżej wartości z art. 5 ust. 4 albo zmierzone dotąd metale same ją przekraczają; do odczytu nie jest potrzebny plik deklaracji.",
+    "Die erfassten Ergebnisse zeigen keine Summe aus Blei, Cadmium, Quecksilber und sechswertigem Chrom über dem Wert aus Artikel 5 Absatz 4.",
+    "Die erfassten Ergebnisse zeigen eine Summe aus Blei, Cadmium, Quecksilber und sechswertigem Chrom über dem Wert aus Artikel 5 Absatz 4, oder die bisher gemessenen Metalle überschreiten ihn schon allein; dafür ist keine Erklärungsdatei nötig.",
+  ),
+  "assessment.k1.pfas.single_recorded": entry(
+    "The highest recorded single PFAS result by targeted analysis is below the figure of Article 5(5), point (a).",
+    "The highest recorded single PFAS result by targeted analysis is at or above the figure of Article 5(5), point (a); no declaration file is needed to read this.",
+    "Najwyższy zapisany wynik pojedynczej substancji PFAS z analizy ukierunkowanej jest poniżej wartości z art. 5 ust. 5 lit. a.",
+    "Najwyższy zapisany wynik pojedynczej substancji PFAS z analizy ukierunkowanej wynosi co najmniej tyle, ile wartość z art. 5 ust. 5 lit. a; do odczytu nie jest potrzebny plik deklaracji.",
+    "Das höchste erfasste Einzelergebnis eines PFAS aus der gezielten Analyse liegt unter dem Wert aus Artikel 5 Absatz 5 Buchstabe a.",
+    "Das höchste erfasste Einzelergebnis eines PFAS aus der gezielten Analyse liegt bei mindestens dem Wert aus Artikel 5 Absatz 5 Buchstabe a; dafür ist keine Erklärungsdatei nötig.",
+  ),
+  "assessment.k1.pfas.sum_recorded": entry(
+    "The highest recorded sum of PFAS by targeted analysis is below the figure of Article 5(5), point (b).",
+    "The highest recorded sum of PFAS by targeted analysis is at or above the figure of Article 5(5), point (b); no declaration file is needed to read this.",
+    "Najwyższa zapisana suma PFAS z analizy ukierunkowanej jest poniżej wartości z art. 5 ust. 5 lit. b.",
+    "Najwyższa zapisana suma PFAS z analizy ukierunkowanej wynosi co najmniej tyle, ile wartość z art. 5 ust. 5 lit. b; do odczytu nie jest potrzebny plik deklaracji.",
+    "Die höchste erfasste Summe der PFAS aus der gezielten Analyse liegt unter dem Wert aus Artikel 5 Absatz 5 Buchstabe b.",
+    "Die höchste erfasste Summe der PFAS aus der gezielten Analyse liegt bei mindestens dem Wert aus Artikel 5 Absatz 5 Buchstabe b; dafür ist keine Erklärungsdatei nötig.",
+  ),
+  "assessment.k1.pfas.total_recorded": entry(
+    "The recorded total PFAS figure, including polymeric PFAS, is below the figure of Article 5(5), point (c).",
+    "The recorded total PFAS figure, including polymeric PFAS, is at or above the figure of Article 5(5), point (c); no declaration file is needed to read this.",
+    "Zapisana wartość PFAS ogółem, łącznie z polimerowymi, jest poniżej wartości z art. 5 ust. 5 lit. c.",
+    "Zapisana wartość PFAS ogółem, łącznie z polimerowymi, wynosi co najmniej tyle, ile wartość z art. 5 ust. 5 lit. c; do odczytu nie jest potrzebny plik deklaracji.",
+    "Der erfasste Gesamtwert der PFAS einschließlich polymerer PFAS liegt unter dem Wert aus Artikel 5 Absatz 5 Buchstabe c.",
+    "Der erfasste Gesamtwert der PFAS einschließlich polymerer PFAS liegt bei mindestens dem Wert aus Artikel 5 Absatz 5 Buchstabe c; dafür ist keine Erklärungsdatei nötig.",
+  ),
+  "assessment.k1.substances_assessment.defect_recorded": entry(
+    "The latest assessment of substances of concern is not recorded as incomplete (Article 5(1)).",
+    "The latest assessment of substances of concern is recorded as incomplete on its own terms (Article 5(1)): no substance or measure is named for an outcome of substances identified.",
+    "Najnowsza ocena substancji niebezpiecznych nie jest zapisana jako niekompletna (art. 5 ust. 1).",
+    "Najnowsza ocena substancji niebezpiecznych jest zapisana jako niekompletna (art. 5 ust. 1): przy wyniku „zidentyfikowano substancje\" brak nazwanej substancji lub środka.",
+    "Die neueste Bewertung der besorgniserregenden Stoffe ist nicht als unvollständig erfasst (Artikel 5 Absatz 1).",
+    "Die neueste Bewertung der besorgniserregenden Stoffe ist als in sich unvollständig erfasst (Artikel 5 Absatz 1): bei dem Ergebnis „Stoffe identifiziert\" fehlt ein benannter Stoff oder eine Maßnahme.",
+  ),
+  // Registration of producers (Article 44(2), (4), (5), (7); Annex IX)
+  'assessment.epr.a44_2.application_filed': entry(
+    'In every Member State of first making available whose register works, the producer has stated that it applied for registration or is registered (Article 44(2)).',
+    'In a Member State of first making available whose register works, the producer has stated that it has not applied for registration (Article 44(2)).',
+    'W każdym państwie członkowskim pierwszego udostępnienia, w którym rejestr działa, producent oświadczył, że złożył wniosek o rejestrację albo jest zarejestrowany (art. 44 ust. 2).',
+    'W państwie członkowskim pierwszego udostępnienia, w którym rejestr działa, producent oświadczył, że nie złożył wniosku o rejestrację (art. 44 ust. 2).',
+    'In jedem Mitgliedstaat der erstmaligen Bereitstellung, dessen Register arbeitet, hat der Hersteller erklärt, die Registrierung beantragt zu haben oder registriert zu sein (Artikel 44 Absatz 2).',
+    'In einem Mitgliedstaat der erstmaligen Bereitstellung, dessen Register arbeitet, hat der Hersteller erklärt, die Registrierung nicht beantragt zu haben (Artikel 44 Absatz 2).',
+  ),
+  'assessment.epr.a44_4.registered_before_availability': entry(
+    'In every Member State whose register works, the registration is recorded on or before the day the packaging was first made available there (Article 44(4)).',
+    'In a Member State whose register works, the packaging was first made available before the recorded registration day, or the producer is recorded as not registered (Article 44(4)).',
+    'W każdym państwie członkowskim, w którym rejestr działa, rejestrację zapisano w dniu pierwszego udostępnienia opakowania lub przed tym dniem (art. 44 ust. 4).',
+    'W państwie członkowskim, w którym rejestr działa, opakowanie udostępniono po raz pierwszy przed zapisanym dniem rejestracji albo producent jest zapisany jako niezarejestrowany (art. 44 ust. 4).',
+    'In jedem Mitgliedstaat, dessen Register arbeitet, ist die Registrierung am Tag der erstmaligen Bereitstellung der Verpackung oder davor erfasst (Artikel 44 Absatz 4).',
+    'In einem Mitgliedstaat, dessen Register arbeitet, wurde die Verpackung vor dem erfassten Registrierungstag erstmals bereitgestellt, oder der Hersteller ist als nicht registriert erfasst (Artikel 44 Absatz 4).',
+  ),
+  'assessment.epr.a44_5.application_information_complete': entry(
+    'The information that Annex IX Part A lists for the application is recorded for every Member State of application (Article 44(5)).',
+    'Information that Annex IX Part A lists for the application is recorded as missing (Article 44(5)); the product treats a missing item as a gap to complete, not as a finding.',
+    'Informacje, które część A załącznika IX wymienia dla wniosku, zapisano dla każdego państwa członkowskiego złożenia wniosku (art. 44 ust. 5).',
+    'Informacje wymienione w części A załącznika IX dla wniosku zapisano jako brakujące (art. 44 ust. 5); produkt traktuje brak pozycji jako lukę do uzupełnienia, nie jako ustalenie.',
+    'Die Angaben, die Anhang IX Teil A für den Antrag nennt, sind für jeden Mitgliedstaat des Antrags erfasst (Artikel 44 Absatz 5).',
+    'Angaben, die Anhang IX Teil A für den Antrag nennt, sind als fehlend erfasst (Artikel 44 Absatz 5); das Produkt behandelt eine fehlende Angabe als zu ergänzende Lücke, nicht als Feststellung.',
+  ),
+  'assessment.epr.a44_7.annual_report_submitted': entry(
+    'For every full year whose reporting day of 1 June has passed, a submitted annual report is recorded on or before that day (Article 44(7)).',
+    'For a year whose reporting day of 1 June has passed, the annual report is recorded as submitted later or as not submitted (Article 44(7)).',
+    'Dla każdego pełnego roku, w którym minął termin sprawozdawczy 1 czerwca, zapisano złożone sprawozdanie roczne w tym dniu lub przed nim (art. 44 ust. 7).',
+    'Dla roku, w którym minął termin sprawozdawczy 1 czerwca, sprawozdanie roczne zapisano jako złożone później albo jako niezłożone (art. 44 ust. 7).',
+    'Für jedes volle Jahr, dessen Meldetag 1. Juni verstrichen ist, ist ein eingereichter Jahresbericht am oder vor diesem Tag erfasst (Artikel 44 Absatz 7).',
+    'Für ein Jahr, dessen Meldetag 1. Juni verstrichen ist, ist der Jahresbericht als später eingereicht oder als nicht eingereicht erfasst (Artikel 44 Absatz 7).',
   ),
 });

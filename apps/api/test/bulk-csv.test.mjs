@@ -75,7 +75,7 @@ test('a service message naming a field is attributed to the CSV column of that f
 });
 
 test('register descriptions: five registers, required packaging_id first, permission named, no internal names leaked', () => {
-  assert.deepEqual(BULK_REGISTERS.map((register) => register.key).sort(), ['chain-of-custody', 'operator-verifications', 'packaging-identification', 'packaging-markets', 'packaging-operators']);
+  assert.deepEqual(BULK_REGISTERS.map((register) => register.key).sort(), ['art91-formats', 'chain-of-custody', 'home-composting', 'home-composting-requirements', 'industrial-compostability', 'operator-verifications', 'packaging-identification', 'packaging-markets', 'packaging-operators', 'plant-production', 'transport-annual-units']);
   for (const register of BULK_REGISTERS) {
     const described = describeBulkRegister(register);
     assert.equal(described.columns[0].name, 'packaging_id');

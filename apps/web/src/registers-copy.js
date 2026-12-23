@@ -8,7 +8,24 @@
 // anything is or is not in conformity, and it never says what a regulation requires. The Polish and German texts
 // have had no legal review, which the standing notice (`regNotice`) says on the screen.
 
+import { EPR_REGISTRATION_COPY } from './registers-spec-epr-registration.js';
+import { PREPARED_ACTS_COPY } from './registers-spec-prepared-acts.js';
+
 const ROWS = {
+  ...EPR_REGISTRATION_COPY,
+  ...PREPARED_ACTS_COPY,
+  rg_epr_registration_inputs: ['Inputs of the registration rules', 'Dane wejściowe reguł rejestracji', 'Eingaben der Registrierungsregeln'],
+  rgHelp_epr_registration_inputs: [
+    'What the registration rules of Article 44 read from the records of this packaging, with the reason for each figure that is not established. "Not established" means the records do not settle the figure.',
+    'Co reguły rejestracji z art. 44 odczytują z zapisów tego opakowania, z powodem przy każdej wartości nieustalonej. „Nieustalone” oznacza, że zapisy nie rozstrzygają wartości.',
+    'Was die Registrierungsregeln nach Artikel 44 aus den Aufzeichnungen dieser Verpackung lesen, mit dem Grund für jeden nicht festgestellten Wert. „Nicht festgestellt“ bedeutet, dass die Aufzeichnungen den Wert nicht entscheiden.',
+  ],
+  rg_component_facts: ['Facts of the components', 'Fakty o komponentach', 'Angaben zu den Komponenten'],
+  rgHelp_component_facts: [
+    'The statements about the components of this packaging that the recorded bill of materials names: the kind of each component and the origin of its recycled content. A component without a statement is not established.',
+    'Oświadczenia o komponentach tego opakowania wskazanych w zapisanym zestawieniu materiałowym: rodzaj każdego komponentu i pochodzenie jego recyklatu. Komponent bez oświadczenia jest nieustalony.',
+    'Die Erklärungen zu den Komponenten dieser Verpackung, die die erfasste Stückliste nennt: die Art jeder Komponente und die Herkunft ihres Rezyklatanteils. Eine Komponente ohne Erklärung ist nicht festgestellt.',
+  ],
   // ---- The screen --------------------------------------------------------------------------------------
   regTitle: ['Operator registers', 'Rejestry obowiązków operatorów', 'Register der Pflichten der Wirtschaftsakteure'],
   regHelp: [

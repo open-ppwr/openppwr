@@ -26,7 +26,7 @@
 // The functions are pure: the rows are camel-case objects as the `*_current` views give them, `acceptedEvidenceIds` is the set of files that belong to
 // the packaging and are clean, accepted, unexpired and not replaced on the day (null = the caller did not check, and any named file counts).
 
-import { MINIMISATION_CRITERIA } from './minimisation.mjs';
+import { MINIMISATION_CRITERIA, computeMinimisationShortfalls } from './minimisation.mjs';
 import { ACT_DEPENDENT_POINTS, computeAnnexViPoints, currentRows, dateOnly, dayOf, statedBy } from './reuse-systems.mjs';
 
 const filled = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -52,7 +52,13 @@ export function computeMinimisationDocumentation({ assessment = null, criteria =
     element('b', 'Article 10(4), point (b)', Boolean(stated) && criteriaMissing.length === 0, { criteriaMissing: stated ? criteriaMissing : [...MINIMISATION_CRITERIA] }),
     element('c', 'Article 10(4), point (c)', Boolean(stated) && (filled(stated.testResultsDescription) || usable(stated.evidenceId, acceptedEvidenceIds))),
   ];
-  return { recordStated: Boolean(stated), elements, complete: verdictOf(Boolean(stated), elements) };
+  // Annex IV, Part B (the content Article 10(4) points to): a statement that the reduction opportunities were not investigated, or that the
+  // reduction rests on a substitution of material alone, is a recorded shortfall. The documentation is then not a demonstration of compliance,
+  // so the verdict of the second input never reads PASS beside it.
+  const shortfalls = stated ? computeMinimisationShortfalls({ assessment: stated, criteria, at }) : { reductionNotInvestigatedCount: null, materialSubstitutionOnlyCount: null };
+  const shortfallRecorded = (shortfalls.reductionNotInvestigatedCount ?? 0) > 0 || (shortfalls.materialSubstitutionOnlyCount ?? 0) > 0;
+  const complete = verdictOf(Boolean(stated), elements);
+  return { recordStated: Boolean(stated), elements, complete, shortfallRecorded, completeWithoutShortfall: complete === true && !shortfallRecorded ? true : null };
 }
 
 // Article 11(3): each condition of Article 11(1) that the operator states as met is demonstrated by a document of the packaging. A condition stated
@@ -124,7 +130,8 @@ export function documentationInputs({ minimisation, reuseConditions, claims, reu
   const missing = (result) => (result.complete === true ? [] : result.elements.filter((entry) => entry.status === 'MISSING').map((entry) => entry.id));
   return {
     'derived.minimisationDocumentationComplete': minimisation.complete,
-    'derived.minimisationDocumentationMissing': missing(minimisation),
+    'derived.minimisationDocumentationWithoutShortfall': 'completeWithoutShortfall' in minimisation ? minimisation.completeWithoutShortfall : minimisation.complete,
+    'derived.minimisationDocumentationMissing': [...missing(minimisation), ...(minimisation.shortfallRecorded ? ['annex_iv_shortfall_recorded'] : [])],
     'derived.reuseConditionsDocumentationComplete': reuseConditions.complete,
     'derived.reuseConditionsDocumentationMissing': missing(reuseConditions),
     'derived.environmentalClaimsRecordedCount': claims.claimCount,

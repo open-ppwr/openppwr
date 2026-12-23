@@ -30,18 +30,24 @@ function transfers(n, { badAt = [] } = {}) {
 }
 
 test('templates: one per register, header only, for a role that may record', async () => {
-  for (const key of ['packaging-operators', 'packaging-identification', 'operator-verifications', 'chain-of-custody', 'packaging-markets']) {
-    const response = await h.raw(`/v1/bulk/registers/${key}/template.csv`);
-    assert.equal(response.status, 200, key);
-    assert.match(response.headers.get('content-type'), /^text\/csv/u);
-    const rows = splitCsv(await response.text());
-    assert.equal(rows.length, 1, key);
-    assert.equal(rows[0][0], 'packaging_id');
-  }
-  assert.equal((await h.raw('/v1/bulk/registers/identities/template.csv')).status, 404);
+  const expectedKeys = [
+    'packaging-operators', 'packaging-identification', 'operator-verifications', 'chain-of-custody', 'packaging-markets',
+    'art91-formats', 'industrial-compostability', 'home-composting', 'home-composting-requirements', 'plant-production', 'transport-annual-units',
+  ];
   const list = await h.json('/v1/bulk/registers');
   assert.equal(list.status, 200);
-  assert.equal(list.body.items.length, 5);
+  assert.deepEqual(list.body.items.map((item) => item.key).sort(), [...expectedKeys].sort(), 'the registers that can be imported are named, so a new one is a decision');
+  for (const item of list.body.items) {
+    const response = await h.raw(`/v1/bulk/registers/${item.key}/template.csv`);
+    assert.equal(response.status, 200, item.key);
+    assert.match(response.headers.get('content-type'), /^text\/csv/u);
+    const rows = splitCsv(await response.text());
+    assert.equal(rows.length, 1, item.key);
+    assert.deepEqual(rows[0], item.columns.map((column) => column.name), `the header of ${item.key} is its columns`);
+  }
+  // The registers of a packaging start with the packaging; the first five were all of them before 1.4.0.
+  for (const key of expectedKeys.slice(0, 5)) assert.equal(splitCsv(await (await h.raw(`/v1/bulk/registers/${key}/template.csv`)).text())[0][0], 'packaging_id', key);
+  assert.equal((await h.raw('/v1/bulk/registers/identities/template.csv')).status, 404);
 });
 
 test('permission: a role without the single-row permission cannot import, and nothing is written', async () => {

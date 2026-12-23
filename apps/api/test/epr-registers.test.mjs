@@ -162,7 +162,7 @@ test('import file: the header, the width and every value are read before anythin
 
 const K1 = JSON.parse(await readFile(new URL('../../../docs/examples/ppwr-k1-rule-package.json', import.meta.url), 'utf8'));
 // The three rules of the original fragment; Article 44(12) (registration changes, 2026.12.10) is proven in packages/rule-packages/test/rules2-package.test.mjs.
-const FRAGMENT = { ...K1, rules: K1.rules.filter((rule) => rule.ruleId.startsWith('PPWR-EPR-') && !rule.ruleId.startsWith('PPWR-EPR-A44-12-') && !rule.ruleId.startsWith('PPWR-EPR-A47-')) };
+const FRAGMENT = { ...K1, rules: K1.rules.filter((rule) => rule.ruleId.startsWith('PPWR-EPR-') && rule.version === '1.0.0' && !/^PPWR-EPR-A44-\d/u.test(rule.ruleId) && !rule.ruleId.startsWith('PPWR-EPR-A47-')) };
 const RULES = Object.fromEntries(FRAGMENT.rules.map((rule) => [rule.ruleId, { ...rule, id: rule.ruleId, status: rule.lifecycleStatus }]));
 const R44 = RULES['PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED'];
 const R45 = RULES['PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED'];

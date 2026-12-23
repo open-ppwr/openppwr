@@ -101,7 +101,7 @@ const recordOrEdgeBlocked = (category, name, check) => {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: `demo@${demoEmailDomain}`, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
   });
-  const loginOk = login.response.status === 200 && login.body.token;
+  const loginOk = login.response.status === 200 && typeof login.body.token === 'string' && login.body.token.length > 0;
   recordOrEdgeBlocked('session-lifecycle', 'password-login-issues-session', () =>
     record('session-lifecycle', 'password-login-issues-session', loginOk, `status=${login.response.status}`));
 

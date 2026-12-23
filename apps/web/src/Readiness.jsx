@@ -6,6 +6,7 @@
 import { useCallback } from 'react';
 import { translate } from './i18n.js';
 import { JUMPS, gapAnchor } from './readiness-logic.js';
+import { WorkingReportPanel } from './WorkingReportPanel.jsx';
 
 const fill = (text, values) => String(text).replace(/\{(\w+)\}/gu, (match, name) => (Object.hasOwn(values, name) ? String(values[name]) : match));
 
@@ -33,7 +34,7 @@ function Block({ t, title, help, list, children, testId }) {
   </section>;
 }
 
-export function ReadinessNotice({ locale, readiness }) {
+export function ReadinessNotice({ locale, readiness, ready = true, canRead = true, busy = false, onDownloadWorkingReport }) {
   const t = useCallback((key) => translate(locale, key), [locale]);
   if (!readiness) return null;
   const link = (label, section, ids = []) => <a href={`#${section}`} onClick={(event) => jump(event, ids.length ? ids : [section])}>{label}</a>;
@@ -43,6 +44,7 @@ export function ReadinessNotice({ locale, readiness }) {
     <p data-testid="readiness-counts">{fill(t('rdCounts'), { packaging: readiness.packagingCount, rules: readiness.rulesInForce.length, expected: readiness.expectedAssessments })}</p>
     {readiness.noRulesInForce && <p data-testid="readiness-no-rules">{t('rdNoRules')}</p>}
     {readiness.packagingCount === 0 && <p data-testid="readiness-no-packaging">{t('rdNoPackaging')}</p>}
+    {onDownloadWorkingReport && <WorkingReportPanel locale={locale} ready={ready} canRead={canRead} busy={busy} offered onDownload={(format) => onDownloadWorkingReport(format, {})} testId="working-report-readiness" />}
     <Block t={t} title={t('rdGaps')} help={`${t('rdGapsHelp')} ${t('rdLoadGapsFirst')}`} list={readiness.gaps} testId="readiness-gaps">
       <caption className="visually-hidden">{fill(t('rdGaps'), { count: readiness.gaps.count })}</caption>
       <thead><tr><th scope="col">{t('rdColGap')}</th><th scope="col">{t('rdColPackaging')}</th><th scope="col">{t('rdColRule')}</th><th scope="col">{t('rdColStatus')}</th><th scope="col">{t('rdColJump')}</th></tr></thead>

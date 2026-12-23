@@ -1,6 +1,6 @@
 {
   "name": "@openppwr/dossier",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -8,10 +8,12 @@
     ".": "./src/index.mjs",
     "./technical-documentation": "./src/technical-documentation.mjs",
     "./declaration-of-conformity": "./src/declaration-of-conformity.mjs",
-    "./annex-pdf": "./src/annex-pdf.mjs"
+    "./annex-pdf": "./src/annex-pdf.mjs",
+    "./working-report": "./src/working-report.mjs",
+    "./working-report-isolated": "./src/working-report-isolated.mjs"
   },
   "dependencies": {
-    "@openppwr/evidence": "1.3.0",
+    "@openppwr/evidence": "1.4.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "pdfkit": "^0.19.1"
   },

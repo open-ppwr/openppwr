@@ -98,8 +98,11 @@ test('every read route answers an authenticated caller with the security header 
   }
 });
 
+// POST routes that only read: the working report takes its options in a body, changes nothing and is open to every role that may read.
+const READING_POSTS = new Set(['/v1/working-reports']);
+
 test('write routes answer an authenticated caller who lacks the permission with the product refusal, not 401 or 5xx', async () => {
-  for (const { method, path, url } of ROUTES.filter((route) => route.method === 'post' && !route.path.includes('/import'))) {
+  for (const { method, path, url } of ROUTES.filter((route) => route.method === 'post' && !route.path.includes('/import') && !READING_POSTS.has(route.path))) {
     const response = await fetch(`${baseUrl}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${identities.read_only_auditor.token}` }, body: '{}' });
     assert.equal(response.status, 404, `${method.toUpperCase()} ${path} answered ${response.status} for a read-only caller`);
     await response.arrayBuffer();

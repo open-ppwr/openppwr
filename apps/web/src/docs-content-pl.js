@@ -23,7 +23,7 @@ export const DOCS_PL = {
       p('Obrazy wydań są publikowane jako ghcr.io/open-ppwr/openppwr, z wersją jako tagiem. Możesz pobrać obraz albo zbudować go z drzewa wydania i wskazać w OPENPPWR_IMAGE tag, który zbudowałeś.'),
       h('Kroki'),
       p('Zbuduj obraz, skopiuj szablon środowiska i zastąp każdą wartość REPLACE_WITH_64_HEX_CHARACTERS odrębną wartością losową; użycie tej samej w dwóch zmiennych oznacza, że dwie różne granice zaufania dzielą jeden sekret. Ustaw OPENPPWR_IMAGE na właśnie zbudowany tag. OPENPPWR_WORKER_TOKEN zostaw bez zmian: poświadczenie workera nie istnieje, dopóki nie wyda go bootstrap.'),
-      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
+      code('docker build -t openppwr:1.4.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
       p('Uruchom wszystko poza workerem. Start całego stosu jednym poleceniem uruchamia także workera, a worker nie ma jeszcze poświadczenia: szablon niesie REPLACE_AFTER_BOOTSTRAP, czyli opublikowany placeholder, który przy starcie zostaje odrzucony, a nie przyjęty. Przy restart: unless-stopped daje to pętlę restartów, a nie kontener zmierzający do stanu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, potem worker'),

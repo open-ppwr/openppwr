@@ -44,6 +44,7 @@ export function retentionEnd(reusability, placedOnMarketOn) {
 // Article 18(7). `importerIds` are the importers linked to the packaging on the assessment day; `records` the standing rows of
 // importer_retention_records: { id, supersedesId, importerOperatorId, declarationCopyHeld, documentationAccessEnsured, keptUntil, retainUntil }.
 //   count     number of importers linked (0: the duty does not arise for this packaging)
+//   activeCount  importers for which the duty is still in force on the assessment day (the rule applies only when it is above 0)
 //   observed  true: every importer states it holds the copy and ensures access, kept until the end of the period.
 //             false: an importer states that it does not hold the copy or does not ensure access, or states a keeping period that ends
 //             before the period of the Article (the database refuses such a row; a row from before the constraint is still read).
@@ -52,8 +53,15 @@ export function retentionEnd(reusability, placedOnMarketOn) {
 export function computeImporterRetention({ importerIds = [], records = [], at = null } = {}) {
   const day = at === null ? null : dayOf(at);
   const importers = [...new Set(importerIds.filter(Boolean))];
-  if (!importers.length) return { count: 0, observed: null };
+  if (!importers.length) return { count: 0, activeCount: 0, observed: null };
   const standing = currentRows(records);
+  // An importer whose every recorded period has run out on the assessment day no longer owes the duty (activeCount excludes it); an importer
+  // with no record, or with a period that has no end recorded, still does.
+  const ended = (importerId) => {
+    const own = standing.filter((row) => row.importerOperatorId === importerId);
+    return day !== null && own.length > 0 && own.every((row) => { const end = dateOnly(row.retainUntil ?? null); return end !== null && end < day; });
+  };
+  const activeCount = importers.filter((importerId) => !ended(importerId)).length;
   const outcomes = importers.map((importerId) => {
     const own = standing.filter((row) => row.importerOperatorId === importerId);
     if (!own.length) return null;
@@ -69,7 +77,7 @@ export function computeImporterRetention({ importerIds = [], records = [], at = 
       return row.declarationCopyHeld === true && row.documentationAccessEnsured === true ? true : null;
     }));
   });
-  return { count: importers.length, observed: all3(outcomes) };
+  return { count: importers.length, activeCount, observed: all3(outcomes) };
 }
 
 // ---------------------------------------------------------------------------------------------------

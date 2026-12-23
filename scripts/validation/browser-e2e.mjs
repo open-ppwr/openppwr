@@ -1,3 +1,4 @@
+import { browserPath } from '../testing/browser-path.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -32,7 +33,7 @@ const locale=process.argv[2]||'en';
 assert.ok(['en','pl','de'].includes(locale),'Unsupported browser E2E locale.');
 const outputRoot=resolve('artifacts','e2e','browser',locale);
 const storageRoot=resolve(outputRoot,'private-storage');
-const edgePath='C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const edgePath = browserPath();
 await mkdir(outputRoot,{recursive:true});
 // ------------------------------------------------------------------------------------------------------------------------------
 // The visitor's walk of the demonstration: `node scripts/validation/browser-e2e.mjs <en|pl|de> demo-visitor`.

@@ -1,11 +1,17 @@
 {
  "PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE@1.0.0": [],
+ "PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY@1.0.0": [],
+ "PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED@1.0.0": [],
  "PPWR-ART10-2-NO-APPARENT-VOLUME-FEATURE@1.0.0": [],
  "PPWR-ART10-4-MINIMISATION-DOCUMENTED@1.0.0": [],
+ "PPWR-ART10-4-MINIMISATION-DOCUMENTED@1.1.0": [],
  "PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.1.0": [
   "reusable"
  ],
  "PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED@1.0.0": [
+  "reusable"
+ ],
+ "PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED@1.1.0": [
   "reusable"
  ],
  "PPWR-ART12-1-DEPOSIT-LABEL-PLACED@1.0.0": [
@@ -21,7 +27,13 @@
  "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.1.0": [
   "derived.authorityRequestCount"
  ],
+ "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.2.0": [
+  "derived.authorityRequestCount"
+ ],
  "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE@1.0.0": [
+  "derived.authorityRequestCount"
+ ],
+ "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE@1.1.0": [
   "derived.authorityRequestCount"
  ],
  "PPWR-ART15-12-SUPPLIER-DEEMED-MANUFACTURER@1.0.0": [
@@ -56,7 +68,13 @@
  "PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME@1.0.0": [
   "derived.representativeAuthorityRequestCount"
  ],
+ "PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME@1.1.0": [
+  "derived.representativeAuthorityRequestCount"
+ ],
  "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE@1.0.0": [
+  "derived.representativeAuthorityRequestCount"
+ ],
+ "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE@1.1.0": [
   "derived.representativeAuthorityRequestCount"
  ],
  "PPWR-ART17-2E-REPRESENTATIVE-TERMINATES-MANDATE@1.0.0": [
@@ -79,10 +97,19 @@
  "PPWR-ART18-7-IMPORTER-RETENTION-RECORDED@1.0.0": [
   "derived.importerRetentionImporterCount"
  ],
+ "PPWR-ART18-7-IMPORTER-RETENTION-RECORDED@1.1.0": [
+  "derived.importerRetentionActiveCount"
+ ],
  "PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME@1.0.0": [
   "derived.importerAuthorityRequestCount"
  ],
+ "PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME@1.1.0": [
+  "derived.importerAuthorityRequestCount"
+ ],
  "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE@1.0.0": [
+  "derived.importerAuthorityRequestCount"
+ ],
+ "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE@1.1.0": [
   "derived.importerAuthorityRequestCount"
  ],
  "PPWR-ART19-3-DISTRIBUTOR-WITHHOLDS-UNTIL-CONFORMITY@1.0.0": [
@@ -106,6 +133,7 @@
  ],
  "PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED@1.1.0": [],
  "PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION@1.0.0": [],
+ "PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION@1.1.0": [],
  "PPWR-ART24-4-EMPTY-SPACE-MINIMUM-NECESSARY@1.0.0": [],
  "PPWR-ART25-PROHIBITED-FORMATS@1.1.0": [],
  "PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE@1.0.0": [
@@ -115,6 +143,9 @@
   "reusable"
  ],
  "PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION@1.0.0": [
+  "reusable"
+ ],
+ "PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION@1.1.0": [
   "reusable"
  ],
  "PPWR-ART27-1-ANNEX-VI-PART-A-REQUIREMENTS@1.0.0": [
@@ -144,6 +175,9 @@
  "PPWR-ART4-4-TRADE-FAIR-SHOWING@1.0.0": [
   "derived.shownAtTradeFairStated"
  ],
+ "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-DEFECT-RECORDED@1.0.0": [
+  "derived.substancesAssessmentContentComplete"
+ ],
  "PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION@1.0.0": [],
  "PPWR-ART55-2-INFORMATION-UP-TO-DATE@1.0.0": [
   "derived.eprEndUserInformationDutyCountryCount"
@@ -167,27 +201,95 @@
   "derived.exemptionArt7Applies",
   "derived.recycledContentCategory"
  ],
+ "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@2.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached71",
+  "derived.recycledContentCategory"
+ ],
  "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@1.1.0": [
   "derived.exemptionArt7Applies",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@2.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached71",
   "derived.recycledContentCategory"
  ],
  "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@1.1.0": [
   "derived.exemptionArt7Applies",
   "derived.recycledContentCategory"
  ],
+ "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@2.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached71",
+  "derived.recycledContentCategory"
+ ],
  "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC@1.1.0": [
   "derived.exemptionArt7Applies",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC@2.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached71",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@1.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached72",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@1.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached72",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@1.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached72",
+  "derived.recycledContentCategory"
+ ],
+ "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC@1.0.0": [
+  "derived.exemptionArt7Applies",
+  "derived.recycledContentActDateReached72",
   "derived.recycledContentCategory"
  ],
  "PPWR-ART7-6-RECYCLED-CONTENT-DEMONSTRATED@1.0.0": [
   "derived.exemptionArt7Applies",
   "derived.recycledContentDutyApplies"
  ],
+ "PPWR-ART9-1-HOME-COMPOSTABLE@1.0.0": [
+  "derived.art91FormatApplies",
+  "derived.homeCompostingRequiredMarketCount"
+ ],
+ "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE@1.0.0": [
+  "derived.art91FormatApplies"
+ ],
+ "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION@1.0.0": [
+  "derived.art91FormatApplies"
+ ],
  "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED@1.0.0": [
   "derived.eprRegistrationChangeCount"
  ],
+ "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED@1.1.0": [
+  "derived.eprRegisteredChangeCount"
+ ],
+ "PPWR-EPR-A44-2-APPLICATION-FILED@1.0.0": [
+  "derived.eprRegisterOperatingFirstMarketCount"
+ ],
+ "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY@1.0.0": [
+  "derived.eprAvailabilityUnderRegisterCount"
+ ],
+ "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED@1.0.0": [
+  "derived.eprApplicationCountryCount"
+ ],
+ "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED@1.0.0": [
+  "derived.eprReportingYearsDueCount"
+ ],
  "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED@1.0.0": [
   "derived.eprFirstMarketCount"
+ ],
+ "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED@1.1.0": [
+  "derived.eprRegisterOperatingFirstMarketCount"
  ],
  "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED@1.0.0": [
   "derived.eprRepresentativeRequiredCountryCount"
@@ -204,15 +306,30 @@
  "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM@2.1.0": [
   "derived.environmentalClaimCount"
  ],
+ "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM@1.0.0": [
+  "derived.environmentalClaimsStandingCount"
+ ],
  "PPWR-K1-A14-CLAIM-SCOPE-STATED@2.1.0": [
   "derived.environmentalClaimCount"
  ],
  "PPWR-K1-A24-1-EMPTY-SPACE@2.0.0": [
   "derived.exemptionArt24EmptySpaceApplies"
  ],
+ "PPWR-K1-A5-4-HEAVY-METALS-EXCEEDANCE-RECORDED@1.0.0": [
+  "derived.heavyMetalsLimitSatisfied"
+ ],
  "PPWR-K1-A5-4-HEAVY-METALS@3.0.0": [],
+ "PPWR-K1-A5-5A-PFAS-SINGLE-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": [
+  "derived.pfasSingleMaxPpb"
+ ],
+ "PPWR-K1-A5-5B-PFAS-SUM-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": [
+  "derived.pfasTargetedSumPpb"
+ ],
  "PPWR-K1-A5-5C-FLUORINE-PROOF-ON-REQUEST@1.0.0": [
   "derived.fluorineProofRequestedStated",
   "derived.totalFluorinePpm"
+ ],
+ "PPWR-K1-A5-5C-PFAS-TOTAL-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": [
+  "derived.pfasTotalPpm"
  ]
 }

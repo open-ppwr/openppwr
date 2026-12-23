@@ -99,6 +99,30 @@ export function computeApparentVolumeFeature({ assessment = null, at = new Date(
   return { state, exceptionA: a, exceptionB: b, count, reason: state === 'unexcepted' && beforeDate ? 'art_10_2_application_date_unresolved' : null };
 }
 
+// Annex IV, Part B: two statements an operator can record about a criterion that are themselves the finding, whatever else is missing.
+//   "all reduction opportunities with a given packaging material shall be investigated"   -> recorded as not investigated
+//   "substitution of one packaging material with another shall not be considered sufficient" -> reduction rests on substitution alone
+// A count of rows the operator states in these terms, read from the criteria of an assessment that stands on the day. It needs no file and no
+// complete record: a statement is a fact. null when no assessment stands or no criterion row exists; 0 only when all eight criteria are
+// recorded and none of them says so; a number of 1 or more as soon as one row says so (a gap in the other criteria does not hide it).
+export function computeMinimisationShortfalls({ assessment = null, criteria = [], at = new Date() } = {}) {
+  const day = dayOf(at);
+  const on = dateOnly(assessment?.assessedOn ?? null);
+  const none = { reductionNotInvestigatedCount: null, materialSubstitutionOnlyCount: null };
+  if (!assessment || on === null || on > day) return none;
+  const rows = statedBy(criteria, day).filter((row) => MINIMISATION_CRITERIA.includes(row.criterion));
+  if (!rows.length) return none;
+  const count = (field, bad, good) => {
+    const unmet = rows.filter((row) => row[field] === bad).length;
+    if (unmet > 0) return unmet;
+    return MINIMISATION_CRITERIA.every((criterion) => rows.some((row) => row.criterion === criterion && row[field] === good)) ? 0 : null;
+  };
+  return {
+    reductionNotInvestigatedCount: count('reductionOpportunitiesInvestigated', false, true),
+    materialSubstitutionOnlyCount: count('reliesOnMaterialSubstitutionOnly', true, false),
+  };
+}
+
 // Completeness of the record against Annex IV Part B and Article 10(4). `complete` is true or null, never false: an
 // incomplete record is UNKNOWN, not a failure, and `missing` names what is absent so that a gap can say it.
 //   acceptedEvidenceIds  the files that belong to THIS packaging and are accepted, clean and unexpired on the day. When given (an array or a Set),
@@ -142,6 +166,7 @@ export function computeMinimisation({ assessment = null, criteria = [], reusable
   return {
     ...completeness,
     apparentFeature: feature,
+    shortfalls: computeMinimisationShortfalls({ assessment: current, criteria, at }),
     weightExcessG: excess(packagingMassG, current?.minimumWeightG),
     volumeExcessCm3: excess(packagingVolumeCm3, current?.minimumVolumeCm3),
   };
@@ -152,5 +177,7 @@ export function minimisationInputs(result) {
     'derived.minimisationAssessmentComplete': result.complete,
     'derived.minimisationMissingElements': result.complete === true ? [] : result.missing,
     'derived.minimisationApparentFeatureUnexceptedCount': result.apparentFeature.count,
+    'derived.minimisationReductionNotInvestigatedCount': result.shortfalls?.reductionNotInvestigatedCount ?? null,
+    'derived.minimisationMaterialSubstitutionOnlyCount': result.shortfalls?.materialSubstitutionOnlyCount ?? null,
   };
 }

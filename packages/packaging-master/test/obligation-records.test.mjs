@@ -19,14 +19,14 @@ test('Article 18(7): 5 years for single-use, 10 years for reusable, 29 February 
 
 test('Article 18(7): importer retention - recorded and kept is true, a "no" is false, no record is null, no importer is count 0', () => {
   const good = { id: 'r1', importerOperatorId: 'I1', declarationCopyHeld: true, documentationAccessEnsured: true, retainUntil: '2035-03-01', keptUntil: '2035-03-01' };
-  assert.deepEqual(computeImporterRetention({ importerIds: ['I1'], records: [good] }), { count: 1, observed: true });
+  assert.deepEqual(computeImporterRetention({ importerIds: ['I1'], records: [good] }), { count: 1, activeCount: 1, observed: true });
   assert.equal(computeImporterRetention({ importerIds: ['I1'], records: [{ ...good, declarationCopyHeld: false }] }).observed, false);
   assert.equal(computeImporterRetention({ importerIds: ['I1'], records: [{ ...good, documentationAccessEnsured: false }] }).observed, false);
   assert.equal(computeImporterRetention({ importerIds: ['I1'], records: [{ ...good, keptUntil: '2032-01-01' }] }).observed, false, 'a shorter period is not the period');
   assert.equal(computeImporterRetention({ importerIds: ['I1'], records: [] }).observed, null, 'no record is unknown, never a pass');
   assert.equal(computeImporterRetention({ importerIds: ['I1', 'I2'], records: [good] }).observed, null, 'a second importer without a record keeps the question open');
   assert.equal(computeImporterRetention({ importerIds: ['I1', 'I2'], records: [{ ...good, declarationCopyHeld: false }] }).observed, false, 'a recorded no is not hidden by a missing record');
-  assert.deepEqual(computeImporterRetention({ importerIds: [], records: [good] }), { count: 0, observed: null });
+  assert.deepEqual(computeImporterRetention({ importerIds: [], records: [good] }), { count: 0, activeCount: 0, observed: null });
   assert.equal(computeImporterRetention({ importerIds: ['I1'], records: [{ ...good, id: 'r2', supersedesId: 'r1', declarationCopyHeld: true }, { ...good, declarationCopyHeld: false }] }).observed, true, 'a correction replaces the row it names');
 });
 

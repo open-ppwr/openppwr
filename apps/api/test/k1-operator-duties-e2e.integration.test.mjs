@@ -596,8 +596,18 @@ async function results() {
   return run;
 }
 
+// Version 2.0.0 of the four Article 7(1) rules reads the act of Article 7(8) and the plant averages; until that act is on record it answers
+// UNKNOWN by design. The PASS and FAIL of the categories are proven on the versions 1.x, so version 2.0.0 is withdrawn for the main runs
+// (the lifecycle change the product itself offers) and put back by its own test below.
+const A7_RULES = [R.A7A, R.A7B, R.A7C, R.A7D];
+async function setVersion2Lifecycle(status) {
+  await sql(`UPDATE rule_versions SET lifecycle_status = $1 WHERE tenant_id = $2 AND rule_id = ANY($3) AND version = '2.0.0'`, [status, tenantId, A7_RULES]);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM rule_versions WHERE tenant_id = $1 AND rule_id = ANY($2) AND version = '2.0.0' AND lifecycle_status = $3`, [tenantId, A7_RULES, status])).rows[0].n, 4, 'control: the four 2.0.0 rules exist and changed');
+}
+
 async function build() {
   {
+    await setVersion2Lifecycle('withdrawn');
     await seedShared();
     await seedArticle15Identification();
     await seedCorrectiveMeasures();
@@ -646,7 +656,9 @@ test('Article 15(5) and 15(6): identification and manufacturer details', async (
 });
 
 test('Article 15(8): a finding needs a recorded measure, and the authority has to be informed', async () => {
-  await expectOutcome('CM-PASS', R.CM_RECORDED, 'PASS', { 'derived.failingFindingCount': 1 });
+  // The incomplete substances record fails two rules of Article 5(1) since the content is read: the one that asks for an assessment on record
+  // and the one that names the defect. Two rules failing are two findings, each answered by the same measure.
+  await expectOutcome('CM-PASS', R.CM_RECORDED, 'PASS', { 'derived.failingFindingCount': 2 });
   // B4: identified and acted on before the product first saw the failure, and no earlier PASS: accepted.
   await expectOutcome('CM-EARLY', R.CM_RECORDED, 'PASS');
   // B4: a measure older than the last PASS of the rule does not close a later finding.
@@ -755,6 +767,24 @@ test('Article 7(1): four categories, each with its own minimum', async () => {
   // No plastic part: excluded. The beverage-bottle fact not stated: the category is not established.
   for (const rule of [R.A7A, R.A7B, R.A7C, R.A7D]) await expectOutcome('R7-NONE', rule, 'NOT_APPLICABLE', { 'derived.recycledContentCategory': 'excluded_no_plastic_part' });
   for (const rule of [R.A7A, R.A7B, R.A7C, R.A7D]) await expectOutcome('R7-UNK', rule, 'UNKNOWN', { 'derived.recycledContentCategory': null });
+});
+
+test('Article 7(1), version 2.0.0: UNKNOWN, with the act of Article 7(8) named as the missing input, while no act is on record', async () => {
+  await results();
+  await setVersion2Lifecycle('draft');
+  try {
+    const ids = ['R7A-OK', 'R7A-FAIL', 'R7B-OK', 'R7B-FAIL', 'R7C-OK', 'R7C-FAIL', 'R7D-OK', 'R7D-FAIL'];
+    const later = await assess('2030-06-01T12:20:00.000Z', ids);
+    for (const [id, rule] of [['R7A-OK', R.A7A], ['R7A-FAIL', R.A7A], ['R7B-OK', R.A7B], ['R7B-FAIL', R.A7B], ['R7C-OK', R.A7C], ['R7C-FAIL', R.A7C], ['R7D-OK', R.A7D], ['R7D-FAIL', R.A7D]]) {
+      const found = later.get(`${id}|${rule}`);
+      assert.ok(found, `no result for ${id} under ${rule}`);
+      assert.equal(found.ruleVersion, '2.0.0', `${id}: the newest version is the one in force`);
+      assert.equal(found.outcome, 'UNKNOWN', `${id} under ${rule}: ${JSON.stringify(found.trace)}`);
+      assert.ok(found.trace.some((entry) => entry.field === 'derived.recycledContentActDateReached71'), `${id}: the act of Article 7(8) is named`);
+    }
+  } finally {
+    await setVersion2Lifecycle('withdrawn');
+  }
 });
 
 test('every rule of Articles 5(1), 7(1), 11, 15 to 22 and 25 gave both PASS and FAIL on database data', async () => {

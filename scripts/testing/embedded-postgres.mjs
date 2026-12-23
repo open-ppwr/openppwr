@@ -279,7 +279,12 @@ async function runFormattedDdl(admin, template, values) {
   await admin.query(built.rows[0].ddl);
 }
 
-async function provisionPrincipals(admin) {
+// Passwords already handed to this process for a shared cluster, by port. Roles are cluster-global: a second database attached in the
+// same process (a test that compares two environments) must not re-draw the passwords, or the pools of the first lose the ability to open
+// a new connection after their idle ones are closed. A new process still draws its own, so no file inherits a password from another.
+const PASSWORDS_OF_THIS_PROCESS = new Map();
+
+async function provisionPrincipals(admin, sharedClusterPort) {
   // NOINHERIT does not prevent SET ROLE; only the absence of membership does. A membership left behind by a
   // previous file would therefore survive every attribute reset below.
   //
@@ -295,7 +300,8 @@ async function provisionPrincipals(admin) {
   for (const { granted, member } of memberships.rows) {
     await runFormattedDdl(admin, 'REVOKE %I FROM %I', [granted, member]);
   }
-  const passwords = new Map(PRINCIPALS.map((role) => [role, randomBytes(18).toString('hex')]));
+  const passwords = (sharedClusterPort !== undefined && PASSWORDS_OF_THIS_PROCESS.get(sharedClusterPort)) || new Map(PRINCIPALS.map((role) => [role, randomBytes(18).toString('hex')]));
+  if (sharedClusterPort !== undefined) PASSWORDS_OF_THIS_PROCESS.set(sharedClusterPort, passwords);
   for (const [role, password] of passwords) {
     const present = (await admin.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [role])).rowCount > 0;
     if (!present) await runFormattedDdl(admin, 'CREATE ROLE %I NOLOGIN', [role]);
@@ -344,7 +350,7 @@ async function attachDatabase({ port, adminPassword, database, clusterUrl, relea
   });
   let passwords;
   try {
-    passwords = await provisionPrincipals(admin);
+    passwords = await provisionPrincipals(admin, dropOnStop ? port : undefined);
   } catch (error) {
     // Fail atomic rather than leaving a half-provisioned database the caller thinks it can still use, and
     // without taking down a cluster that the files after this one still need.

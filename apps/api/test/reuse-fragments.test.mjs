@@ -14,7 +14,7 @@ import { computeReuseSystemObligations, reuseSystemInputs } from '../../../packa
 const read = async (name) => JSON.parse(await readFile(new URL(`../../../docs/examples/${name}`, import.meta.url), 'utf8'));
 const k1 = await read('ppwr-k1-rule-package.json');
 // The documentation rules of Articles 10(4) and 26(2) (review R1b) read inputs of the dossier loaders, not of these two calculations; they are proven in rules2.
-const LATER_RULES = new Set(['PPWR-ART10-4-MINIMISATION-DOCUMENTED', 'PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION']);
+const LATER_RULES = new Set(['PPWR-ART10-4-MINIMISATION-DOCUMENTED', 'PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION', 'PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED', 'PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY']);
 const subset = (prefixes) => ({ ...k1, rules: k1.rules.filter((rule) => !LATER_RULES.has(rule.ruleId) && prefixes.some((prefix) => rule.ruleId.startsWith(prefix))) });
 const reuse = subset(['PPWR-ART26-', 'PPWR-ART27-']);
 const minimisation = subset(['PPWR-ART10-']);

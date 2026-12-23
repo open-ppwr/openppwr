@@ -19,7 +19,7 @@ export const DOCS_DE = {
       p('Release-Images werden als ghcr.io/open-ppwr/openppwr veröffentlicht, mit der Version als Tag. Sie können ein Image ziehen oder es aus dem Release-Baum bauen und in OPENPPWR_IMAGE den gebauten Tag nennen.'),
       h('Schritte'),
       p('Bauen Sie das Image, kopieren Sie die Umgebungsvorlage und ersetzen Sie jeden Wert REPLACE_WITH_64_HEX_CHARACTERS durch einen eigenen Zufallswert; derselbe Wert in zwei Variablen gibt zwei verschiedenen Vertrauensgrenzen dasselbe Geheimnis. Setzen Sie OPENPPWR_IMAGE auf den soeben gebauten Tag. OPENPPWR_WORKER_TOKEN bleibt unverändert: das Worker-Credential entsteht erst mit dem Bootstrap.'),
-      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
+      code('docker build -t openppwr:1.4.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
       p('Starten Sie alles außer dem Worker. Der Start des gesamten Stacks in einem Befehl startet auch den Worker, und der Worker hat noch kein Credential: die Vorlage liefert REPLACE_AFTER_BOOTSTRAP, einen veröffentlichten Platzhalter, der beim Start abgelehnt und nicht akzeptiert wird. Unter restart: unless-stopped ergibt das eine Neustartschleife und keinen Container auf dem Weg zu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, dann der Worker'),

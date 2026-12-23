@@ -21,7 +21,8 @@ function uploadError(code, message, status = 422) {
 
 export function normalizeEvidenceFilename(input) {
   const value = String(input || '').normalize('NFKC').trim();
-  if (!value || value !== basename(value) || value.includes('..') || /[\x00-\x1f\x7f]/.test(value)) throw uploadError('EVIDENCE_FILENAME_INVALID', 'Filename is invalid.');
+  // Both separators are refused by name: `basename` treats a backslash as a separator only on Windows, and the server runs on Linux.
+  if (!value || /[\\/]/u.test(value) || value.includes('..') || /[\x00-\x1f\x7f]/.test(value)) throw uploadError('EVIDENCE_FILENAME_INVALID', 'Filename is invalid.');
   const extension = extname(value).toLowerCase();
   if (!allowed.has(extension)) throw uploadError('EVIDENCE_EXTENSION_INVALID', 'File extension is not allowed.');
   const stem = value.slice(0, -extension.length);

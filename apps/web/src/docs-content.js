@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '1.3.0';
+export const DOCS_LAST_VALIDATED = '1.4.0';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -40,7 +40,7 @@ export const DOCS_PAGES = [
       p('Release images are published as ghcr.io/open-ppwr/openppwr, with the version as the tag. You can pull one, or build the image from the release tree and point OPENPPWR_IMAGE at the tag you built.'),
       h('Steps'),
       p('Build the image, copy the environment template, and replace every REPLACE_WITH_64_HEX_CHARACTERS value with a distinct random value; reusing one across two variables gives two different trust boundaries the same secret. Set OPENPPWR_IMAGE to the tag you have just built. Leave OPENPPWR_WORKER_TOKEN as it is: the worker credential does not exist until bootstrap has issued it.'),
-      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
+      code('docker build -t openppwr:1.4.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
       p('Start everything except the worker. Starting the whole stack in one command also starts the worker, and the worker has no credential yet: the template ships REPLACE_AFTER_BOOTSTRAP, which is a published placeholder and is refused at startup rather than accepted. Under restart: unless-stopped that is a restart loop, not a container on its way to healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, then start the worker'),

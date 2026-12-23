@@ -1,5 +1,6 @@
 // Renders every localized marketing route in a real browser and asserts the expanded
 // content, SEO head tags and hreflang alternates are actually present in the DOM.
+import { browserPath } from '../testing/browser-path.mjs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -10,7 +11,7 @@ import { metaFor } from '../../apps/web/src/site-meta.js';
 // Bounded, because a teardown that cannot finish must not become the thing that hangs the gate.
 import { boundedStep } from '../testing/bounded-teardown.mjs';
 
-const edgePath='C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const edgePath = browserPath();
 const locales=['en','pl','de'];
 const routes=['home',...SITE_ROUTES,...LEGAL_ROUTES];
 let vite;

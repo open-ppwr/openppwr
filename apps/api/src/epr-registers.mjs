@@ -13,6 +13,7 @@
 // `append-only-register.mjs`.
 
 import { defineRegister, fail, operatorScope, packagingScope } from './append-only-register.mjs';
+import { REGISTRATION_STATES } from '../../../packages/packaging-master/src/epr-registration.mjs';
 
 export const PRODUCER_BASES = Object.freeze(['art_3_1_15_a', 'art_3_1_15_b', 'art_3_1_15_c', 'art_3_1_15_d', 'art_3_1_15_e']);
 export const FULFILMENT_MODES = Object.freeze(['individual', 'producer_responsibility_organisation']);
@@ -148,15 +149,42 @@ export const producerStatus = defineRegister({
     { name: 'proNationalIdentificationCode', column: 'pro_national_identification_code', type: 'text', max: 128, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
     { name: 'proAgreementValidFrom', column: 'pro_agreement_valid_from', ...PERIOD_BOUNDARY, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states the agreement period' },
     { name: 'proAgreementValidTo', column: 'pro_agreement_valid_to', ...PERIOD_BOUNDARY, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states the agreement period' },
+    // Migration 091: the state of the registration and the items of Annex IX, Part A, that no earlier column held.
+    { name: 'registrationState', column: 'registration_state', type: 'enum', values: REGISTRATION_STATES },
+    { name: 'appliedOn', column: 'applied_on', ...PAST_OR_TODAY },
+    { name: 'contactTelephone', column: 'contact_telephone', type: 'text', max: 64 },
+    { name: 'representativeTelephone', column: 'representative_telephone', type: 'text', max: 64 },
+    { name: 'proStreetAndNumber', column: 'pro_street_and_number', type: 'text', max: 300, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proPostalCode', column: 'pro_postal_code', type: 'text', max: 32, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proPlace', column: 'pro_place', type: 'text', max: 200, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proCountryCode', column: 'pro_country_code', type: 'country', appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proTelephone', column: 'pro_telephone', type: 'text', max: 64, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proWebAddress', column: 'pro_web_address', type: 'text', max: 500, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proEmail', column: 'pro_email', type: 'text', max: 320, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'proMandateReference', column: 'pro_mandate_reference', type: 'text', max: 300, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
+    { name: 'truthStatementOn', column: 'truth_statement_on', ...PAST_OR_TODAY, appliesWhen: isPro, notApplicableDetail: 'only a producer that entrusted a producer responsibility organisation states its details' },
     EVIDENCE,
   ],
   identity: ['countryCode'],
   originalKey: ['countryCode'],
-  auditFields: ['countryCode', 'basis', 'fulfilmentMode', 'registeredOn'],
+  auditFields: ['countryCode', 'basis', 'fulfilmentMode', 'registeredOn', 'registrationState', 'appliedOn'],
   filters: [{ param: 'countryCode', column: 'country_code', type: 'country' }],
   validate(values, { fail: failWith }) {
     if (values.registeredOn !== null && values.registrationNumber === null) {
       throw failWith('FIELD_REQUIRED', 'Field "registrationNumber" is required when "registeredOn" is stated.');
+    }
+    // Article 44(2) and (4): an application and a granted registration are different facts, and each state carries its own dates.
+    const state = values.registrationState;
+    if (state === 'registered') {
+      if (values.registeredOn === null) throw failWith('FIELD_REQUIRED', 'Field "registeredOn" is required when "registrationState" is registered.');
+      if (values.appliedOn !== null && values.appliedOn > values.registeredOn) throw failWith('PERIOD_INVALID', 'Field "appliedOn" is later than "registeredOn"; an application cannot follow the registration it led to.');
+    } else if (state === 'applied') {
+      if (values.appliedOn === null) throw failWith('FIELD_REQUIRED', 'Field "appliedOn" is required when "registrationState" is applied.');
+      if (values.registeredOn !== null || values.registrationNumber !== null) throw failWith('FIELD_NOT_APPLICABLE', 'Fields "registeredOn" and "registrationNumber" describe a granted registration; with the state applied none is granted yet.');
+    } else if (state === 'not_registered') {
+      if (values.appliedOn !== null || values.registeredOn !== null || values.registrationNumber !== null) throw failWith('FIELD_NOT_APPLICABLE', 'A producer recorded as not registered has no application date, registration date or registration number.');
+    } else if (values.appliedOn !== null) {
+      throw failWith('FIELD_REQUIRED', 'Field "registrationState" is required when "appliedOn" is stated.');
     }
     if (values.proAgreementValidFrom !== null && values.proAgreementValidTo !== null && values.proAgreementValidTo < values.proAgreementValidFrom) {
       throw failWith('PERIOD_INVALID', 'Field "proAgreementValidTo" is earlier than "proAgreementValidFrom"; an agreement cannot end before it starts.');

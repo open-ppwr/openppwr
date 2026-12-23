@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -121,7 +122,9 @@ test('storage paths cannot escape configured root', () => {
   const root = 'D:/synthetic/evidence';
   assert.match(resolveStoragePath(root, 'tenant/quarantine/file.pdf'), /file\.pdf$/);
   assert.throws(() => resolveStoragePath(root, '../outside.pdf'), { code: 'STORAGE_PATH_INVALID' });
-  assert.throws(() => resolveStoragePath(root, 'D:/outside.pdf'), { code: 'STORAGE_PATH_INVALID' });
+  // An absolute key, written as the platform writes one: `D:/` is a plain folder name on Linux and stays inside the root there.
+  assert.throws(() => resolveStoragePath(root, resolve(root, '..', 'outside.pdf')), { code: 'STORAGE_PATH_INVALID' });
+  assert.throws(() => resolveStoragePath(root, '/outside.pdf'), { code: 'STORAGE_PATH_INVALID' });
   assert.match(resolveTenantStoragePath(root, 'tenant-a', 'tenant-a/quarantine/file.pdf').target, /file\.pdf$/);
   assert.throws(() => resolveTenantStoragePath(root, 'tenant-a', 'tenant-b/quarantine/file.pdf'), { code: 'STORAGE_PATH_INVALID' });
   assert.throws(() => resolveTenantStoragePath(root, 'tenant-a', 'tenant-a/quarantine/nested/file.pdf'), { code: 'STORAGE_PATH_INVALID' });

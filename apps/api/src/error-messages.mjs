@@ -12,6 +12,8 @@
 // API error messages are not part of the dossier artefact and carry no marker (see the WS-I report).
 import { BULK_MESSAGES } from './bulk-messages.mjs';
 import { EPR_MESSAGES, EPR_REGISTER_PREFIXES } from './epr-messages.mjs';
+import { EPR_REGISTRATION_MESSAGES, EPR_REGISTRATION_REGISTER_PREFIXES } from './epr-registration-messages.mjs';
+import { PREPARED_ACTS_ERROR_MESSAGES, PREPARED_ACTS_REGISTER_PREFIXES } from './prepared-acts-texts.mjs';
 import { masterDataMessage, masterDataMessageCodes } from './master-data-messages.mjs';
 
 const messages={
@@ -332,7 +334,9 @@ export const REGISTER_PREFIXES=Object.freeze(['DEEMED_MANUFACTURER_FACT','MICRO_
   'PACKAGING_STATEMENT','ANNEX_VII_EXCLUSION','INNOVATIVE_NOTIFICATION','DIRECTIVE_2019_904_CLASSIFICATION','EPR_CHANGE_NOTIFICATION',
   // Registers of migrations 082-085 (`obligation-records-service.mjs`).
   'OWN_NAME_ARRANGEMENT','IMPORTER_RETENTION','RECIPIENT_COMPLETENESS','EPR_AUTHORISATION','EPR_AUTHORISATION_CHANGE',
-  ...EPR_REGISTER_PREFIXES]);
+  ...EPR_REGISTER_PREFIXES,
+  // Registers of migrations 090-096 (`epr-registration-*.mjs`, `prepared-acts-texts.mjs`).
+  ...EPR_REGISTRATION_REGISTER_PREFIXES, ...PREPARED_ACTS_REGISTER_PREFIXES]);
 const REGISTER_GENERIC={
   en:{FIELD_REQUIRED:'Field "{field}" is missing.',FIELD_INVALID:'Field "{field}" has a value that is not accepted.',FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',FIELD_NOT_APPLICABLE:'Field "{field}" does not apply to the other values of this record; it is recorded only together with the kind it belongs to.',DATE_INVALID:'Field "{field}" is not a calendar date in the form YYYY-MM-DD within the accepted range.',DATE_IN_FUTURE:'Field "{field}" is a date later than today. A record states what has happened, not what is planned.',PERIOD_INVALID:'Field "{field}" is earlier than the start of the period it ends.',SUPERSEDES_MISMATCH:'Field "{field}" names a record that does not exist or that concerns another packaging, operator or subject than this record.',ALREADY_SUPERSEDED:'That record has already been corrected; correct the record that replaced it.',ALREADY_RECORDED:'A record for this subject already exists. Correct it by naming it in "supersedesId" instead of adding a second one.',REFERENCE_NOT_FOUND:'Field "{field}" names a record that does not exist.',RECORD_SHAPE_INVALID:'The values of the request do not form a record this register accepts.',RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction is a new record naming the one it replaces.'},
   pl:{FIELD_REQUIRED:'Brakuje pola „{field}”.',FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',FIELD_NOT_APPLICABLE:'Pole „{field}” nie dotyczy pozostałych wartości tego zapisu; zapisuje się je tylko razem z rodzajem, do którego należy.',DATE_INVALID:'Pole „{field}” nie jest datą kalendarzową w postaci RRRR-MM-DD z dozwolonego zakresu.',DATE_IN_FUTURE:'Pole „{field}” jest datą późniejszą niż dziś. Zapis mówi o tym, co się wydarzyło, nie o tym, co zaplanowano.',PERIOD_INVALID:'Pole „{field}” jest wcześniejsze niż początek okresu, który kończy.',SUPERSEDES_MISMATCH:'Pole „{field}” wskazuje zapis, który nie istnieje albo dotyczy innego opakowania, podmiotu lub przedmiotu niż ten zapis.',ALREADY_SUPERSEDED:'Ten zapis został już poprawiony; popraw zapis, który go zastąpił.',ALREADY_RECORDED:'Zapis dla tego przedmiotu już istnieje. Popraw go, wskazując w „supersedesId”, zamiast dodawać drugi.',REFERENCE_NOT_FOUND:'Pole „{field}” wskazuje zapis, który nie istnieje.',RECORD_SHAPE_INVALID:'Wartości żądania nie tworzą zapisu, który ten rejestr przyjmuje.',RECORD_IMMUTABLE:'Tego zapisu nie można zmienić ani usunąć. Poprawka jest nowym zapisem wskazującym ten, który zastępuje.'},
@@ -453,7 +457,7 @@ const WAVE13_EXTRA={
   }
 };
 for(const locale of Object.keys(messages)){
-  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],BULK_MESSAGES[locale]);
+  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],EPR_REGISTRATION_MESSAGES[locale],PREPARED_ACTS_ERROR_MESSAGES[locale],BULK_MESSAGES[locale]);
   for(const code of masterDataMessageCodes()){messages[locale][code]=masterDataMessage(locale,code);}
 }
 // For these codes the English message raised by the service carries detail the template cannot (the reason,
@@ -483,6 +487,35 @@ Object.assign(messages.de,{
   IMPORTER_RETENTION_KEPT_UNTIL_BEFORE_PERIOD_END:'Das Feld „{field}” liegt vor dem Ende des Zeitraums nach Artikel 18 Absatz 7: 5 Jahre für Einwegverpackungen und 10 Jahre für wiederverwendbare Verpackungen ab dem Inverkehrbringen.',
   EPR_AUTHORISATION_DATES_DO_NOT_MATCH_STATUS:'Daten und Kennung passen nicht zum Status: „nicht beantragt” hat keine, „beantragt” nur das Antragsdatum, „erteilt” das Erteilungsdatum, nicht vor dem Antragsdatum.',
   EPR_AUTHORISATION_CHANGE_NOTIFICATION_DATE_DOES_NOT_MATCH_STATE:'Das Feld „{field}” passt nicht zum Stand der Mitteilung: „mitgeteilt” hat den Tag der Mitteilung, nicht vor der Änderung; „ausstehend” und „nicht erfolgt” haben kein Datum.',
+});
+
+// Codes of the working report (`working-report-service.mjs`). The report is not the dossier, and the messages say so where it matters.
+Object.assign(messages.en,{
+  BEVERAGE_SALES_DUPLICATE_IN_FILE:"The same country, year, class and measure occur on an earlier line of this file; a subject is recorded once.",
+  WORKING_REPORT_TIMED_OUT:"The PDF took longer than the time allowed. Make the report as JSON or CSV, or select fewer packaging records.",
+  WORKING_REPORT_RENDER_FAILED:"The PDF could not be drawn.",
+  WORKING_REPORT_FIELD_INVALID:'Field "{field}" has a value that is not accepted.',
+  WORKING_REPORT_FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',
+  WORKING_REPORT_TOO_LARGE:'The report would hold more rows than one report may. Select fewer packaging records or rules.',
+  WORKING_REPORT_BUSY:'Too many working reports are being made. Try again in a moment.',
+});
+Object.assign(messages.pl,{
+  BEVERAGE_SALES_DUPLICATE_IN_FILE:"Ten sam kraj, rok, klasa i miara występują już w wcześniejszym wierszu tego pliku; podmiot zapisuje się raz.",
+  WORKING_REPORT_TIMED_OUT:"Tworzenie PDF trwało dłużej niż dozwolony czas. Utwórz raport jako JSON lub CSV albo wybierz mniej opakowań.",
+  WORKING_REPORT_RENDER_FAILED:"Nie udało się narysować PDF.",
+  WORKING_REPORT_FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',
+  WORKING_REPORT_FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',
+  WORKING_REPORT_TOO_LARGE:'Raport zawierałby więcej wierszy, niż może zawierać jeden raport. Wybierz mniej opakowań albo reguł.',
+  WORKING_REPORT_BUSY:'Powstaje zbyt wiele raportów roboczych. Spróbuj za chwilę.',
+});
+Object.assign(messages.de,{
+  BEVERAGE_SALES_DUPLICATE_IN_FILE:"Dieselbe Kombination aus Land, Jahr, Klasse und Maß steht bereits in einer früheren Zeile dieser Datei; ein Gegenstand wird nur einmal erfasst.",
+  WORKING_REPORT_TIMED_OUT:"Das PDF benötigte mehr als die erlaubte Zeit. Erstellen Sie den Bericht als JSON oder CSV oder wählen Sie weniger Verpackungen.",
+  WORKING_REPORT_RENDER_FAILED:"Das PDF konnte nicht erstellt werden.",
+  WORKING_REPORT_FIELD_INVALID:'Das Feld „{field}” hat einen Wert, der nicht angenommen wird.',
+  WORKING_REPORT_FIELD_UNKNOWN:'Das Feld „{field}” wird von diesem Endpunkt nicht angenommen.',
+  WORKING_REPORT_TOO_LARGE:'Der Bericht enthielte mehr Zeilen, als ein Bericht enthalten darf. Wählen Sie weniger Verpackungen oder Regeln.',
+  WORKING_REPORT_BUSY:'Es werden zu viele Arbeitsberichte erstellt. Versuchen Sie es gleich erneut.',
 });
 
 export function errorMessageTemplate(locale,code){return messages[locale]?.[code];}

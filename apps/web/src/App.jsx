@@ -16,6 +16,7 @@ import { Locked, lockOf } from './Locked.jsx';
 import { RegistersPanel } from './Registers.jsx';
 import { ExchangePanel } from './Exchange.jsx';
 import { ReadinessNotice } from './Readiness.jsx';
+import { workingReportFileName, workingReportRequest } from './working-report-logic.js';
 import { gapAnchor, readinessOf } from './readiness-logic.js';
 import { FixLinks, MissingCell, ReasonCell, ResultsPanel, RuleCell } from './ResultsPanel.jsx';
 import { acceptsRecycledPatch, ruleIndex } from './results-logic.js';
@@ -369,6 +370,18 @@ export function CommunityWorkbench({initialLocale}){
     URL.revokeObjectURL(link.href);
     return {downloaded:artifactFilename(artifact.artifactType),bytes:artifact.sizeBytes,sha256:artifact.sha256};
   });
+  // The working report: incomplete by name, never a dossier. Routed through act() like every other download, so a refusal is shown.
+  const downloadWorkingReport=(format,filters={})=>act(t('wrTitle'),async()=>{
+    const response=await fetchOrNetworkError('/v1/working-reports',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(workingReportRequest({format,locale,packagingId:filters?.packagingId,ruleId:filters?.ruleId}))});
+    if(!response.ok)await parseResponse(response);
+    const blob=await response.blob();
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download=workingReportFileName(response.headers.get('content-disposition'),format);
+    document.body.append(link);link.click();link.remove();
+    URL.revokeObjectURL(link.href);
+    return {downloaded:link.download,bytes:blob.size};
+  });
   const build=useBuildInfo();
   const [auditResult,setAuditResult]=useState(null);
   // The result is stated in the user's language, with the evidence that makes it checkable: how many
@@ -581,7 +594,7 @@ export function CommunityWorkbench({initialLocale}){
           <Locked t={t} id="load-rule-package" lock={lock({permission:needs('rules:manage'),precondition:!rulePackagePayload&&'lockNeedsPayload'})} onClick={submitRulePackage}>{t('loadRulePackage')}</Locked></>}
         </section>
         <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&assessment.status==='NO_RULES_IN_FORCE'&&<p className="table-empty" data-testid="assessment-no-rules" role="status">{t('assessmentNoRules')}</p>}{assessment&&assessment.status!=='NO_RULES_IN_FORCE'&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}
-          <ResultsPanel onOpenExchange={openExchange} key={identity?.actorId||'signed-out'} locale={locale} ready={ready} canRead={canRead} api={api} busy={busy} rules={ruleLookup} ensureRules={ensureRules} onOpenRegister={openRegister} onGoStep={goStep}/></section>
+          <ResultsPanel onOpenExchange={openExchange} key={identity?.actorId||'signed-out'} locale={locale} ready={ready} canRead={canRead} api={api} busy={busy} rules={ruleLookup} ensureRules={ensureRules} onOpenRegister={openRegister} onGoStep={goStep} onDownloadWorkingReport={downloadWorkingReport}/></section>
         <section id="gaps"><SectionHead number="05" title={t('gapsTitle')} help={t('gapsHelp')}/>
           <div className="form-grid">
             <label>{t('owner')}<input data-testid="gap-owner" value={ownerId} onChange={(event)=>{setOwnerId(event.target.value);setOwnerEdited(true);}}/></label>
@@ -632,7 +645,7 @@ export function CommunityWorkbench({initialLocale}){
               READY_FOR_REVIEW_BLOCKED while any blocking gap is open. The client cannot know that in
               advance without asking, so the expectation is set here and the refusal itself is now
               explained in the user's language rather than as a generic conflict. */}
-          <small className="field-help">{t('freezeBlockedNote')}</small>{activity?.kind==='error'&&activity.label===t('freeze')&&<ReadinessNotice locale={locale} readiness={readinessOf(activity.result)}/>}{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
+          <small className="field-help">{t('freezeBlockedNote')}</small>{activity?.kind==='error'&&activity.label===t('freeze')&&<ReadinessNotice locale={locale} readiness={readinessOf(activity.result)} ready={ready} canRead={canRead} busy={busy} onDownloadWorkingReport={downloadWorkingReport}/>}{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
           <div className="artifact-meta">
             <strong>{artifactLabel(t,artifact.artifactType)}</strong>
             <small>{artifactFilename(artifact.artifactType)} · {formatBytes(artifact.sizeBytes)}{artifact.sha256?` · SHA-256 ${artifact.sha256.slice(0,12)}…`:''}</small>

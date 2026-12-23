@@ -10,6 +10,8 @@ import { enumLabel, translate } from './i18n.js';
 import { REGISTER_BY_ID } from './registers-spec.js';
 import { articleOf, daysSinceIdentified, explanationLines, knownRegisters, missingInputDetails, missingItems, offsetOf, ruleStanding, targetsFor, withQuery } from './results-logic.js';
 import { pagePath } from './paging.js';
+import { WorkingReportPanel } from './WorkingReportPanel.jsx';
+import { workingReportFiltered } from './working-report-logic.js';
 
 export const RESULTS_PAGE_SIZE = 25;
 const OUTCOMES = ['PASS', 'FAIL', 'UNKNOWN', 'NOT_APPLICABLE'];
@@ -59,7 +61,7 @@ export function RuleCell({ locale, row, rules }) {
   return <div><code>{row.rule_id}</code>{article && <small> · {article}</small>}{standing && <> <span className="badge" data-testid="rule-standing" data-standing={standing} title={translate(locale, 'rdStandingHelp')}>{translate(locale, `rdStanding_${standing}`)}</span></>}</div>;
 }
 
-export function ResultsPanel({ locale, ready, canRead, api, busy, rules, ensureRules, onOpenRegister, onGoStep, onOpenExchange }) {
+export function ResultsPanel({ locale, ready, canRead, api, busy, rules, ensureRules, onOpenRegister, onGoStep, onOpenExchange, onDownloadWorkingReport }) {
   const t = useCallback((key) => translate(locale, key), [locale]);
   const [draft, setDraft] = useState({ packagingId: '', ruleId: '', outcome: '', current: true });
   const [applied, setApplied] = useState(draft);
@@ -110,6 +112,7 @@ export function ResultsPanel({ locale, ready, canRead, api, busy, rules, ensureR
       <Locked t={t} id="load-results" lock={lock} onClick={apply}>{loadedOnce ? t('resultsApply') : t('loadResults')}</Locked>
       <Locked t={t} id="clear-results" className="quiet" lock={lock} onClick={clear}>{t('resultsClear')}</Locked>
     </div>
+    {onDownloadWorkingReport && <WorkingReportPanel locale={locale} ready={ready} canRead={canRead} busy={busy} filtered={workingReportFiltered(applied)} onDownload={(format) => onDownloadWorkingReport(format, applied)} testId="working-report-results" />}
     {error && <p className="table-empty" role="alert" data-testid="results-error">{translate(locale, 'regErrReadTitle')}</p>}
     {rows && rows.length === 0 && <p className="table-empty" role="status" data-testid="results-empty">{t('resultsEmpty')}</p>}
     {rows && rows.length > 0 && <div className="table-wrap" role="region" tabIndex={0} aria-label={t('resultsTitle')}><table data-testid="results-table"><thead><tr>

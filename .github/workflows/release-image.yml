@@ -9,16 +9,16 @@ on:
         default: false
 permissions: {}
 concurrency:
-  group: community-image-1.3.0
+  group: community-image-1.4.0
   cancel-in-progress: false
 env:
   # The image tag is the bare SemVer, because scripts/release/validate-release-ref.mjs treats
   # ghcr.io/open-ppwr/openppwr:<package.json version> as the one accepted release reference. The Git tag
   # carries the "v" prefix so it falls under the planned refs/tags/v* ruleset. Both are stated explicitly
   # here rather than derived, so a mismatch is visible in review instead of at publication time.
-  OPENPPWR_VERSION: 1.3.0
-  OPENPPWR_RELEASE_TAG: v1.3.0
-  OPENPPWR_IMAGE: ghcr.io/open-ppwr/openppwr:1.3.0
+  OPENPPWR_VERSION: 1.4.0
+  OPENPPWR_RELEASE_TAG: v1.4.0
+  OPENPPWR_IMAGE: ghcr.io/open-ppwr/openppwr:1.4.0
 jobs:
   validate-inputs:
     runs-on: ubuntu-latest
@@ -117,7 +117,7 @@ jobs:
         id: meta
         with:
           images: ghcr.io/open-ppwr/openppwr
-          tags: type=raw,value=1.3.0
+          tags: type=raw,value=1.4.0
           # Pinned here rather than left to be derived, because `labels:` on the build step below
           # overrides every LABEL in the Dockerfile. Left to itself, metadata-action fills these from
           # the GitHub repository's own title, description and licence fields -- so the published
@@ -193,8 +193,8 @@ jobs:
         with:
           image: ${{ steps.meta.outputs.tags }}
           format: spdx-json
-          output-file: artifacts/supply-chain/openppwr-1.3.0.spdx.json
-          artifact-name: openppwr-1.3.0.spdx.json
+          output-file: artifacts/supply-chain/openppwr-1.4.0.spdx.json
+          artifact-name: openppwr-1.4.0.spdx.json
           syft-version: v1.44.0
           upload-artifact: false
           upload-release-assets: false
@@ -203,8 +203,8 @@ jobs:
         with:
           image: ${{ steps.meta.outputs.tags }}
           format: cyclonedx-json
-          output-file: artifacts/supply-chain/openppwr-1.3.0.cyclonedx.json
-          artifact-name: openppwr-1.3.0.cyclonedx.json
+          output-file: artifacts/supply-chain/openppwr-1.4.0.cyclonedx.json
+          artifact-name: openppwr-1.4.0.cyclonedx.json
           syft-version: v1.44.0
           upload-artifact: false
           upload-release-assets: false
@@ -247,7 +247,7 @@ jobs:
         with:
           subject-name: ghcr.io/open-ppwr/openppwr
           subject-digest: ${{ steps.publish.outputs.digest }}
-          sbom-path: artifacts/supply-chain/openppwr-1.3.0.spdx.json
+          sbom-path: artifacts/supply-chain/openppwr-1.4.0.spdx.json
           push-to-registry: true
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
         if: inputs.publish
@@ -282,7 +282,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.3.0-supply-chain
+          name: openppwr-1.4.0-supply-chain
           path: artifacts/supply-chain
           if-no-files-found: error
           retention-days: 30
@@ -526,7 +526,7 @@ jobs:
       - name: Upload mirror evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.3.0-dockerhub-mirror
+          name: openppwr-1.4.0-dockerhub-mirror
           path: artifacts/mirror
           if-no-files-found: error
           retention-days: 30
@@ -557,7 +557,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.3.0-dockerhub-mirror-failure
+          name: openppwr-1.4.0-dockerhub-mirror-failure
           path: artifacts/mirror-failure
           if-no-files-found: warn
           retention-days: 30
@@ -617,7 +617,7 @@ jobs:
       - name: Upload release evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: openppwr-1.3.0-release-evidence
+          name: openppwr-1.4.0-release-evidence
           path: artifacts/release
           if-no-files-found: error
           retention-days: 30

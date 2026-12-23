@@ -10,10 +10,16 @@ import { registerDerogationFactsRoutes } from './derogation-facts-service.mjs';
 import { registerObligationRecordsRoutes } from './obligation-records-service.mjs';
 import { registerMasterDataRoutes } from './master-data-routes.mjs';
 import { registerEprRoutes } from './epr-routes.mjs';
+import { registerEprRegistrationRoutes } from './epr-registration-routes.mjs';
+import { registerCompostabilityRoutes } from './compostability-service.mjs';
+import { registerRecycledContentPlantsRoutes } from './recycled-content-plants-service.mjs';
+import { registerReuseCountsRoutes } from './reuse-counts-service.mjs';
+import { registerActCriteriaRoutes } from './act-criteria-service.mjs';
 import { registerMinimisationRoutes } from './minimisation-service.mjs';
 import { registerReuseSystemsRoutes } from './reuse-systems-service.mjs';
 import { registerReuseTargetsRoutes } from './reuse-targets-service.mjs';
 import { registerSiteDutiesRoutes } from './site-duties-service.mjs';
+import { registerWorkingReportRoutes } from './working-report-service.mjs';
 
 export const ROUTE_MODULES = Object.freeze([
   registerEprRoutes,
@@ -25,4 +31,10 @@ export const ROUTE_MODULES = Object.freeze([
   registerObligationRecordsRoutes,
   registerBulkRoutes,
   registerMasterDataRoutes,
+  registerWorkingReportRoutes,
+  registerEprRegistrationRoutes,
+  registerCompostabilityRoutes,
+  registerRecycledContentPlantsRoutes,
+  registerReuseCountsRoutes,
+  registerActCriteriaRoutes,
 ]);

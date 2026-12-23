@@ -58,14 +58,16 @@ set -eu
 # ---------------------------------------------------------------------------------------------
 
 REPO_URL="${OPENPPWR_VERIFY_REPO_URL:-https://github.com/open-ppwr/openppwr.git}"
-TAG="${OPENPPWR_VERIFY_TAG:-v1.3.0}"
+TAG="${OPENPPWR_VERIFY_TAG:-v1.4.0}"
 EXPECT_COMMIT="${OPENPPWR_VERIFY_EXPECT_COMMIT:-}"
 EXPECT_FILE_COUNT="${OPENPPWR_VERIFY_EXPECT_FILE_COUNT:-}"
-MANIFEST_PATH="${OPENPPWR_VERIFY_MANIFEST_PATH:-docs/release/PUBLIC_RELEASE_MANIFEST_1_3_0.json}"
+MANIFEST_PATH="${OPENPPWR_VERIFY_MANIFEST_PATH:-docs/release/PUBLIC_RELEASE_MANIFEST_1_4_0.json}"
 GHCR_IMAGE="${OPENPPWR_VERIFY_GHCR_IMAGE:-ghcr.io/open-ppwr/openppwr}"
 HUB_IMAGE="${OPENPPWR_VERIFY_HUB_IMAGE:-docker.io/openppwr/openppwr}"
 IMAGE_TAG="${OPENPPWR_VERIFY_IMAGE_TAG:-}"
-FORBIDDEN_TAGS="${OPENPPWR_VERIFY_FORBIDDEN_TAGS:-1 latest 1.3 v1.3.0}"
+# Tags that move are never published: the major, the minor, `latest` and the v-form, all derived from the release tag.
+BARE_VERSION="${TAG#v}"
+FORBIDDEN_TAGS="${OPENPPWR_VERIFY_FORBIDDEN_TAGS:-latest ${BARE_VERSION%%.*} ${BARE_VERSION%.*} ${TAG}}"
 SMOKE_PORT="${OPENPPWR_VERIFY_SMOKE_PORT:-18080}"
 WORK_DIR="${OPENPPWR_VERIFY_WORK_DIR:-}"
 SKIP_REGISTRY=0

@@ -1,6 +1,7 @@
 import { exchangeCopy } from './exchange-copy.js';
 import { factsCopy } from './facts-copy.js';
 import { readinessCopy } from './readiness-copy.js';
+import { workingReportCopy } from './working-report-copy.js';
 import { registerCopy } from './registers-copy.js';
 import { resultsCopy } from './results-copy.js';
 export const DEFAULT_LOCALE='en';
@@ -656,6 +657,7 @@ for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],resultsCopy
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],exchangeCopy[locale]);
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],factsCopy[locale]);
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],readinessCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],workingReportCopy[locale]);
 
 // Localizes a column name or enum value, falling back to the raw value only when no translation
 // exists — which the i18n gate treats as a defect rather than an acceptable outcome.

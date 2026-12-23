@@ -1,0 +1,225 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "rules": [
+    {
+      "ruleId": "PPWR-EPR-A44-2-APPLICATION-FILED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(2): \"Producers shall be obliged to register in the register referred to in paragraph 1 of this Article in each Member State where they make packaging or packaged products available on the territory of the Member State for the first time\" \"by submitting an application for registration to the competent authority responsible for the register\". Applies from 12 August 2026 (Article 71). Check: in every Member State of first making available whose register works on the day, the producer states that it applied or that it is registered; a producer that states it has not applied is a violation; a producer with no state recorded is UNKNOWN. An application is enough for this paragraph; the registration itself is the subject of paragraph 4 and of its own rule. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations \"shall be met by that organisation, unless otherwise specified by the Member State\": a producer with a recorded agreement valid on the day is outside the rule, and what a Member State specified is not modelled. Scope not modelled: Article 44(2) also covers producers that unpack packaged products without being end users; this rule reads only the first making available of packaging or packaged products, and nothing here says that an unpacking duty is met or not. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprRegisterOperatingFirstMarketCount",
+        "derived.eprRegistrationNotAppliedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "register-works-first-market",
+            "input": "derived.eprRegisterOperatingFirstMarketCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-filed",
+          "input": "derived.eprRegistrationNotAppliedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_2.application_filed"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_2.application_filed"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(4): \"Producers shall not make available packaging or packaged products on the territory of a Member State for the first time\" \"if they or, where applicable, in accordance with Article 45, their authorised representatives for the extended producer responsibility are not registered in that Member State\". Applies from 12 August 2026 (Article 71). Check: in every Member State whose register worked on the day of the first making available, the registration (not the application) is dated on or before that day; an application only, or a producer that states it is not registered, is a violation; a first making available that lies ahead of the day of the assessment, or that precedes the day the register began, is outside the rule. The registration of an authorised representative is recorded on the status of the producer it represents. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations \"shall be met by that organisation, unless otherwise specified by the Member State\": a producer with a recorded agreement valid on the day is outside the rule, and what a Member State specified is not modelled. Scope not modelled: Article 44(2) also covers producers that unpack packaged products without being end users; this rule reads only the first making available of packaging or packaged products, and nothing here says that an unpacking duty is met or not. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprAvailabilityUnderRegisterCount",
+        "derived.eprMadeAvailableWhileUnregisteredCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "first-availability-under-register",
+            "input": "derived.eprAvailabilityUnderRegisterCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-before-availability",
+          "input": "derived.eprMadeAvailableWhileUnregisteredCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_4.registered_before_availability"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_4.registered_before_availability"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(5): \"The application for registration shall include the information to be provided in accordance with Part A of Annex IX.\" Applies from 12 August 2026 (Article 71). Check: for every Member State in which the producer states that it applied or is registered, every item of Annex IX, Part A, point 1 is recorded (name, address, web address, e-mail address and a single contact point of the producer; the national identification code and the tax identification number; how the producer meets its responsibilities under Article 45), and, where an authorised representative is mandated, its name, address, telephone and e-mail address, and, where a producer responsibility organisation is entrusted, the items of point 2 and the certificate of the organisation as a usable stored file. The telephone number and the brand names of point 1(a) are named \"if any\" and \"if available\" and never block. The answer is PASS or UNKNOWN with the missing items named, never FAIL: a missing item is a gap to fill, and the product cannot tell what was submitted to a register. Additional information a Member State may request is not evaluated. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations may be met by that organisation unless the Member State specified otherwise; this rule does not read an agreement with an organisation and does not take such a producer out of the rule, so the state the producer itself recorded is judged as recorded. What a Member State specified is not modelled. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "5",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprApplicationCountryCount",
+        "derived.eprApplicationInformationComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "application-recorded",
+            "input": "derived.eprApplicationCountryCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-information-complete",
+          "input": "derived.eprApplicationInformationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_5.application_information_complete"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_5.application_information_complete"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED",
+      "version": "1.0.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(7): the producer or, where applicable, its authorised representative or the producer responsibility organisation \"shall submit the information set out in Part B, point 1, of Annex IX to the competent authority responsible for the register, by 1 June for each full preceding calendar year\". Applies from 12 August 2026 (Article 71). Check: for each full calendar year of registration whose 1 June has passed (the later of the day of registration and the day the register began is on or before 1 January of the year), a report of either kind of Annex IX, Part B (point 1, or the simplified point 2 for under 10 tonnes) is recorded as submitted on or before 1 June of the following year; a report recorded as submitted later, or as not submitted, is a violation; a year with no statement is UNKNOWN. The day 1 June itself is on time. Who submits, as national law stipulates, is recorded and not decided here. Not tested: the content of the report, an audit by independent auditors, the quarterly reporting a Member State may require. The registers of Article 44(1) work only where a person recorded, with a source and its date, that the register of that Member State works (national_producer_register_facts, migration 090); a Member State with no such fact is UNKNOWN, a Member State recorded as not working or not yet working on the day of the assessment is outside the rule, never a failure. Each Member State is judged on its own: a violation recorded in one Member State stands next to a Member State that cannot be determined, and a Member State that is fine does not make an undetermined one fine. The implementing act of Article 44(14) is not adopted; nothing here is a national format and nothing says that a register accepted anything. Where a producer entrusted a producer responsibility organisation, the obligations may be met by that organisation unless the Member State specified otherwise; this rule does not read an agreement with an organisation and does not take such a producer out of the rule, so the state the producer itself recorded is judged as recorded. What a Member State specified is not modelled. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprReportingYearsDueCount",
+        "derived.eprAnnualReportsLateOrMissingCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "report-years-due",
+            "input": "derived.eprReportingYearsDueCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "annual-reports-submitted",
+          "input": "derived.eprAnnualReportsLateOrMissingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_7.annual_report_submitted"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_7.annual_report_submitted"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED",
+      "version": "1.1.0",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(12): the producer, its authorised representative for the extended producer responsibility or the producer responsibility organisation \"shall, without undue delay, notify the competent authority of any changes to the information contained in the registration\". Applies from 12 August 2026 (Article 71). The text sets no number of days. New in version 1.1.0: only a change stated for a Member State in which the producer states that it is REGISTERED counts (an application has no registration whose information could change); a change in a Member State whose registration state is not recorded is UNKNOWN. Check: every such change has a notification dated on or after it (PASS); a change with no notification day is UNKNOWN, never a failure, because no day makes an absent notification late. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "12",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprRegisteredChangeCount",
+        "derived.eprRegisteredChangesNotified"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "packagingTypes": [],
+        "inputConditions": [
+          {
+            "id": "registered-change-stated",
+            "input": "derived.eprRegisteredChangeCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-changes-notified",
+          "input": "derived.eprRegisteredChangesNotified",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_12.changes_notified"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_12.changes_notified"
+      ]
+    }
+  ]
+}

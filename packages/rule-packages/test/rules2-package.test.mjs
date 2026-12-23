@@ -85,7 +85,7 @@ test('the old versions of the five changed rules are untouched and still the one
   assert.equal(at('2026-12-21').get('PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE'), '1.0.0');
   assert.equal(at('2026-12-22').get('PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE'), '2.0.0');
   assert.equal(at('2030-01-01').get('PPWR-K1-A24-1-EMPTY-SPACE'), '2.0.0');
-  assert.equal(at('2030-01-01').get('PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC'), '1.1.0');
+  assert.equal(at('2030-01-01').get('PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC'), '2.0.0', 'version 2.0.0 (recycled content per plant and year) replaces 1.1.0 from the same day');
 });
 
 test('A-L7: a recorded exemption ground makes the rule NOT_APPLICABLE; no record leaves the duty as before; the ground of 15(9) leaves the notification alone', () => {

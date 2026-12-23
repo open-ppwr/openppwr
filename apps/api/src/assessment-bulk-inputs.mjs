@@ -346,6 +346,7 @@ export async function loadObligationRecordInputsForRun(client, tenantId, package
       'derived.art1512SupplierHoldsManufacturerRole': supplier.assigned,
       'derived.importerRetentionImporterCount': importer.count,
       'derived.importerRetentionObserved': importer.observed,
+      'derived.importerRetentionActiveCount': importer.activeCount,
       'derived.recipientSupplierCount': recipients.count,
       'derived.recipientsCompleteStated': recipients.complete,
     });

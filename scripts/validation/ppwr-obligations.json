@@ -658,7 +658,8 @@
           "substance-entries"
         ],
         "ruleIds": [
-          "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT"
+          "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT",
+          "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-DEFECT-RECORDED"
         ],
         "computedInputs": [],
         "evidenceTypes": [
@@ -756,7 +757,8 @@
           "heavy-metal-derogation-facts"
         ],
         "ruleIds": [
-          "PPWR-K1-A5-4-HEAVY-METALS"
+          "PPWR-K1-A5-4-HEAVY-METALS",
+          "PPWR-K1-A5-4-HEAVY-METALS-EXCEEDANCE-RECORDED"
         ],
         "computedInputs": [
           "heavyMetalsSumMgPerKg"
@@ -833,7 +835,10 @@
         "ruleIds": [
           "PPWR-K1-A5-5A-PFAS-SINGLE",
           "PPWR-K1-A5-5B-PFAS-SUM",
-          "PPWR-K1-A5-5C-PFAS-TOTAL"
+          "PPWR-K1-A5-5C-PFAS-TOTAL",
+          "PPWR-K1-A5-5A-PFAS-SINGLE-AT-OR-ABOVE-LIMIT-RECORDED",
+          "PPWR-K1-A5-5B-PFAS-SUM-AT-OR-ABOVE-LIMIT-RECORDED",
+          "PPWR-K1-A5-5C-PFAS-TOTAL-AT-OR-ABOVE-LIMIT-RECORDED"
         ],
         "computedInputs": [],
         "evidenceTypes": [
@@ -1430,20 +1435,28 @@
         }
       ],
       "status": "AWAITING_ACT",
-      "rationale": "The same method of calculation governs the 2040 shares. No rule models them.",
-      "productDoes": "Records the same data as for Article 7(1). The 2040 shares are not compared.",
+      "rationale": "The same method of calculation governs the 2040 shares, which wait for the implementing act of Article 7(8).",
+      "productDoes": "Records the same data as for Article 7(1) and the average per manufacturing plant and calendar year of the recorded production. Four draft rules compare that average with the percentage of the category; the result is UNKNOWN while the average or the act is missing.",
       "gaps": [],
-      "limits": [],
-      "noRuleReason": "The 2040 shares are not modelled; the method that governs them waits for the act of Article 7(8), and the rules of Article 7(1) state that they do not cover paragraph 2.",
+      "limits": [
+        "The rules are drafts without legal review; the percentages are the ones in the text of paragraph 2, and the method waits for the act."
+      ],
+      "noRuleReason": null,
       "required": {
         "schema": [],
         "apiRoutes": [],
         "uiRegisters": [],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
+          "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
+          "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
+          "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC"
+        ],
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
-      }
+      },
+      "thresholdInText": "Article 7(2): \"(a) 50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 65 % for single-use plastic beverage bottles; (d) 65 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph\"."
     },
     {
       "id": "PPWR-A07-3",
@@ -1620,15 +1633,18 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The formats and the date are in the text; the criterion is \"the standard for composting\", and no harmonised standard exists under this Regulation.",
-      "productDoes": "Nothing: the product does not record that a packaging is one of these formats.",
+      "productDoes": "Records which packaging is one of the formats of paragraph 1 and the statements about industrial and home composting. Two draft rules read those records; the standard they refer to does not exist, so no result is a verdict of conformity.",
       "gaps": [],
       "limits": [],
-      "noRuleReason": "The criterion is a harmonised standard that does not exist; EN 13432 gives no presumption of conformity under this Regulation.",
+      "noRuleReason": null,
       "required": {
         "schema": [],
         "apiRoutes": [],
         "uiRegisters": [],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE",
+          "PPWR-ART9-1-HOME-COMPOSTABLE"
+        ],
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
@@ -1698,15 +1714,17 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "What has to be demonstrated waits for the standard and for the acts of Article 6.",
-      "productDoes": "Nothing specific to compostability; the technical documentation has a free-text field for assessments.",
+      "productDoes": "Records the compostability statements and the documentation of Annex VII; one draft rule checks that the documentation is recorded, not that it is sufficient.",
       "gaps": [],
       "limits": [],
-      "noRuleReason": "What has to be demonstrated is supplied by a standard and acts that do not exist.",
+      "noRuleReason": null,
       "required": {
         "schema": [],
         "apiRoutes": [],
         "uiRegisters": [],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION"
+        ],
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
@@ -1782,7 +1800,9 @@
           "minimisation-result"
         ],
         "ruleIds": [
-          "PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE"
+          "PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE",
+          "PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED",
+          "PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2502,7 +2522,8 @@
           "claims-reviews"
         ],
         "ruleIds": [
-          "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM"
+          "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM",
+          "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM"
         ],
         "computedInputs": [],
         "evidenceTypes": [
@@ -7194,7 +7215,8 @@
           "epr-rule-inputs"
         ],
         "ruleIds": [
-          "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED"
+          "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED",
+          "PPWR-EPR-A44-2-APPLICATION-FILED"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -7233,10 +7255,10 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "It is the same fact as Article 44(2) read as a ban, and waits for the same registers.",
-      "productDoes": "The count of first markets without a recorded registration (Article 44(2)) is shown; nothing blocks a market entry.",
+      "productDoes": "A draft rule reads the recorded registration against the first market entry; nothing blocks a market entry.",
       "gaps": [],
       "limits": [],
-      "noRuleReason": "The ban rests on the register of Article 44, which waits for an act that is not adopted; the fact it turns on is counted by the rule of Article 44(2).",
+      "noRuleReason": null,
       "required": {
         "schema": [
           {
@@ -7257,7 +7279,9 @@
         "uiRegisters": [
           "epr-status"
         ],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY"
+        ],
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
@@ -7289,10 +7313,10 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The list of Part A is in the text; the format of the application is in the pending act.",
-      "productDoes": "Records, per operator and Member State, the brand names, national identification code, tax identification number, the way the responsibility is fulfilled and the producer responsibility organisation with the period of the agreement.",
+      "productDoes": "Records the information of Part A per operator and Member State; a draft rule checks that it is recorded, not that it is correct.",
       "gaps": [],
       "limits": [],
-      "noRuleReason": "The format of the application is supplied by an act that is not adopted; the fields of Part A are recorded as data.",
+      "noRuleReason": null,
       "required": {
         "schema": [
           {
@@ -7324,7 +7348,9 @@
         "uiRegisters": [
           "epr-status"
         ],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED"
+        ],
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
@@ -7359,10 +7385,10 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The data of Annex IX are in the text; the format and granularity of the report are set by the pending act.",
-      "productDoes": "Records the quantities per packaging, Member State and period and the category of Annex II, Table 1, and computes a yearly statement of mass per Member State in a working format of the product, marked as not being the format of the implementing act.",
+      "productDoes": "Records the quantities per packaging, Member State and period and the category of Annex II, Table 1, and computes a yearly statement of mass per Member State in a working format of the product, marked as not being the format of the implementing act. A draft rule checks that a report is recorded as submitted for the year; the report itself is not judged.",
       "gaps": [],
       "limits": [],
-      "noRuleReason": "The format and granularity of the report are supplied by an act that is not adopted; the statement is a calculation, not a verdict.",
+      "noRuleReason": null,
       "required": {
         "schema": [
           {
@@ -7394,7 +7420,9 @@
           "epr-categories",
           "epr-annual-statement"
         ],
-        "ruleIds": [],
+        "ruleIds": [
+          "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED"
+        ],
         "computedInputs": [
           "computeAnnualStatement"
         ],

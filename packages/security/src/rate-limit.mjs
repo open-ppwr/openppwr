@@ -63,6 +63,12 @@ export const DEFAULT_RATE_LIMIT_RULES = {
     { dimension: 'subject', windowMs: 60_000, max: 20 },
     { dimension: 'tenant', windowMs: 60_000, max: 60 },
   ],
+  // Working report (`POST /v1/working-reports`). One request reads every packaging record, result and gap of the tenant and draws a PDF, so
+  // it costs far more than an export page; counted per subject and per tenant, tighter than `bulkExport`.
+  workingReport: [
+    { dimension: 'subject', windowMs: 60_000, max: 6 },
+    { dimension: 'tenant', windowMs: 60_000, max: 20 },
+  ],
   credentialRotate: [
     { dimension: 'subject', windowMs: 60 * 60_000, max: 10 },
     { dimension: 'tenant', windowMs: 60 * 60_000, max: 30 },

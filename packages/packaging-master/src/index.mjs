@@ -261,17 +261,19 @@ export function computeRecycledShare({ lines = [] } = {}) {
     // at the bottom of a scale it is not on.
     return { plasticMassG: 0, recycledPlasticMassG: 0, recycledSharePlastic: null, status: 'NOT_APPLICABLE', indeterminateReason: 'no_plastic_components', linesWithoutData: [] };
   }
+  const keptParts = plasticParts.filter((part) => part.mass / allMassG >= 0.05);
+  const keptMassG = keptParts.reduce((sum, part) => sum + part.mass, 0);
+  const keptRecycledG = keptParts.reduce((sum, part) => sum + part.recycled, 0);
   return {
     plasticMassG: round(plasticMassG),
     recycledPlasticMassG: round(recycledMassG),
     recycledSharePlastic: Number(((recycledMassG / plasticMassG) * 100).toFixed(6)),
     // B6, Article 7(5) point (b): a plastic part representing less than 5 % of the total weight of the whole packaging unit
     // is outside Article 7(1) and is taken out of numerator and denominator. Null when every plastic part is below 5 %.
-    recycledSharePlasticExcludingMinorParts: (() => {
-      const kept = plasticParts.filter((part) => part.mass / allMassG >= 0.05);
-      const keptMass = kept.reduce((sum, part) => sum + part.mass, 0);
-      return keptMass > 0 ? Number(((kept.reduce((sum, part) => sum + part.recycled, 0) / keptMass) * 100).toFixed(6)) : null;
-    })(),
+    recycledSharePlasticExcludingMinorParts: keptMassG > 0 ? Number(((keptRecycledG / keptMassG) * 100).toFixed(6)) : null,
+    // The same two masses, for an average over many packagings (Article 7(1) and 7(2) read the plastic parts of Article 7(5)(b) only).
+    plasticMassExcludingMinorPartsG: round(keptMassG),
+    recycledPlasticMassExcludingMinorPartsG: round(keptRecycledG),
     status: 'COMPUTED',
     indeterminateReason: null,
     linesWithoutData: [],
@@ -433,6 +435,7 @@ export function computeHeavyMetals({ componentIds = [], results = [], at = new D
 
   const perComponent = [];
   const missing = [];
+  const unusable = [];
   let knownLowerMax = 0; // the highest sum over the metals that DO have a usable result (a lower bound of the real sum)
   for (const componentId of components) {
     let lower = 0;
@@ -441,13 +444,20 @@ export function computeHeavyMetals({ componentIds = [], results = [], at = new D
       const rows = current.filter((row) => (row.componentId ?? row.component_id) === componentId && row.metal === metal);
       if (!rows.length) { missing.push(`${componentId}:${metal}`); continue; }
       const intervals = rows.map((row) => resultInterval(row, 'mg/kg'));
-      if (intervals.some((interval) => interval === null)) return indeterminateMetals('result_unusable', [`${componentId}:${metal}`]);
+      // A result that cannot be used leaves the figure open, but it must not erase what the usable results already show: the usable rows still
+      // count toward the lower bound (lead 5000 in one component, an unusable result in another).
+      const usableIntervals = intervals.filter((interval) => interval !== null);
+      if (usableIntervals.length < intervals.length) unusable.push(`${componentId}:${metal}`);
+      if (!usableIntervals.length) continue;
       // Several current rows for one metal (none supersedes another) are read worst case: the highest bound.
-      lower += maxOf(intervals.map((interval) => interval.lower));
-      upper += maxOf(intervals.map((interval) => interval.upper));
+      lower += maxOf(usableIntervals.map((interval) => interval.lower));
+      upper += maxOf(usableIntervals.map((interval) => interval.upper));
     }
     knownLowerMax = Math.max(knownLowerMax, lower);
     perComponent.push({ componentId, lowerMgPerKg: Number(lower.toFixed(6)), upperMgPerKg: Number(upper.toFixed(6)) });
+  }
+  if (unusable.length) {
+    return { ...indeterminateMetals('result_unusable', unusable.sort()), exceedsLimit: knownLowerMax > SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg ? true : null };
   }
   if (missing.length) {
     // A missing metal cannot lower the sum: when the metals that were measured already exceed the limit in one component, the exceedance is
@@ -575,8 +585,19 @@ export function computeEnvironmentalClaims({ claims = [], reviews = [], changes 
     claims.some((claim) => new Date(claim?.createdAt ?? claim?.created_at ?? NaN).valueOf() > latestReview)
     || changedAt.some((time) => time > latestReview)
   );
+  // A claim the operator records as NOT beyond the minimum is a fact whether or not the register was reviewed and whether or not a file exists:
+  // these two figures never depend on the review, so a stale or missing review cannot hide the statement (the rule that reads them has no file).
+  const standingClaimCount = claims.length;
+  const declaredOf = (claim) => claim?.declaredBeyondMinimum ?? claim?.declared_beyond_minimum ?? null;
+  const notBeyondRecorded = claims.filter((claim) => declaredOf(claim) === false).length;
+  // The column may be empty: a claim with no statement either way is not a statement that it stays within the minimum. A recorded "not
+  // beyond" is the violation whatever else is empty; with none recorded and any field empty the count is not known (null), never 0.
+  const declaredNotBeyondMinimumCount = notBeyondRecorded > 0 ? notBeyondRecorded : (claims.some((claim) => declaredOf(claim) === null) ? null : 0);
   if (latestReview === null || stale) {
-    return { reviewed: null, claimCount: null, notBeyondMinimumCount: null, missingScopeCount: null, status: latestReview === null ? 'NOT_REVIEWED' : 'REVIEW_STALE' };
+    return {
+      reviewed: null, claimCount: null, notBeyondMinimumCount: null, missingScopeCount: null, standingClaimCount, declaredNotBeyondMinimumCount,
+      status: latestReview === null ? 'NOT_REVIEWED' : 'REVIEW_STALE',
+    };
   }
   const filled = (value) => typeof value === 'string' && value.trim().length > 0;
   const scopes = ['packaging_unit', 'part_of_packaging_unit', 'all_packaging_of_operator'];
@@ -589,7 +610,7 @@ export function computeEnvironmentalClaims({ claims = [], reviews = [], changes 
     if (!beyond || !filled(minimum) || !filled(method)) notBeyondMinimumCount += 1;
     if (!scopes.includes(claim?.scope)) missingScopeCount += 1;
   }
-  return { reviewed: true, claimCount: claims.length, notBeyondMinimumCount, missingScopeCount, status: 'COMPUTED' };
+  return { reviewed: true, claimCount: claims.length, notBeyondMinimumCount, missingScopeCount, standingClaimCount, declaredNotBeyondMinimumCount, status: 'COMPUTED' };
 }
 
 // Article 15(5). True when a type, batch, serial or other identification element is recorded on the packaging,
@@ -898,6 +919,20 @@ export function computeCorrectiveMeasures({ measures = [], notifications = [], f
 //                                     before it. false: no complete response and the due date has passed. null: not
 //                                     complete yet and not due, whether or not a partial response was sent. The due date is what turns an absent answer into a
 //                                     finding here; no other absent record does.
+// The day up to which an answer that is late by the calendar count is not a certain breach: the next working day after the due day (a Saturday or
+// Sunday moves to Monday, a Friday to Monday, any other day to the next). Regulation (EEC, Euratom) No 1182/71, Article 3(4), moves a period that ends on
+// a public holiday or a weekend to the end of the next working day. The product holds no calendar of public holidays and does not pretend to one, so a due
+// day that is a holiday cannot be told from one that is not: every answer up to the next working day is "not known", never a breach.
+function nextWorkingDay(due) {
+  if (!due) return null;
+  const weekday = new Date(`${due}T00:00:00Z`).getUTCDay();
+  const step = weekday === 5 ? 3 : (weekday === 6 ? 2 : 1);
+  return new Date(Date.parse(`${due}T00:00:00Z`) + step * 86400000).toISOString().slice(0, 10);
+}
+
+//   inTime / complete                         the calendar count of the text: 10 days from receipt, an answer after the due day is late
+//   inTimeByNextWorkingDay /                  the same, except that an answer (or a request still open) after the due day and up to the next working
+//   completeByNextWorkingDay                  day is null: it may be a holiday, which this product does not know
 export function computeAuthorityRequests({ requests = [], responses = [], at = new Date() } = {}) {
   const live = currentRows(requests);
   const liveResponses = currentRows(responses);
@@ -914,12 +949,21 @@ export function computeAuthorityRequests({ requests = [], responses = [], at = n
     // A complete answer is what the Article asks for, so its date counts; a partial one in time does not excuse it.
     const counted = full.length ? full : answers;
     const breached = Boolean(due) && (counted.length ? counted.every((response) => dateOnly(response.respondedOn) > due) : overdue);
-    return { breached, complete: full.length ? true : (overdue ? false : null) };
+    const grace = nextWorkingDay(due);
+    const withinGrace = (day) => grace !== null && day <= grace;
+    const graced = breached && (counted.length ? counted.every((response) => withinGrace(dateOnly(response.respondedOn))) : withinGrace(atDate));
+    return {
+      breached, complete: full.length ? true : (overdue ? false : null),
+      breachedNext: breached && !graced, gracedNext: graced, completeNext: full.length ? true : (overdue ? (graced ? null : false) : null),
+    };
   });
+  const aggregate = (list) => (list.includes(false) ? false : (!count || list.includes(null) ? null : true));
   const inTime = count ? !judged.some((request) => request.breached) : null;
-  const completeness = judged.map((request) => request.complete);
-  const complete = completeness.includes(false) ? false : (!count || completeness.includes(null) ? null : true);
-  return { count, inTime, complete };
+  const inTimeByNextWorkingDay = count ? (judged.some((request) => request.breachedNext) ? false : (judged.some((request) => request.gracedNext) ? null : true)) : null;
+  return {
+    count, inTime, complete: aggregate(judged.map((request) => request.complete)),
+    inTimeByNextWorkingDay, completeByNextWorkingDay: aggregate(judged.map((request) => request.completeNext)),
+  };
 }
 
 // Article 15(4): where the manufacturer finds that a change could affect conformity it "shall carry out a
@@ -1271,7 +1315,7 @@ export function computeChainOfCustody({ transfers = [], operators = [], reusable
     return on !== null && on <= day;
   });
   const transferCount = considered.length;
-  if (!transferCount) return { recorded: null, retentionObserved: null, transferCount };
+  if (!transferCount) return { recorded: null, retentionObserved: null, retentionOfSupplierInformationObserved: null, transferCount };
 
   const receivers = new Set(considered.map((row) => row.toOperatorId));
   const downstream = operators.filter((link) => link?.role === 'importer' || link?.role === 'distributor');
@@ -1280,16 +1324,23 @@ export function computeChainOfCustody({ transfers = [], operators = [], reusable
   const recorded = downstream.every((link) => receivers.has(link.operatorId)) ? true : null;
 
   const required = reusable === true ? 10 : (reusable === false ? 5 : null);
-  const outcomes = considered.map((row) => {
+  const outcomeOf = (row) => {
     const years = row.reusability === 'reusable' ? 10 : (row.reusability === 'single_use' ? 5 : null);
     if (years === null) return null;
     const end = dateOnly(row.retainUntil ?? null);
     const needed = addYears(row.transferredOn, required ?? years);
     if (!end || !needed) return null;
     return end >= needed;
-  });
-  const retentionObserved = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
-  return { recorded, retentionObserved, transferCount };
+  };
+  const verdict = (outcomes) => (!outcomes.length ? null : (outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true)));
+  // As released: every transfer is judged.
+  const retentionObserved = verdict(considered.map(outcomeOf));
+  // Article 22(2) sets the retention period for "the information referred to in paragraph 1, point (a)" only: the identity of whoever supplied the
+  // operator. The identity of the recipients, point (b), has no period in the text. A transfer therefore counts here only where its receiver is an
+  // operator linked to the packaging, whose own supplier it records; a shorter period on a transfer to someone outside the chain is not a finding.
+  const linked = new Set(operators.map((link) => link?.operatorId).filter(Boolean));
+  const retentionOfSupplierInformationObserved = verdict(considered.filter((row) => linked.has(row.toOperatorId)).map(outcomeOf));
+  return { recorded, retentionObserved, retentionOfSupplierInformationObserved, transferCount };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1327,6 +1378,22 @@ export function computeSubstancesAssessment({ assessments = [], items = [], evid
   if (file.status === 'rejected' || file.scanStatus === 'infected' || (file.expiresAt && new Date(file.expiresAt) <= new Date(`${day}T00:00:00.000Z`))) return false;
   if (file.status !== 'accepted' || file.scanStatus !== 'clean') return null;
   return true;
+}
+
+// The recorded content of the latest assessment of Article 5(1), apart from the file it points to. false only where the assessment records the
+// outcome "substances identified" and names no substance or states no measure: a stated deficiency of the record itself. A file that is expired,
+// rejected or infected is a state of the file, not a finding about the substances, so it never gives false here. null: no assessment, or none
+// dated on or before the day. true: the content is complete.
+export function computeSubstancesAssessmentContent({ assessments = [], items = [], at = new Date() } = {}) {
+  const day = atDateOf(at);
+  const candidates = currentRows(assessments)
+    .filter((row) => { const on = dateOnly(row?.assessedOn ?? null); return on !== null && on <= day; })
+    .sort((a, b) => String(dateOnly(a.assessedOn)).localeCompare(String(dateOnly(b.assessedOn))) || Number(a.seq ?? 0) - Number(b.seq ?? 0));
+  const latest = candidates[candidates.length - 1] ?? null;
+  if (!latest) return null;
+  if (latest.outcome !== 'substances_identified') return true;
+  const named = currentRows(items).filter((item) => item?.assessmentId === latest.id);
+  return named.length > 0 && isFilled(latest.measuresDescription);
 }
 
 // ---------------------------------------------------------------------------------------------------------

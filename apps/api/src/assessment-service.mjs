@@ -5,6 +5,8 @@ import { COMPONENT_SUPPLIER_EVIDENCE_TYPES, reconcileEvidenceRequirements } from
 import { evaluateInputConditions, selectApplicableRules } from '@openppwr/rule-packages';
 import { loadEprInputsForRun, loadPackagingEvidenceIds, loadMinimisationInputsForRun, loadReuseSystemInputsForRun, loadDocumentationInputsForRun, loadObligationRecordInputsForRun, loadReuseTargetInputsForRun } from './assessment-bulk-inputs.mjs';
 import { computeEprRuleInputs } from '../../../packages/packaging-master/src/epr.mjs';
+import { loadEprRegistrationInputsForRun } from './epr-registration-service.mjs';
+import { loadPreparedActsInputsForRun } from './assessment-prepared-acts-inputs.mjs';
 import { exemptionInputs } from './assessment-exemption-inputs.mjs';
 import {
   computeDeclarationAfterChange, computeDocumentationWithExclusions, computeInnovativeNotification, computeDistributorResponses, computeOrderedMeasures, computeStatementInputs,
@@ -15,7 +17,7 @@ import {
   computeAuthorisedRepresentative, computeAuthorityRequests, computeChangeReassessment, computeCorrectiveMeasures, computeDeemedManufacturer,
   computeDocumentationRetention, computeFailingFindings, computeOperatorVerifications, computeSupplierInformation,
   computeTechnicalDocumentationCompleteness, SUPPLIER_INFORMATION_EVIDENCE_TYPE,
-  computeChainOfCustody, computeContactSensitivePackaging, computeSubstancesAssessment, computeReuseConditions, computeRecycledContentCategory, computePlasticPresence,
+  computeChainOfCustody, computeContactSensitivePackaging, computeSubstancesAssessment, computeSubstancesAssessmentContent, computeReuseConditions, computeRecycledContentCategory, computePlasticPresence,
   computeProhibitedFormats, SUPPLIER_WIDE_EVIDENCE_TYPES,
 } from '@openppwr/packaging-domain';
 
@@ -31,7 +33,7 @@ function serviceError(code, message, status = 400) { return Object.assign(new Er
 // conditions on an input, so they are resolved here, around it, with these rules:
 //   * a condition that definitely does not hold gives NOT_APPLICABLE, with the failed conditions as the
 //     trace (`passed: true`: the scoping decision itself is not a failure) and no evidence, no missing
-//     input. NOT_APPLICABLE creates no gap, and `synchronizeGaps` closes one that an earlier run opened;
+//     input. NOT_APPLICABLE creates no gap, and the gap planning (`planGapChanges`) closes one that an earlier run opened;
 //   * a condition that cannot be decided leaves the rule in scope and makes its input count as missing, so
 //     the result is UNKNOWN with a gap naming the input - never NOT_APPLICABLE, because an obligation is not
 //     taken off a packaging about which nothing is known (this includes a value that is present but of the wrong
@@ -115,34 +117,123 @@ export function gapIdentity(tenantId, packagingId, ruleId, discriminator) {
   return { id: `GAP-${hash}`, deduplicationKey: discriminator };
 }
 
-async function synchronizeGaps(client, identity, packagingId, assessmentId, result, at) {
+// What a result does to the gaps of its rule, as rows to write. The decision is made against the gaps read once for the
+// whole packaging (`existingByRule`), so a run reads and writes gaps per packaging, not per rule. Nothing here touches the
+// database: the same inputs give the same rows as the per-result path did, in the same order (updates of failed checks, then
+// closures, then creations are independent rows of a unique key, so the order carries no meaning beyond being stable).
+function planGapChanges(identity, packagingId, assessmentId, result, existingRows, at) {
   const failed = new Map();
   for (const item of (result.trace || []).filter((entry) => entry.passed === false)) {
     const discriminator = item.checkId || item.field || item.evidenceType || item.code;
     failed.set(discriminator, item);
   }
-  const existing = await client.query('SELECT * FROM gaps WHERE packaging_id=$1 AND rule_id=$2 FOR UPDATE', [packagingId,result.ruleId]);
-  const byKey = new Map(existing.rows.map((gap) => [gap.deduplication_key,gap]));
+  const byKey = new Map(existingRows.map((gap) => [gap.deduplication_key, gap]));
+  const updates = [];
+  const inserts = [];
   for (const [discriminator, trace] of failed) {
     const current = byKey.get(discriminator);
     const event = { action: current?.status === 'closed' ? 'reopened' : 'assessment_linked', actorId: identity.actorId, assessmentId, at };
     if (current) {
-      const status = ['closed','remediated'].includes(current.status) ? 'reopened' : current.status;
-      await client.query(`UPDATE gaps SET current_assessment_id=$1,rule_version=$2,status=$3,history=$4::jsonb,updated_at=$5 WHERE id=$6`, [assessmentId,result.ruleVersion,status,JSON.stringify([...(current.history || []),event]),at,current.id]);
+      const status = ['closed', 'remediated'].includes(current.status) ? 'reopened' : current.status;
+      updates.push({ id: current.id, assessment_id: assessmentId, rule_version: result.ruleVersion, status, history: [...(current.history || []), event], updated_at: at });
     } else {
-      const key = gapIdentity(identity.tenantId,packagingId,result.ruleId,discriminator);
-      await client.query(
-        `INSERT INTO gaps (tenant_id,id,packaging_id,rule_id,rule_version,deduplication_key,current_assessment_id,status,history) VALUES ($1,$2,$3,$4,$5,$6,$7,'open',$8::jsonb)`,
-        [identity.tenantId,key.id,packagingId,result.ruleId,result.ruleVersion,key.deduplicationKey,assessmentId,JSON.stringify([{ action:'created', actorId:identity.actorId, assessmentId, code:trace.checkId || trace.code, at }])],
-      );
+      const key = gapIdentity(identity.tenantId, packagingId, result.ruleId, discriminator);
+      inserts.push({ id: key.id, packaging_id: packagingId, rule_id: result.ruleId, rule_version: result.ruleVersion, deduplication_key: key.deduplicationKey, assessment_id: assessmentId, history: [{ action: 'created', actorId: identity.actorId, assessmentId, code: trace.checkId || trace.code, at }] });
     }
   }
-  for (const gap of existing.rows) {
+  for (const gap of existingRows) {
     if (!failed.has(gap.deduplication_key) && gap.status !== 'closed') {
-      await client.query(`UPDATE gaps SET current_assessment_id=$1,status='closed',history=$2::jsonb,updated_at=$3 WHERE id=$4`, [assessmentId,JSON.stringify([...(gap.history || []),{action:'closed_by_reassessment',actorId:identity.actorId,assessmentId,at}]),at,gap.id]);
+      updates.push({ id: gap.id, assessment_id: assessmentId, rule_version: null, status: 'closed', history: [...(gap.history || []), { action: 'closed_by_reassessment', actorId: identity.actorId, assessmentId, at }], updated_at: at });
     }
   }
+  return { updates, inserts };
 }
+
+// One packaging's results written together: the same rows as one statement set per result, in one statement per kind.
+//
+// A run of 200 packagings under the whole K1 package (88 rules) wrote 17 600 results, each with a lock read, an update, two
+// inserts, a gap read and an audit call: about 100 000 round trips, 113 s measured, against 19 s for computing the same results
+// without writing. The rows, the `supersedes_id` chain, the gap histories and the audit events are the ones the per-result path
+// wrote; only the number of statements changed. Each statement carries the rules in rule order; the audit events go through the
+// same database function as before (migrations 020 and 037), called once per event inside one statement, so every event is its own
+// row, hash-linked to the one before it, and is checked by `verifyAuditChain` exactly as before.
+//
+// The inputs of the packaging are sent once and copied by the database into each row: the snapshot of a result is the input
+// the packaging was assessed on, which is the same for every rule.
+export async function persistPackagingResults(client, identity, item, inputJson, entries, at) {
+  if (!entries.length) return new Map();
+  const atIso = at.toISOString();
+  const ruleIds = entries.map((entry) => entry.rule.id);
+  // The latest completed run of each rule, locked as the per-result read did (`FOR UPDATE` cannot be combined with
+  // `DISTINCT ON`, so the winners are chosen in the subquery and the rows locked outside it).
+  const priorResult = await client.query(
+    `SELECT a.id, a.rule_id FROM assessments a
+      WHERE a.id IN (SELECT DISTINCT ON (rule_id) id FROM assessments WHERE packaging_id=$1 AND rule_id = ANY($2::text[]) AND status='completed' ORDER BY rule_id, evaluated_at DESC, id DESC)
+      ORDER BY a.rule_id FOR UPDATE`,
+    [item.id, ruleIds],
+  );
+  const priorByRule = new Map(priorResult.rows.map((row) => [row.rule_id, row.id]));
+  if (priorByRule.size) await client.query(`UPDATE assessments SET status='superseded' WHERE id = ANY($1::uuid[])`, [[...priorByRule.values()]]);
+  await client.query(
+    `INSERT INTO assessments (tenant_id,id,packaging_id,rule_id,rule_version,supersedes_id,input_snapshot,evidence_snapshot,evaluated_by,evaluated_at)
+     SELECT $1::uuid, (e.value->>'id')::uuid, $2::text, e.value->>'rule_id', e.value->>'rule_version', (e.value->>'supersedes_id')::uuid, $3::jsonb, e.value->'evidence_snapshot', $4::uuid, $5::timestamptz
+       FROM jsonb_array_elements($6::jsonb) WITH ORDINALITY AS e(value, ord) ORDER BY e.ord`,
+    [identity.tenantId, item.id, inputJson, identity.actorId, atIso, JSON.stringify(entries.map((entry) => ({
+      id: entry.assessmentId, rule_id: entry.rule.id, rule_version: entry.rule.version, supersedes_id: priorByRule.get(entry.rule.id) || null, evidence_snapshot: entry.evidence,
+    })))],
+  );
+  await client.query(
+    `INSERT INTO assessment_results (tenant_id,id,assessment_id,outcome,explanation,missing_inputs,missing_evidence,evidence_ids)
+     SELECT $1::uuid, (e.value->>'id')::uuid, (e.value->>'assessment_id')::uuid, e.value->>'outcome', e.value->'explanation', e.value->'missing_inputs', e.value->'missing_evidence', e.value->'evidence_ids'
+       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS e(value, ord) ORDER BY e.ord`,
+    [identity.tenantId, JSON.stringify(entries.map((entry) => ({
+      id: randomUUID(), assessment_id: entry.assessmentId, outcome: entry.result.outcome, explanation: entry.result.trace, missing_inputs: entry.result.missingInputs, missing_evidence: entry.result.missingEvidence, evidence_ids: entry.result.evidenceIds,
+    })))],
+  );
+  // Gaps: one locked read for the packaging, the decisions in memory, one update and one insert statement.
+  const existing = await client.query('SELECT * FROM gaps WHERE packaging_id=$1 AND rule_id = ANY($2::text[]) ORDER BY rule_id, id FOR UPDATE', [item.id, ruleIds]);
+  const existingByRule = new Map();
+  for (const gap of existing.rows) {
+    if (!existingByRule.has(gap.rule_id)) existingByRule.set(gap.rule_id, []);
+    existingByRule.get(gap.rule_id).push(gap);
+  }
+  const updates = [];
+  const inserts = [];
+  for (const entry of entries) {
+    const planned = planGapChanges(identity, item.id, entry.assessmentId, entry.result, existingByRule.get(entry.rule.id) || [], atIso);
+    updates.push(...planned.updates);
+    inserts.push(...planned.inserts);
+  }
+  if (updates.length) {
+    await client.query(
+      `UPDATE gaps g SET current_assessment_id = t.assessment_id, rule_version = coalesce(t.rule_version, g.rule_version), status = t.status, history = t.history, updated_at = t.updated_at
+         FROM jsonb_to_recordset($1::jsonb) AS t(id text, assessment_id uuid, rule_version text, status text, history jsonb, updated_at timestamptz)
+        WHERE g.id = t.id AND g.packaging_id = $2`,
+      [JSON.stringify(updates), item.id],
+    );
+  }
+  if (inserts.length) {
+    await client.query(
+      `INSERT INTO gaps (tenant_id,id,packaging_id,rule_id,rule_version,deduplication_key,current_assessment_id,status,history)
+       SELECT $1::uuid, t.id, t.packaging_id, t.rule_id, t.rule_version, t.deduplication_key, t.assessment_id, 'open', t.history
+         FROM jsonb_to_recordset($2::jsonb) AS t(id text, packaging_id text, rule_id text, rule_version text, deduplication_key text, assessment_id uuid, history jsonb)`,
+      [identity.tenantId, JSON.stringify(inserts)],
+    );
+  }
+  // Audit: every event is appended by the database function, one call per event, in rule order, in one statement. The calls are
+  // ordered by the ordinality of the input and the function is volatile, so each call reads the head the previous one wrote.
+  await client.query(
+    `SELECT a.event_id FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS e(value, ord)
+       CROSS JOIN LATERAL append_openppwr_audit_event($1::text, 'assessment.completed', 'assessment', e.value->>'assessmentId', e.value->'event') AS a
+      ORDER BY e.ord`,
+    [client.openppwrActorCredential ?? null, JSON.stringify(entries.map((entry) => ({
+      assessmentId: entry.assessmentId,
+      event: { packagingId: item.id, ruleId: entry.rule.id, ruleVersion: entry.rule.version, outcome: entry.result.outcome, evidenceIds: entry.result.evidenceIds },
+    })))],
+  );
+  return priorByRule;
+}
+
 
 // The advisory-lock key shared with `freezeReviewSnapshot`. An assessment run creates, reopens and closes
 // gaps, and a review freeze reads them to decide whether the review is complete — so the two must not
@@ -191,8 +282,10 @@ export async function withReviewSlot(identity, kind, operation) {
   }
 }
 
-export async function runAssessments(pool, identity, { packagingIds = null, at = new Date() } = {}) {
-  return withReviewSlot(identity, 'review', () => withTenantTransaction(pool, identity, (client) => evaluateTenant(client, identity, { packagingIds, at, persist: true }), { deadline: 'extended' }));
+// `writer` replaces the statements that store one packaging's results. It exists so that a test can run the same evaluation through a
+// reference writer and compare what each leaves in the database; no route passes it.
+export async function runAssessments(pool, identity, { packagingIds = null, at = new Date(), writer = persistPackagingResults } = {}) {
+  return withReviewSlot(identity, 'review', () => withTenantTransaction(pool, identity, (client) => evaluateTenant(client, identity, { packagingIds, at, persist: true, writer }), { deadline: 'extended' }));
 }
 
 // R2b-02: the freeze does not trust the time stamps of the change log alone. It recomputes every packaging x rule in force with the
@@ -207,7 +300,7 @@ export async function recomputeAssessments(client, identity, { packagingIds = nu
 }
 
 // The one evaluation. `persist` false reads and computes only: no requirement is reconciled, no assessment, gap or audit event is written.
-async function evaluateTenant(client, identity, { packagingIds = null, at = new Date(), persist = true, onResult = null } = {}) {
+async function evaluateTenant(client, identity, { packagingIds = null, at = new Date(), persist = true, onResult = null, writer = persistPackagingResults } = {}) {
   {
     // Taken before any read, and in the same order as the freeze takes it, so the pair cannot deadlock:
     // both acquire this key first and the audit chain's key second.
@@ -478,6 +571,9 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
     const documentationInputsByPackaging = await loadDocumentationInputsForRun(client, identity.tenantId, packages.rows, { at });
     const obligationRecordInputsByPackaging = await loadObligationRecordInputsForRun(client, identity.tenantId, packages.rows, { at });
     const reuseTargetInputsByPackaging = await loadReuseTargetInputsForRun(client, identity.tenantId, packages.rows, { at });
+    // Article 44 registration records (migrations 090-092), compostability and recycled content per plant and year (093-095): one read per table.
+    const eprRegistrationByPackaging = await loadEprRegistrationInputsForRun(client, identity.tenantId, packages.rows.map((row) => row.id), { at });
+    const preparedActs = await loadPreparedActsInputsForRun(client, identity.tenantId, packages.rows, { at });
     const emptyEprInputs = { 'derived.eprAuthorisationChangeCount': 0, 'derived.eprAuthorisationChangesNotified': null, 'derived.eprRegistrationChangeCount': 0, 'derived.eprRegistrationChangesNotified': null, ...computeEprRuleInputs({ at }).inputs };
     const reuseConditionsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_reuse_conditions_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const substanceAssessmentsByPackaging = groupBy((await client.query(`SELECT * FROM substances_of_concern_assessments_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
@@ -740,6 +836,11 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         evidence: substanceEvidence,
         at,
       });
+      const substancesAssessmentContent = computeSubstancesAssessmentContent({
+        assessments: (substanceAssessmentsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, seq: Number(row.seq), supersedesId: row.supersedes_id, assessedOn: row.assessed_on, outcome: row.outcome, measuresDescription: row.measures_description })),
+        items: (substanceItemsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, assessmentId: row.assessment_id })),
+        at,
+      });
       const reuseConditions = computeReuseConditions({
         conditions: (reuseConditionsByPackaging.get(item.id) || []).map((row) => ({
           id: row.id, supersedesId: row.supersedes_id, conditionKind: row.condition_kind, conditionMet: row.condition_met, statedOn: row.stated_on,
@@ -845,9 +946,13 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.importerAuthorityRequestCount': roleRequests.importer.count,
         'derived.importerAuthorityRequestsAnsweredInTime': roleRequests.importer.inTime,
         'derived.importerAuthorityResponsesComplete': roleRequests.importer.complete,
+        'derived.importerAuthorityRequestsAnsweredByNextWorkingDay': roleRequests.importer.inTimeByNextWorkingDay,
+        'derived.importerAuthorityResponsesCompleteByNextWorkingDay': roleRequests.importer.completeByNextWorkingDay,
         'derived.representativeAuthorityRequestCount': roleRequests.representative.count,
         'derived.representativeAuthorityRequestsAnsweredInTime': roleRequests.representative.inTime,
         'derived.representativeAuthorityResponsesComplete': roleRequests.representative.complete,
+        'derived.representativeAuthorityRequestsAnsweredByNextWorkingDay': roleRequests.representative.inTimeByNextWorkingDay,
+        'derived.representativeAuthorityResponsesCompleteByNextWorkingDay': roleRequests.representative.completeByNextWorkingDay,
         // Article 19(6) sets no period for a distributor: only the completeness of the answer is read, never the 10 days.
         'derived.distributorAuthorityRequestCount': distributorRequests.count,
         // Article 19(6) sets no period: no answer, late or partial, is a failure; the input is true or null (computeDistributorResponses).
@@ -871,6 +976,8 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.authorityRequestCount': authorityRequests.count,
         'derived.authorityRequestsAnsweredInTime': authorityRequests.inTime,
         'derived.authorityResponsesComplete': authorityRequests.complete,
+        'derived.authorityRequestsAnsweredByNextWorkingDay': authorityRequests.inTimeByNextWorkingDay,
+        'derived.authorityResponsesCompleteByNextWorkingDay': authorityRequests.completeByNextWorkingDay,
         'derived.reassessmentRequiredChangeCount': changeReassessment.count,
         'derived.reassessmentLinkedAfterChange': changeReassessment.linked,
         'derived.supplierInformationProvided': supplierInformation,
@@ -887,7 +994,9 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.deemedManufacturerFactCount': deemed.factCount,
         'derived.chainOfCustodyRecorded': custody.recorded,
         'derived.chainOfCustodyRetentionObserved': custody.retentionObserved,
+        'derived.chainOfCustodyRetentionOfSupplierInformationObserved': custody.retentionOfSupplierInformationObserved,
         'derived.substancesAssessmentRecorded': substancesAssessment,
+        'derived.substancesAssessmentContentComplete': substancesAssessmentContent,
         'derived.reusableConditionsComplete': reuseConditions.allMet,
         'derived.recycledContentCategory': recycledCategory.category,
         'derived.contactSensitivePackaging': computeContactSensitivePackaging({ foodContact: item.food_contact ?? null, contactSensitivity: item.contact_sensitivity ?? null }),
@@ -902,6 +1011,7 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         if (input[doubt] === true && input[designated] === false) input[designated] = null;
       }
       Object.assign(input, eprInputsByPackaging.get(item.id) ?? emptyEprInputs, reuseSystemInputsByPackaging.get(item.id), minimisationInputsByPackaging.get(item.id), documentationInputsByPackaging.get(item.id), obligationRecordInputsByPackaging.get(item.id), reuseTargetInputsByPackaging.get(item.id));
+      Object.assign(input, eprRegistrationByPackaging.get(item.id)?.inputs ?? {}, preparedActs.compostabilityInputs(item.id), preparedActs.recycledContentInputs(item.id, recycledCategory.category));
       Object.assign(input, {
         'substances.foodContact': foodContact,
         'derived.heavyMetalsSumMgPerKg': metals.sumMgPerKg,
@@ -931,9 +1041,23 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.environmentalClaimCount': claimFigures.claimCount,
         'derived.environmentalClaimsNotBeyondMinimumCount': claimFigures.notBeyondMinimumCount,
         'derived.environmentalClaimsMissingScopeCount': claimFigures.missingScopeCount,
+        'derived.environmentalClaimsStandingCount': claimFigures.standingClaimCount,
+        'derived.environmentalClaimsDeclaredNotBeyondMinimumCount': claimFigures.declaredNotBeyondMinimumCount,
         'derived.identificationElementDeclared': identification.declared,
         'derived.manufacturerDetailsComplete': manufacturer.complete,
       });
+      // One result is handed on (to `onResult` or to the response) the same way whether it was written or only computed. A run
+      // that writes collects the results of the packaging and writes them together once every rule has been evaluated.
+      const pending = [];
+      const emit = async (entry, priorId) => {
+        const { assessmentId, rule, evidence, result } = entry;
+        if (onResult) {
+          await onResult({ packagingId: item.id, ruleId: rule.id, ruleVersion: rule.version, outcome: result.outcome,
+            recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } });
+          return;
+        }
+        responses.push({ ...(persist ? {} : { recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } }), assessmentId, packagingId:item.id, outcome:result.outcome, ruleId:rule.id, ruleVersion:rule.version, supersedesId:priorId || null, evidenceIds:result.evidenceIds, trace:result.trace });
+      };
       for (const rule of rules) {
       const evidence = [
         ...(evidenceByScopeAndRule.get(evidenceKey('packaging', item.id, rule.id, rule.version)) || []),
@@ -957,27 +1081,13 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
       }));
       const assessmentId = randomUUID();
       const result = evaluateRuleForPackaging({ assessmentId, rule, input, evidence, at });
-      let prior = { rows: [], rowCount: 0 };
+      const entry = { assessmentId, rule, evidence, result };
+      if (persist) { pending.push(entry); continue; }
+      await emit(entry, null);
+      }
       if (persist) {
-      prior = await client.query(`SELECT id FROM assessments WHERE packaging_id=$1 AND rule_id=$2 AND status='completed' ORDER BY evaluated_at DESC,id DESC LIMIT 1 FOR UPDATE`, [item.id,rule.id]);
-      if (prior.rowCount) await client.query(`UPDATE assessments SET status='superseded' WHERE id=$1`, [prior.rows[0].id]);
-      await client.query(
-        `INSERT INTO assessments (tenant_id,id,packaging_id,rule_id,rule_version,supersedes_id,input_snapshot,evidence_snapshot,evaluated_by,evaluated_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10)`,
-        [identity.tenantId,assessmentId,item.id,rule.id,rule.version,prior.rows[0]?.id || null,JSON.stringify(input),JSON.stringify(evidence),identity.actorId,at.toISOString()],
-      );
-      await client.query(
-        `INSERT INTO assessment_results (tenant_id,id,assessment_id,outcome,explanation,missing_inputs,missing_evidence,evidence_ids) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb)`,
-        [identity.tenantId,randomUUID(),assessmentId,result.outcome,JSON.stringify(result.trace),JSON.stringify(result.missingInputs),JSON.stringify(result.missingEvidence),JSON.stringify(result.evidenceIds)],
-      );
-      await synchronizeGaps(client, identity, item.id, assessmentId, result, at.toISOString());
-      await appendAudit(client, { tenantId: identity.tenantId, actorId: identity.actorId, action: 'assessment.completed', entityType: 'assessment', entityId: assessmentId, payload: { packagingId:item.id,ruleId:rule.id,ruleVersion:rule.version,outcome:result.outcome,evidenceIds:result.evidenceIds }, occurredAt:at.toISOString() });
-      }
-      if (onResult) {
-        await onResult({ packagingId: item.id, ruleId: rule.id, ruleVersion: rule.version, outcome: result.outcome,
-          recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } });
-        continue;
-      }
-      responses.push({ ...(persist ? {} : { recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } }), assessmentId, packagingId:item.id, outcome:result.outcome, ruleId:rule.id, ruleVersion:rule.version, supersedesId:prior.rows[0]?.id || null, evidenceIds:result.evidenceIds, trace:result.trace });
+        const priorByRule = await writer(client, identity, item, JSON.stringify(input), pending, at);
+        for (const entry of pending) await emit(entry, priorByRule.get(entry.rule.id));
       }
     }
     // `ruleId` and `ruleVersion` at the top level are the 1.0 shape and are kept for the deployment that

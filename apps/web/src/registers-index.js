@@ -10,6 +10,9 @@
 // Regulation addresses that role in the register's subject; whether an obligation applies to an operator is decided
 // by the rules from the facts recorded, never by this index.
 
+import { EPR_REGISTRATION_INDEX } from './registers-spec-epr-registration.js';
+import { PREPARED_ACTS_INDEX } from './registers-spec-prepared-acts.js';
+
 export const ROLE_FILTERS = Object.freeze(['all', 'producer', 'importer', 'distributor', 'premises']);
 
 const ALL = ['producer', 'importer', 'distributor', 'premises'];
@@ -17,6 +20,10 @@ const MAKERS = ['producer', 'importer', 'distributor'];
 
 // id -> { roles, provisions }. `provisions` are article or annex references written the way a person types them.
 export const REGISTER_INDEX = Object.freeze({
+  ...EPR_REGISTRATION_INDEX,
+  ...PREPARED_ACTS_INDEX,
+  'epr-registration-inputs': { roles: ['producer'], provisions: ['Art. 44(2)', 'Art. 44(4)', 'Art. 44(5)', 'Art. 44(7)', 'Art. 44(12)'] },
+  'component-facts': { roles: ['producer'], provisions: ['Art. 6(9)', 'Art. 7(3)'] },
   'operators': { roles: ALL, provisions: ['Art. 15', 'Art. 17', 'Art. 18', 'Art. 19', 'Art. 20'] },
   'operator-roles': { roles: ALL, provisions: ['Art. 15', 'Art. 17', 'Art. 18', 'Art. 19', 'Art. 20'] },
   'operator-mandates': { roles: ['producer'], provisions: ['Art. 17'] },

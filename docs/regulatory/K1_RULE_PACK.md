@@ -2,7 +2,7 @@
 
 Status: engineering draft, `REQUIRES HUMAN REGULATORY REVIEW`. Every rule is `draft` and carries the annotation "no legal review has taken place (decision D-AI-76)". This pack supports readiness workflows; it does not certify compliance with Regulation (EU) 2025/40 and is not legal advice.
 
-Package file: `docs/examples/ppwr-k1-rule-package.json` (package `openppwr-ppwr-k1`, version `2026.12.12`, unsigned, 109 rule versions (35 of them described in this paragraph as of 2026.12.6; the later ones are in "Second coverage round" below): nine K1 rules, of which heavy metals, the three PFAS rules and the two Article 14 rules exist in two versions each, twelve operator-duty rules of Articles 15(2) to (4), 15(8), 15(10), 16, 17, 18, 19 and 21 (Article 21 in version 1.1.0, the rest 1.0.0), and eight rules of package 2026.12.6 for Articles 5(1), 7(1) in four categories, 11(1), 22 and 25 - see the tables). Test: `packages/rule-packages/test/k1-package.test.mjs`. Loaded through `POST /v1/rule-packages` like any other package; it is not installed by bootstrap.
+Package file: `docs/examples/ppwr-k1-rule-package.json` (package `openppwr-ppwr-k1`, version `2026.12.14`, unsigned, 145 rule versions (35 of them described in this paragraph as of 2026.12.6; the later ones are in "Second coverage round" below): nine K1 rules, of which heavy metals, the three PFAS rules and the two Article 14 rules exist in two versions each, twelve operator-duty rules of Articles 15(2) to (4), 15(8), 15(10), 16, 17, 18, 19 and 21 (Article 21 in version 1.1.0, the rest 1.0.0), and eight rules of package 2026.12.6 for Articles 5(1), 7(1) in four categories, 11(1), 22 and 25 - see the tables). Test: `packages/rule-packages/test/k1-package.test.mjs`. Loaded through `POST /v1/rule-packages` like any other package; it is not installed by bootstrap.
 
 ## What K1 is
 
@@ -92,7 +92,7 @@ Twelve rules, version 1.0.0 except `PPWR-ART21-DEEMED-PRODUCER` 1.1.0, `draft`, 
 
 1. Article 15(8) starts the duty when the manufacturer "considers or has reason to believe" that the packaging is not in conformity; the product can only see a failing result of its own assessment. Is that an acceptable proxy, and what is the position for packaging placed on the market between entry into force (11 February 2025) and application (12 August 2026), which the text of paragraph 8 reaches ("from the date of entry into force")?
 2. `PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED` is NOT_APPLICABLE when no rule based on Articles 5 to 12 is failing, even if some of those rules answer UNKNOWN. Is missing data ever a "reason to believe" that starts the duty?
-3. "Within 10 days of receipt" (Article 15(10); the same words in Articles 17(2)(d) and 18(8)): calendar or working days, and does the day of receipt count? The text does not say.
+3. "Within 10 days of receipt" (Article 15(10); the same words in Articles 17(2)(d) and 18(8)): calendar or working days, and does the day of receipt count? The text does not say. The product counts calendar days from receipt. Where the tenth day is a Saturday or Sunday, an answer on or before the next working day (Monday) is neither in time nor late: the input `...ByNextWorkingDay` of the rule versions added in 1.4.0 is UNKNOWN (the released inputs keep counting calendar days), because Regulation (EEC, Euratom) No 1182/71, Article 3(4), moves such a period to the end of the next working day and whether it governs the periods of this Regulation is for a human reviewer. Public holidays are not modelled. A breach on another request outweighs the unknown one.
 4. Article 18(3) reads "their name and their registered trade name or registered trademark"; Article 15(6) reads "name, registered trade name or registered trademark". Which combination is complete for an importer? Article 18(3) does not require a single point of contact, unlike Article 15(6); the rule does not either.
 5. The Regulation sets no validity period for a mandate (Article 17). Is a mandate with no recorded end date current for ever, and is a reference without the document itself a "written mandate"?
 6. Article 21: when the importer or distributor is deemed the manufacturer, which of the Article 15 rules of this pack are then to be read against it? The rule records only that the role is assigned.
@@ -374,7 +374,7 @@ These questions remain open after the internal review of package 2026.12.10. The
 1. Article 26(2): is a refusal by the distributor to provide the information a breach of the duty? The rule counts a recorded refusal as an answer shown in `refused`, not as a failure.
 2. Article 44(12): does the duty to notify a change bind before the register of Article 44(1) exists? The rule reads only a change stated by a person and gives PASS or UNKNOWN, never FAIL.
 3. Article 44(12): is the correction of a wrong record a "change"? The register records the date stated as the date of the change.
-4. Article 10(2): from when does it apply? The rule keeps the date of Article 71.
+4. Article 10(2): from when does it apply? Paragraph 1 says "By 1 January 2030" and paragraph 2 names no date; the rule applies from 1 January 2030 (`effectiveFrom`) and gives no failure earlier, as its `sourceReference` states. Article 71 (12 August 2026) is the other reading.
 5. Article 12(8): from when does it work while no harmonised-label act exists? The rule reads the recorded exemption ground and stays UNKNOWN without it.
 6. Article 5(5)(d) and the crystal derogation: does it cover parts that are not crystal? An open derogation is read as undetermined (null), not as compliance.
 7. Under a derogation: PASS or NOT_APPLICABLE? The product shows the derogation as an input and does not turn the rule off.
@@ -423,7 +423,7 @@ Package 2026.12.11 adds nine rule ids to 2026.12.10. The 1.2.0 rule versions sta
 ### Questions for a lawyer on package 2026.12.11
 
 1. Article 15(12) against Article 3(1)(13)(b): "located in the Union" or "in the same Member State"?
-2. Article 12(1), fourth subparagraph (deposit label): 1 January 2029, 12 August 2026 or another date?
+2. Article 12(1), fourth subparagraph (deposit label): 1 January 2029, 12 August 2026 or another date? `PPWR-ART12-1-DEPOSIT-LABEL-PLACED` applies from 1 January 2029 (`effectiveFrom`, tied to Article 50(1)) and gives no failure earlier.
 3. Article 7(5)(b): does packaging made wholly of plastic count as 25 parts of 4 % each, so that the exclusion does not apply?
 4. Article 19(6): is a partial answer of the distributor that is left uncompleted a breach?
 5. Article 17(2)(b) and (c): is a request recorded by the operator equal to "at their request" and "reasoned request"?
@@ -468,3 +468,63 @@ A review found four blocking and several smaller defects in the rules of package
 - **Test `packages/rule-packages/test/no-hiding.test.mjs`.** Pins the applicability conditions of every rule newer than 1.2.0 (an extra condition with a missing input now fails the test, with the reviewer's mutation as the control) and checks the computation of the aggregate inputs: a violation beside a gap stays a violation, a pass beside a gap is not a pass.
 
 Legal question that stays open: whether a statement about a task that the mandate allows but that has not arisen yet (Article 17(2)) can be true.
+
+## Recorded violations that a missing file, review or record used to hide (12 rule versions added, 121 in total)
+
+The engine answers UNKNOWN when a required input or a required evidence file is missing, before it compares any check. A rule that requires a file, or whose inputs depend on a review, therefore could not show a violation the operator had already recorded. The versions below read the recorded fact alone. Versions released with 1.2.0 and with 1.3.0 are unchanged.
+
+| Rule (version) | Article | What it reads | PASS / FAIL / UNKNOWN / NOT_APPLICABLE |
+|---|---|---|---|
+| `PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM` 1.0.0 | 14 first paragraph (a) | `derived.environmentalClaimsStandingCount`, `derived.environmentalClaimsDeclaredNotBeyondMinimumCount` (no file, no reviewed register) | every standing claim recorded as beyond the minimum / one or more recorded as not beyond / no figure / no standing claim |
+| `PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED` 1.0.0 | 10(1), Annex IV Part B | `derived.minimisationReductionNotInvestigatedCount` | all eight criteria recorded as investigated / a criterion recorded as not investigated, whatever else is missing / criteria not all recorded and none says so / none: the rule always applies from 2030 |
+| `PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY` 1.0.0 | 10(1), Annex IV Part B | `derived.minimisationMaterialSubstitutionOnlyCount` | same pattern for "reduction rests on substitution of material alone" |
+| `PPWR-ART10-4-MINIMISATION-DOCUMENTED` 1.1.0 | 10(4) | `derived.minimisationDocumentationWithoutShortfall` | PASS only when the documentation is complete and no Annex IV statement above is recorded; with one recorded it is UNKNOWN (gap `annex_iv_shortfall_recorded`), never PASS |
+| `PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED` 1.1.0, `PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION` 1.1.0 | 11(3), 26(2) | unchanged | text only: the sentence about "unless another recorded condition already lacks its file" described a condition the code never had; both rules never give FAIL |
+| `PPWR-ART18-7-IMPORTER-RETENTION-RECORDED` 1.1.0 | 18(7) | `derived.importerRetentionActiveCount`, `derived.importerRetentionObserved` | after every keeping period has ended the duty has ended: NOT_APPLICABLE, not PASS |
+| `PPWR-K1-A5-4-HEAVY-METALS-EXCEEDANCE-RECORDED` 1.0.0 | 5(4) | `derived.heavyMetalsLimitSatisfied` (no declaration file) | FAIL when false; NOT_APPLICABLE when true; UNKNOWN when null |
+| `PPWR-K1-A5-5A-PFAS-SINGLE-AT-OR-ABOVE-LIMIT-RECORDED`, `...5B-PFAS-SUM-...`, `...5C-PFAS-TOTAL-...` 1.0.0 | 5(5)(a) to (c) | the same figure as the file-bound rule, at or above 25 ppb / 250 ppb / 50 ppm | FAIL at or above the limit; NOT_APPLICABLE below; UNKNOWN when the figure is not known |
+| `PPWR-ART5-1-SUBSTANCE-ASSESSMENT-DEFECT-RECORDED` 1.0.0 | 5(1) | `derived.substancesAssessmentContentComplete` | FAIL when the latest assessment says that substances were identified and names no substance or no measure (the content of the assessment, not the state of a file); UNKNOWN when no assessment is recorded |
+
+The rules that read a recorded fact without a file give FAIL beside the file-bound rule when the file exists; the same cause then appears twice (once in the rule that needs the file for its PASS, once in the one that does not). The file-bound rule of Article 14(a) and the completeness rule of Article 10(1) stay UNKNOWN while a file is missing.
+
+Heavy metals: a result that cannot be used (an unsupported unit, a below-detection-limit result without a limit) no longer erases an exceedance that the usable results already show. Lead 5000 mg/kg in one component and an unusable result in another gives `derived.heavyMetalsSumExceedsLimit` true and the gap names the exceedance.
+
+Rules reviewed and left as they are: `PPWR-K1-A14-CLAIM-SCOPE-STATED` (the scope is one of three fixed values or not stated: a missing scope is a gap, not a statement), the documentation rules (they cannot fail by design), and all rules with a count or a flag read from one record per element (tested by `packages/rule-packages/test/no-hiding.test.mjs`, which also pins the operator and value of every condition and check of the rules added after 1.2.0).
+
+## Package 2026.12.14 (release 1.4.0): Article 44 records, compostability, plants, re-use counts, acts
+
+Sixteen rule versions are appended to the package, and eight more after review (below); no released version changes. All are `draft`, `requires_human_regulatory_review`.
+
+| Rule | Article | What it reads |
+|---|---|---|
+| `PPWR-EPR-A44-2-APPLICATION-FILED` | 44(2) | the application recorded per Member State of the first market entry |
+| `PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY` | 44(4) | registration dated before the first availability |
+| `PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED` | 44(5) | the application information listed in Article 44(5) recorded |
+| `PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED` | 44(7) | the report for the year recorded as submitted |
+| `PPWR-EPR-A44-12` 1.1.0 | 44(12) | the change notification against the recorded change |
+| `PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE`, `-HOME-COMPOSTABLE`, `PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION` | 9(1), 9(4) | formats and statements of compostability; the standard does not exist, so no result is a verdict of conformity |
+| `PPWR-ART7-2-RECYCLED-CONTENT-A` to `-D` | 7(2) | the plant-year average against the percentage of paragraph 2 of the category |
+| the `...-RECORDED` rules of 5(1), 5(4), 5(5), 10(1), 14 | | a recorded violation is a FAIL even when another input is missing |
+
+**Overlap of Article 44(2).** `PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED` 1.0.0 stays as released: it never gives FAIL and is UNKNOWN when the registration number is missing. The new rule `PPWR-EPR-A44-2-APPLICATION-FILED` reads a different record (the application and its date). Both stay: a missing count cannot be turned into NOT_APPLICABLE without hiding that nothing is recorded.
+
+**Article 7(2) reads its own input.** The four rules read `derived.recycledContentPlantYearAverageLowest72`, so a plant whose average is undetermined hides a figure only above the minimum of its own paragraph. The plant year is the calendar year of the assessment date. The rules apply from 1 January 2040 and carry the percentages of the text of paragraph 2; the method of calculation waits for the act of Article 7(8), so a result is a draft comparison, never a verdict.
+
+**Article 22(2).** The retention period is judged only on a transfer whose receiver is linked to the packaging, because the text sets the period for the information of paragraph 1(a) (who supplied the operator) and none for the recipients of 1(b).
+
+**Review R3: new versions beside the released ones.** Eight rule versions are added to the 1.4.0 package after review; the inputs of the released rules keep the meaning they had in 1.3.0, with one measured exception: Article 5(4), heavy metals. A result that cannot be used (an unsupported unit, a result below the detection limit without a limit) no longer erases an exceedance that the usable results already show, so lead at 5000 mg/kg beside an unusable result is now a FAIL, also for the released rule version, where 1.3.0 gave UNKNOWN. The direction is the one the recorded-violation rule asks for.
+
+- Article 15(10), 17(2)(d), 18(8): the released inputs count calendar days. The new versions (`PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME` 1.2.0 and `-RESPONSES-COMPLETE` 1.1.0, and the equivalents of 18(8) and 17(2)(d)) read new inputs `...ByNextWorkingDay`. An answer after the due day and up to the next working day (Friday, Saturday or Sunday to Monday, otherwise the next day) is UNKNOWN, because a holiday, which the product does not know, could have moved the period; later than that is a FAIL. No calendar of holidays is modelled.
+- Article 22(2): `PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION` 1.1.0 reads `derived.chainOfCustodyRetentionOfSupplierInformationObserved`, which judges only transfers whose receiver is linked to the packaging. 1.0.0 still reads `derived.chainOfCustodyRetentionObserved` (every transfer).
+- Article 44(2): `PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED` 1.1.0 applies to the Member States of first making available whose national register is recorded as working; a Member State recorded as having no register is outside the rule, a Member State with no such record is UNKNOWN. A missing registration number stays UNKNOWN.
+- Articles 44(2) and 44(4): the four rules 44 give UNKNOWN on every packaging with a market while no national-register fact is recorded; this is by design (a missing record is not a fact) and is a large amount of work to record at first use. A first availability date that is not recorded is UNKNOWN, not a violation. A market withdrawn later keeps the finding of 44(4); the agreement with an organisation is read on the day of the availability, not on the assessment day. Not modelled: producers that unpack packaged products without being end users.
+- Articles 7(1) and 7(2): the rules read `derived.exemptionArt7Applies`: a ground of Article 7(4) or 7(5)(a) recorded as applying makes the rule NOT_APPLICABLE. The plant average leaves out plastic parts below 5 % of the packaging mass (Article 7(5)(b)) and is compared cut off at six places, never rounded up. The gate opens when an implementing act is recorded; when it is entered, a new rule version that applies the method of the act is required (this version compares the plant-year average).
+- Article 5(1) (substance assessment) reads the content of the latest assessment, not the state of a file; the rule on a refusal of supplier information (Article 16) is withdrawn because no register holds a refusal. Article 14: a declaration with no recorded statement beyond the minimum is UNKNOWN. Article 9(4): a recorded "not compatible" result is not a demonstration.
+
+**Questions for legal review** (none is decided by the code):
+
+1. Article 44(2), (4): do the national registers and formats apply before the implementing act of Article 44(14), so that these rules read the right fact?
+2. Article 9(1): is EN 13432 a sufficient reading of "the standard for composting" while no harmonised standard exists? The product does not decide it.
+3. Article 7(2): is the average per plant and calendar year the right unit while the act of Article 7(8) is pending?
+4. Article 15(10), 17(2)(d), 18(8): does Regulation (EEC, Euratom) No 1182/71 move a period that ends on a weekend? See question 3 of the first section.
+5. Article 15(10), 17(2)(d), 18(8), the same question for a public holiday. The product has no calendar of holidays and no field in which the operator states that the due day was one. The versions added in 1.4.0 therefore answer UNKNOWN for an answer given one day after the due day (and up to the next working day), and a FAIL from the day after that. Two consequences are accepted and stated: a response one ordinary day late stays UNKNOWN and cannot be explained away, and an answer after a period that Regulation 1182/71 would have moved past Good Friday (for example Tuesday after Good Friday 2027-03-26) is a FAIL. A statement of the operator that the day was a holiday would remove the second case; a lawyer decides whether the first reading is right.

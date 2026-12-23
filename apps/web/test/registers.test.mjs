@@ -36,6 +36,9 @@ const serviceSources = [
   'apps/api/src/epr-registers.mjs', 'apps/api/src/reuse-systems-service.mjs', 'apps/api/src/minimisation-service.mjs', 'apps/api/src/site-duties-service.mjs',
   'apps/api/src/reuse-targets-service.mjs', 'apps/api/src/obligation-records-service.mjs', 'apps/api/src/derogation-facts-service.mjs', 'packages/packaging-master/src/derogations.mjs', 'packages/packaging-master/src/statements.mjs', 'packages/packaging-master/src/epr.mjs', 'packages/packaging-master/src/reuse-systems.mjs',
   'packages/packaging-master/src/minimisation.mjs', 'packages/packaging-master/src/site-duties.mjs', 'packages/packaging-master/src/reuse-targets.mjs',
+  // Migrations 090-096: the registration records of Article 44, compostability, plants, re-use counts and their closed value sets.
+  'apps/api/src/epr-registration-registers.mjs', 'packages/packaging-master/src/epr-registration.mjs', 'apps/api/src/compostability-service.mjs',
+  'apps/api/src/recycled-content-plants-service.mjs', 'apps/api/src/reuse-counts-service.mjs', 'packages/packaging-master/src/reuse-counts.mjs',
 ].map(read);
 const allApiSource = [appSource, ...serviceSources].join('\n');
 
@@ -48,6 +51,10 @@ const { SITE_REGISTERS } = await import(new URL('apps/api/src/site-duties-servic
 const { TRANSPORT_REGISTERS } = await import(new URL('apps/api/src/reuse-targets-service.mjs', root));
 const OBLIGATIONS = await import(new URL('apps/api/src/obligation-records-service.mjs', root));
 const DEROGATION = await import(new URL('apps/api/src/derogation-facts-service.mjs', root));
+const REGISTRATION = await import(new URL('apps/api/src/epr-registration-registers.mjs', root));
+const COMPOST = await import(new URL('apps/api/src/compostability-service.mjs', root));
+const PLANTS = await import(new URL('apps/api/src/recycled-content-plants-service.mjs', root));
+const COUNTS = await import(new URL('apps/api/src/reuse-counts-service.mjs', root));
 const fieldsOf = (api) => [...new Set([...api.fields.map((field) => field.name), 'supersedesId'])];
 
 // The routes the modules register, recorded by handing each module a stand-in for the application.
@@ -160,6 +167,18 @@ const ACCEPTED = {
   'epr-categories': { top: () => fieldsOf(EPR_REGISTERS.eprCategories) },
   'market-quantities': { top: () => fieldsOf(EPR_REGISTERS.eprQuantities) },
   'epr-status': { top: () => fieldsOf(EPR_REGISTERS.producerStatus) },
+  'national-producer-registers': { top: () => fieldsOf(REGISTRATION.nationalProducerRegisters) },
+  'epr-simplified-thresholds': { top: () => fieldsOf(REGISTRATION.simplifiedThresholdFacts) },
+  'epr-report-submissions': { top: () => fieldsOf(REGISTRATION.eprReportSubmissions) },
+  'art91-formats': { top: () => fieldsOf(COMPOST.art91Formats) },
+  'industrial-compostability': { top: () => fieldsOf(COMPOST.industrialCompostability) },
+  'home-composting': { top: () => fieldsOf(COMPOST.homeCompostability) },
+  'home-composting-requirements': { top: () => fieldsOf(COMPOST.homeCompostingRequirements) },
+  'manufacturing-plants': { top: () => fieldsOf(PLANTS.manufacturingPlants) },
+  'plant-production': { top: () => fieldsOf(PLANTS.plantProduction) },
+  'transport-annual-units': { top: () => fieldsOf(COUNTS.transportAnnualUnits) },
+  'beverage-sales': { top: () => fieldsOf(COUNTS.beverageSales) },
+  'final-distributor-facts': { top: () => fieldsOf(COUNTS.finalDistributorFacts) },
   'epr-mandates': { top: () => fieldsOf(EPR_REGISTERS.eprMandates) },
   'epr-data-transfers': { top: () => fieldsOf(EPR_REGISTERS.eprTransfers) },
   'epr-end-user-information': { top: () => fieldsOf(EPR_REGISTERS.endUserInformation) },

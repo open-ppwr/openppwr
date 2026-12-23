@@ -1,6 +1,6 @@
 {
   "name": "@openppwr/web",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -13,7 +13,7 @@
     "typecheck": "node --check server.mjs && vite build --emptyOutDir=false --logLevel error"
   },
   "dependencies": {
-    "@openppwr/security": "1.3.0",
+    "@openppwr/security": "1.4.0",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },

@@ -42,6 +42,8 @@ const violating = (operator, value) => {
 };
 
 // Outcomes of every check of a rule when only that check's input is wrong and every input that belongs to other checks is absent.
+// The day is 2031-01-01, or the day after the rule starts when that is later (the 2040 rules of Article 7(2)).
+const dayOf = (rule) => (rule.effectiveFrom >= '2031-01-01' ? new Date(Date.parse(`${rule.effectiveFrom}T12:00:00.000Z`) + 86400000) : new Date('2031-01-01T12:00:00.000Z'));
 function hidingOf(rule) {
   const hidden = [];
   for (const check of rule.checks) {
@@ -49,7 +51,7 @@ function hidingOf(rule) {
     for (const condition of rule.applicability.inputConditions ?? []) input[condition.input] = satisfying(condition.operator, condition.value);
     input[check.input] = violating(check.operator, check.value);
     const outcome = evaluateRuleForPackaging({
-      assessmentId: 'no-hiding', rule: engine(rule), input, at: new Date('2031-01-01T12:00:00.000Z'),
+      assessmentId: 'no-hiding', rule: engine(rule), input, at: dayOf(rule),
       evidence: rule.requiredEvidence.map((type, i) => ({ id: `e${i}`, type, status: 'accepted', scanStatus: 'clean', expired: false })),
     }).outcome;
     if (outcome !== 'FAIL') hidden.push(`${rule.ruleId}@${rule.version} check ${check.id}: ${outcome}`);
@@ -175,4 +177,33 @@ test('aggregate inputs: a violation beside a gap stays a violation, a pass besid
   assert.equal(computeReuseConditionsDocumentation({ reusable: true, conditions: noFile, at: AT }).complete, null);
   assert.equal(computeMinimisationDocumentation({ assessment: { assessedOn: '2030-01-01', assessmentMethodDescription: null }, criteria: [], at: AT }).complete, null);
   assert.equal(computeChainOfCustody({ transfers: [{ toOperatorId: 'X', transferredOn: '2030-01-01', fromOperatorId: 'M' }], operators: [{ role: 'distributor', operatorId: 'D' }], at: AT }).recorded, null);
+});
+
+// The pin above names the inputs of the conditions, not their operator or value. A condition turned round (the trade-fair showing of Article 4(4)
+// required as false instead of true) keeps its input and so passes the pin, yet it changes which packagings the rule judges; the same holds for
+// the operator and the value of a check. Both are pinned here, for every rule newer than 1.2.0, as "input operator value".
+const PINNED_VALUES = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/condition-and-check-values.json', import.meta.url)), 'utf8'));
+const shape = (item) => `${item.input} ${item.operator} ${JSON.stringify(item.value)}`;
+const valuesOf = (rules) => Object.fromEntries(rules
+  .filter((rule) => !RELEASED_120.has(`${rule.ruleId}@${rule.version}`))
+  .sort((a, b) => `${a.ruleId}@${a.version}`.localeCompare(`${b.ruleId}@${b.version}`))
+  .map((rule) => [`${rule.ruleId}@${rule.version}`, { conditions: (rule.applicability.inputConditions ?? []).map(shape).sort(), checks: rule.checks.map(shape) }]));
+
+test('the conditions and the checks of every rule newer than 1.2.0 are pinned with their operators and values', () => {
+  assert.deepEqual(valuesOf(pack.rules), PINNED_VALUES);
+});
+
+test('the value pin has teeth: turning a condition round, changing its operator, or changing the value or the operator of a check changes the pinned set', () => {
+  const target = pack.rules.find((rule) => rule.ruleId === 'PPWR-ART4-4-TRADE-FAIR-SHOWING');
+  assert.deepEqual(target.applicability.inputConditions.map(shape), ['derived.shownAtTradeFairStated eq true'], 'the rule the reviewer turned round');
+  const mutate = (change) => pack.rules.map((rule) => (rule === target ? change(rule) : rule));
+  const condition = (patch) => (rule) => ({ ...rule, applicability: { ...rule.applicability, inputConditions: rule.applicability.inputConditions.map((item) => ({ ...item, ...patch })) } });
+  const check = (patch) => (rule) => ({ ...rule, checks: rule.checks.map((item) => ({ ...item, ...patch })) });
+  assert.notDeepEqual(valuesOf(mutate(condition({ value: false }))), PINNED_VALUES, 'condition true -> false');
+  assert.notDeepEqual(valuesOf(mutate(condition({ operator: 'gt' }))), PINNED_VALUES, 'condition operator');
+  assert.notDeepEqual(valuesOf(mutate(check({ value: false }))), PINNED_VALUES, 'check value');
+  assert.notDeepEqual(valuesOf(mutate(check({ operator: 'gte' }))), PINNED_VALUES, 'check operator');
+  assert.deepEqual(valuesOf(mutate((rule) => rule)), PINNED_VALUES, 'control: no change, no difference');
+  // The same turn-round on the rule of Article 4(4) still passes the older pin that names inputs only, which is why it is not enough alone.
+  assert.deepEqual(conditionsOf(mutate(condition({ value: false }))), PINNED_CONDITIONS);
 });

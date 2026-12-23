@@ -1,0 +1,885 @@
+{
+ "PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationAssessmentComplete eq true"
+  ]
+ },
+ "PPWR-ART10-1-NOT-MATERIAL-SUBSTITUTION-ONLY@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationMaterialSubstitutionOnlyCount eq 0"
+  ]
+ },
+ "PPWR-ART10-1-REDUCTION-OPPORTUNITIES-INVESTIGATED@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationReductionNotInvestigatedCount eq 0"
+  ]
+ },
+ "PPWR-ART10-2-NO-APPARENT-VOLUME-FEATURE@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationApparentFeatureUnexceptedCount eq 0"
+  ]
+ },
+ "PPWR-ART10-4-MINIMISATION-DOCUMENTED@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationDocumentationComplete eq true"
+  ]
+ },
+ "PPWR-ART10-4-MINIMISATION-DOCUMENTED@1.1.0": {
+  "conditions": [],
+  "checks": [
+   "derived.minimisationDocumentationWithoutShortfall eq true"
+  ]
+ },
+ "PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.1.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reusableConditionsComplete eq true"
+  ]
+ },
+ "PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseConditionsDocumentationComplete eq true"
+  ]
+ },
+ "PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED@1.1.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseConditionsDocumentationComplete eq true"
+  ]
+ },
+ "PPWR-ART12-1-DEPOSIT-LABEL-PLACED@1.0.0": {
+  "conditions": [
+   "derived.depositSystemArt501Stated eq true",
+   "derived.exemptionArt12Applies eq false"
+  ],
+  "checks": [
+   "derived.depositLabelPlacedStated eq true"
+  ]
+ },
+ "PPWR-ART12-8-MARKS-NOT-MISLEADING@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt12Applies eq false"
+  ],
+  "checks": [
+   "derived.marksNotMisleadingStated eq true"
+  ]
+ },
+ "PPWR-ART14-2-CLAIMS-DEMONSTRATED-IN-DOCUMENTATION@1.0.0": {
+  "conditions": [
+   "derived.environmentalClaimsRecordedCount gt 0"
+  ],
+  "checks": [
+   "derived.environmentalClaimsDocumentationComplete eq true"
+  ]
+ },
+ "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.1.0": {
+  "conditions": [
+   "derived.authorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.authorityRequestsAnsweredInTime eq true"
+  ]
+ },
+ "PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.2.0": {
+  "conditions": [
+   "derived.authorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.authorityRequestsAnsweredByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE@1.0.0": {
+  "conditions": [
+   "derived.authorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.authorityResponsesComplete eq true"
+  ]
+ },
+ "PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE@1.1.0": {
+  "conditions": [
+   "derived.authorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.authorityResponsesCompleteByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART15-12-SUPPLIER-DEEMED-MANUFACTURER@1.0.0": {
+  "conditions": [
+   "derived.art1512ArrangementCount gt 0",
+   "derived.art1512SupplierDeemedManufacturer eq true"
+  ],
+  "checks": [
+   "derived.art1512SupplierHoldsManufacturerRole eq true"
+  ]
+ },
+ "PPWR-ART15-2-EU-DECLARATION-SIGNED@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt15DocumentationApplies eq false"
+  ],
+  "checks": [
+   "derived.euDeclarationSigned eq true"
+  ]
+ },
+ "PPWR-ART15-7-INFORMATION-LEGIBLE@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.manufacturerInformationLegibleStated eq true"
+  ]
+ },
+ "PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED@1.1.0": {
+  "conditions": [
+   "derived.exemptionArt15MeasuresApplies eq false",
+   "derived.failingFindingCount gt 0"
+  ],
+  "checks": [
+   "derived.correctiveMeasureRecordedForFinding eq true"
+  ]
+ },
+ "PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt15DocumentationApplies eq false"
+  ],
+  "checks": [
+   "derived.technicalDocumentationCompleteWithExclusions eq true"
+  ]
+ },
+ "PPWR-ART16-2-CONTACT-SENSITIVE-DOCUMENTATION@1.0.0": {
+  "conditions": [
+   "derived.contactSensitivePackaging eq true"
+  ],
+  "checks": [
+   "derived.contactSensitiveActDocumentationStated eq true"
+  ]
+ },
+ "PPWR-ART17-2-REPRESENTATIVE-TASKS-PERFORMED@1.0.0": {
+  "conditions": [
+   "derived.authorisedRepresentativeDesignated eq true"
+  ],
+  "checks": [
+   "derived.representativeKeepsDocumentationStated eq true"
+  ]
+ },
+ "PPWR-ART17-2B-REPRESENTATIVE-COOPERATES@1.0.0": {
+  "conditions": [
+   "derived.authorisedRepresentativeDesignated eq true",
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeCooperatesStated eq true"
+  ]
+ },
+ "PPWR-ART17-2C-REPRESENTATIVE-PROVIDES-INFORMATION@1.0.0": {
+  "conditions": [
+   "derived.authorisedRepresentativeDesignated eq true",
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeProvidesInformationStated eq true"
+  ]
+ },
+ "PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME@1.0.0": {
+  "conditions": [
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeAuthorityRequestsAnsweredInTime eq true"
+  ]
+ },
+ "PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME@1.1.0": {
+  "conditions": [
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeAuthorityRequestsAnsweredByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE@1.0.0": {
+  "conditions": [
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeAuthorityResponsesComplete eq true"
+  ]
+ },
+ "PPWR-ART17-2D-REPRESENTATIVE-RESPONSES-COMPLETE@1.1.0": {
+  "conditions": [
+   "derived.representativeAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.representativeAuthorityResponsesCompleteByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART17-2E-REPRESENTATIVE-TERMINATES-MANDATE@1.0.0": {
+  "conditions": [
+   "derived.authorisedRepresentativeDesignated eq true",
+   "derived.manufacturerActsContraryStated eq true"
+  ],
+  "checks": [
+   "derived.representativeTerminatesMandateStated eq true"
+  ]
+ },
+ "PPWR-ART18-2-IMPORTER-WITHHOLDS-UNTIL-CONFORMITY@1.0.0": {
+  "conditions": [
+   "derived.importerDesignated eq true",
+   "derived.importerDoubtsConformityStated eq true"
+  ],
+  "checks": [
+   "derived.importerWithheldUntilConformityStated eq true"
+  ]
+ },
+ "PPWR-ART18-4-IMPORTER-INFORMATION-LEGIBLE@1.0.0": {
+  "conditions": [
+   "derived.importerDesignated eq true"
+  ],
+  "checks": [
+   "derived.importerInformationLegibleStated eq true"
+  ]
+ },
+ "PPWR-ART18-6-IMPORTER-AUTHORITIES-INFORMED@1.0.0": {
+  "conditions": [
+   "derived.importerCorrectiveMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.importerCorrectiveMeasureAuthoritiesInformed eq true"
+  ]
+ },
+ "PPWR-ART18-6-IMPORTER-MEASURE-TAKEN@1.0.0": {
+  "conditions": [
+   "derived.importerCorrectiveMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.importerCorrectiveMeasureTaken eq true"
+  ]
+ },
+ "PPWR-ART18-7-IMPORTER-RETENTION-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.importerRetentionImporterCount gt 0"
+  ],
+  "checks": [
+   "derived.importerRetentionObserved eq true"
+  ]
+ },
+ "PPWR-ART18-7-IMPORTER-RETENTION-RECORDED@1.1.0": {
+  "conditions": [
+   "derived.importerRetentionActiveCount gt 0"
+  ],
+  "checks": [
+   "derived.importerRetentionObserved eq true"
+  ]
+ },
+ "PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME@1.0.0": {
+  "conditions": [
+   "derived.importerAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.importerAuthorityRequestsAnsweredInTime eq true"
+  ]
+ },
+ "PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME@1.1.0": {
+  "conditions": [
+   "derived.importerAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.importerAuthorityRequestsAnsweredByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE@1.0.0": {
+  "conditions": [
+   "derived.importerAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.importerAuthorityResponsesComplete eq true"
+  ]
+ },
+ "PPWR-ART18-8-IMPORTER-RESPONSES-COMPLETE@1.1.0": {
+  "conditions": [
+   "derived.importerAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.importerAuthorityResponsesCompleteByNextWorkingDay eq true"
+  ]
+ },
+ "PPWR-ART19-3-DISTRIBUTOR-WITHHOLDS-UNTIL-CONFORMITY@1.0.0": {
+  "conditions": [
+   "derived.distributorDesignated eq true",
+   "derived.distributorDoubtsConformityStated eq true"
+  ],
+  "checks": [
+   "derived.distributorWithheldUntilConformityStated eq true"
+  ]
+ },
+ "PPWR-ART19-5-DISTRIBUTOR-AUTHORITIES-INFORMED@1.0.0": {
+  "conditions": [
+   "derived.distributorCorrectiveMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.distributorCorrectiveMeasureAuthoritiesInformed eq true"
+  ]
+ },
+ "PPWR-ART19-5-DISTRIBUTOR-MEASURE-TAKEN@1.0.0": {
+  "conditions": [
+   "derived.distributorCorrectiveMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.distributorCorrectiveMeasureTaken eq true"
+  ]
+ },
+ "PPWR-ART19-6-DISTRIBUTOR-REQUEST-ANSWERED@1.0.0": {
+  "conditions": [
+   "derived.distributorAuthorityRequestCount gt 0"
+  ],
+  "checks": [
+   "derived.distributorAuthorityResponsesComplete eq true"
+  ]
+ },
+ "PPWR-ART21-DEEMED-PRODUCER@1.2.0": {
+  "conditions": [
+   "derived.deemedManufacturerTrigger eq true"
+  ],
+  "checks": [
+   "derived.deemedManufacturerObligationsAssigned eq true"
+  ]
+ },
+ "PPWR-ART22-1B-RECIPIENTS-COMPLETE@1.0.0": {
+  "conditions": [
+   "derived.recipientSupplierCount gt 0"
+  ],
+  "checks": [
+   "derived.recipientsCompleteStated eq true"
+  ]
+ },
+ "PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED@1.1.0": {
+  "conditions": [],
+  "checks": [
+   "derived.chainOfCustodyRecorded eq true"
+  ]
+ },
+ "PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.chainOfCustodyRetentionObserved eq true"
+  ]
+ },
+ "PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION@1.1.0": {
+  "conditions": [],
+  "checks": [
+   "derived.chainOfCustodyRetentionOfSupplierInformationObserved eq true"
+  ]
+ },
+ "PPWR-ART24-4-EMPTY-SPACE-MINIMUM-NECESSARY@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.emptySpaceMinimumNecessaryStated eq true"
+  ]
+ },
+ "PPWR-ART25-PROHIBITED-FORMATS@1.1.0": {
+  "conditions": [],
+  "checks": [
+   "derived.prohibitedFormatUnexemptedMarketCount eq 0"
+  ]
+ },
+ "PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemMarketsWithoutIncentiveCount eq 0"
+  ]
+ },
+ "PPWR-ART26-2-PARTICIPANT-CONFIRMATIONS@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemConfirmationsOutstandingCount eq 0"
+  ]
+ },
+ "PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemDescriptionComplete eq true"
+  ]
+ },
+ "PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION@1.1.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemDescriptionComplete eq true"
+  ]
+ },
+ "PPWR-ART27-1-ANNEX-VI-PART-A-REQUIREMENTS@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemPartAUnmetCount eq 0"
+  ]
+ },
+ "PPWR-ART27-2-RECONDITIONING-PART-B@1.0.0": {
+  "conditions": [
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemPartBUnmetCount eq 0"
+  ]
+ },
+ "PPWR-ART27-4-CLOSED-LOOP-RETURN@1.0.0": {
+  "conditions": [
+   "derived.reuseSystemLoopType eq \"closed_loop\"",
+   "reusable eq true"
+  ],
+  "checks": [
+   "derived.reuseSystemClosedLoopReturnUnmetCount eq 0"
+  ]
+ },
+ "PPWR-ART29-2-OWN-SITES-REUSABLE@1.0.0": {
+  "conditions": [
+   "derived.reuseTargetPara2RowCount gt 0"
+  ],
+  "checks": [
+   "derived.reuseTargetPara2NotMetCount eq 0"
+  ]
+ },
+ "PPWR-ART29-3-B2B-SAME-MEMBER-STATE-REUSABLE@1.0.0": {
+  "conditions": [
+   "derived.reuseTargetPara3RowCount gt 0"
+  ],
+  "checks": [
+   "derived.reuseTargetPara3NotMetCount eq 0"
+  ]
+ },
+ "PPWR-ART35-TEST-METHODS-RELIABLE@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.testMethodsReliableStated eq true"
+  ]
+ },
+ "PPWR-ART39-2-DECLARATION-CURRENT@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt15DocumentationApplies eq false",
+   "derived.reassessmentRequiredChangeCount gt 0"
+  ],
+  "checks": [
+   "derived.declarationDatedAfterLatestRequiredChange eq true"
+  ]
+ },
+ "PPWR-ART39-2-DECLARATION-LANGUAGES@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt15DocumentationApplies eq false"
+  ],
+  "checks": [
+   "derived.declarationLanguagesCoverMarketsStated eq true"
+  ]
+ },
+ "PPWR-ART4-4-TRADE-FAIR-SHOWING@1.0.0": {
+  "conditions": [
+   "derived.shownAtTradeFairStated eq true"
+  ],
+  "checks": [
+   "derived.tradeFairSignAndNotForSaleStated eq true"
+  ]
+ },
+ "PPWR-ART5-1-SUBSTANCE-ASSESSMENT-DEFECT-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.substancesAssessmentContentComplete eq false"
+  ],
+  "checks": [
+   "derived.substancesAssessmentContentComplete eq true"
+  ]
+ },
+ "PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION@1.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.metalsPfasInTechnicalDocumentationStated eq true"
+  ]
+ },
+ "PPWR-ART55-2-INFORMATION-UP-TO-DATE@1.0.0": {
+  "conditions": [
+   "derived.eprEndUserInformationDutyCountryCount gt 0"
+  ],
+  "checks": [
+   "derived.endUserInformationUpToDateStated eq true"
+  ]
+ },
+ "PPWR-ART58-4-ORDERED-MEASURE-IN-TIME@1.0.0": {
+  "conditions": [
+   "derived.article58OrderedMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.article58OrderedMeasuresInTime eq true"
+  ]
+ },
+ "PPWR-ART6-10-INNOVATIVE-NOTIFICATION@1.0.0": {
+  "conditions": [
+   "derived.innovativeNotificationCount gt 0"
+  ],
+  "checks": [
+   "derived.innovativeNotifiedBeforePlacing eq true"
+  ]
+ },
+ "PPWR-ART6-10-INNOVATIVE-TIMELINE-INCLUDED@1.0.0": {
+  "conditions": [
+   "derived.innovativeNotificationCount gt 0"
+  ],
+  "checks": [
+   "derived.innovativeTimelineIncluded eq true"
+  ]
+ },
+ "PPWR-ART6-10-INNOVATIVE-WITHIN-FIVE-YEARS@1.0.0": {
+  "conditions": [
+   "derived.innovativeNotificationCount gt 0"
+  ],
+  "checks": [
+   "derived.innovativeWithinFiveYearPeriod eq true"
+  ]
+ },
+ "PPWR-ART60-3-ORDERED-MEASURE-IN-TIME@1.0.0": {
+  "conditions": [
+   "derived.article60OrderedMeasureCount gt 0"
+  ],
+  "checks": [
+   "derived.article60OrderedMeasuresInTime eq true"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@1.1.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentCategory eq \"contact_sensitive_pet\""
+  ],
+  "checks": [
+   "derived.recycledSharePlasticFromBom gte 30"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached71 eq true",
+   "derived.recycledContentCategory eq \"contact_sensitive_pet\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest gte 30"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@1.1.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentCategory eq \"contact_sensitive_other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledSharePlasticFromBom gte 10"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached71 eq true",
+   "derived.recycledContentCategory eq \"contact_sensitive_other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest gte 10"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@1.1.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentCategory eq \"single_use_plastic_beverage_bottle\""
+  ],
+  "checks": [
+   "derived.recycledSharePlasticFromBom gte 30"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached71 eq true",
+   "derived.recycledContentCategory eq \"single_use_plastic_beverage_bottle\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest gte 30"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC@1.1.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentCategory eq \"other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledSharePlasticFromBom gte 35"
+  ]
+ },
+ "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached71 eq true",
+   "derived.recycledContentCategory eq \"other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest gte 35"
+  ]
+ },
+ "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached72 eq true",
+   "derived.recycledContentCategory eq \"contact_sensitive_pet\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest72 gte 50"
+  ]
+ },
+ "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached72 eq true",
+   "derived.recycledContentCategory eq \"contact_sensitive_other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest72 gte 25"
+  ]
+ },
+ "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached72 eq true",
+   "derived.recycledContentCategory eq \"single_use_plastic_beverage_bottle\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest72 gte 65"
+  ]
+ },
+ "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentActDateReached72 eq true",
+   "derived.recycledContentCategory eq \"other_plastic\""
+  ],
+  "checks": [
+   "derived.recycledContentPlantYearAverageLowest72 gte 65"
+  ]
+ },
+ "PPWR-ART7-6-RECYCLED-CONTENT-DEMONSTRATED@1.0.0": {
+  "conditions": [
+   "derived.exemptionArt7Applies eq false",
+   "derived.recycledContentDutyApplies eq true"
+  ],
+  "checks": [
+   "derived.recycledContentDemonstratedStated eq true"
+  ]
+ },
+ "PPWR-ART9-1-HOME-COMPOSTABLE@1.0.0": {
+  "conditions": [
+   "derived.art91FormatApplies eq true",
+   "derived.homeCompostingRequiredMarketCount gt 0"
+  ],
+  "checks": [
+   "derived.homeCompostingIncompatibleMarketCount eq 0"
+  ]
+ },
+ "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE@1.0.0": {
+  "conditions": [
+   "derived.art91FormatApplies eq true"
+  ],
+  "checks": [
+   "derived.industrialCompostingCompatibilityStated eq true"
+  ]
+ },
+ "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION@1.0.0": {
+  "conditions": [
+   "derived.art91FormatApplies eq true"
+  ],
+  "checks": [
+   "derived.compostabilityDocumentationComplete eq true"
+  ]
+ },
+ "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED@1.0.0": {
+  "conditions": [
+   "derived.eprRegistrationChangeCount gt 0"
+  ],
+  "checks": [
+   "derived.eprRegistrationChangesNotified eq true"
+  ]
+ },
+ "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED@1.1.0": {
+  "conditions": [
+   "derived.eprRegisteredChangeCount gt 0"
+  ],
+  "checks": [
+   "derived.eprRegisteredChangesNotified eq true"
+  ]
+ },
+ "PPWR-EPR-A44-2-APPLICATION-FILED@1.0.0": {
+  "conditions": [
+   "derived.eprRegisterOperatingFirstMarketCount gt 0"
+  ],
+  "checks": [
+   "derived.eprRegistrationNotAppliedCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY@1.0.0": {
+  "conditions": [
+   "derived.eprAvailabilityUnderRegisterCount gt 0"
+  ],
+  "checks": [
+   "derived.eprMadeAvailableWhileUnregisteredCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.eprApplicationCountryCount gt 0"
+  ],
+  "checks": [
+   "derived.eprApplicationInformationComplete eq true"
+  ]
+ },
+ "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED@1.0.0": {
+  "conditions": [
+   "derived.eprReportingYearsDueCount gt 0"
+  ],
+  "checks": [
+   "derived.eprAnnualReportsLateOrMissingCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.eprFirstMarketCount gte 1"
+  ],
+  "checks": [
+   "derived.eprFirstMarketRegistrationMissingCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED@1.1.0": {
+  "conditions": [
+   "derived.eprRegisterOperatingFirstMarketCount gte 1"
+  ],
+  "checks": [
+   "derived.eprRegisterOperatingRegistrationNumberMissingCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.eprRepresentativeRequiredCountryCount gte 1"
+  ],
+  "checks": [
+   "derived.eprRepresentativeMandateMissingCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR@1.0.0": {
+  "conditions": [
+   "derived.eprAuthorisationDutyCount gte 1"
+  ],
+  "checks": [
+   "derived.eprAuthorisationNotAppliedCount eq 0"
+  ]
+ },
+ "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED@1.0.0": {
+  "conditions": [
+   "derived.eprAuthorisationChangeCount gt 0"
+  ],
+  "checks": [
+   "derived.eprAuthorisationChangesNotified eq true"
+  ]
+ },
+ "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.eprEndUserInformationDutyCountryCount gte 1"
+  ],
+  "checks": [
+   "derived.eprEndUserInformationNotProvidedCount eq 0"
+  ]
+ },
+ "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM@2.1.0": {
+  "conditions": [
+   "derived.environmentalClaimCount gt 0"
+  ],
+  "checks": [
+   "derived.environmentalClaimsNotBeyondMinimumCount eq 0"
+  ]
+ },
+ "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM@1.0.0": {
+  "conditions": [
+   "derived.environmentalClaimsStandingCount gt 0"
+  ],
+  "checks": [
+   "derived.environmentalClaimsDeclaredNotBeyondMinimumCount eq 0"
+  ]
+ },
+ "PPWR-K1-A14-CLAIM-SCOPE-STATED@2.1.0": {
+  "conditions": [
+   "derived.environmentalClaimCount gt 0"
+  ],
+  "checks": [
+   "derived.environmentalClaimsMissingScopeCount eq 0"
+  ]
+ },
+ "PPWR-K1-A24-1-EMPTY-SPACE@2.0.0": {
+  "conditions": [
+   "derived.exemptionArt24EmptySpaceApplies eq false"
+  ],
+  "checks": [
+   "derived.emptySpaceRatio lte 0.5"
+  ]
+ },
+ "PPWR-K1-A5-4-HEAVY-METALS-EXCEEDANCE-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.heavyMetalsLimitSatisfied eq false"
+  ],
+  "checks": [
+   "derived.heavyMetalsLimitSatisfied eq true"
+  ]
+ },
+ "PPWR-K1-A5-4-HEAVY-METALS@3.0.0": {
+  "conditions": [],
+  "checks": [
+   "derived.heavyMetalsLimitSatisfied eq true"
+  ]
+ },
+ "PPWR-K1-A5-5A-PFAS-SINGLE-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.pfasSingleMaxPpb gte 25"
+  ],
+  "checks": [
+   "derived.pfasSingleMaxPpb lt 25"
+  ]
+ },
+ "PPWR-K1-A5-5B-PFAS-SUM-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.pfasTargetedSumPpb gte 250"
+  ],
+  "checks": [
+   "derived.pfasTargetedSumPpb lt 250"
+  ]
+ },
+ "PPWR-K1-A5-5C-FLUORINE-PROOF-ON-REQUEST@1.0.0": {
+  "conditions": [
+   "derived.fluorineProofRequestedStated eq true",
+   "derived.totalFluorinePpm gt 50"
+  ],
+  "checks": [
+   "derived.fluorineProofProvidedStated eq true"
+  ]
+ },
+ "PPWR-K1-A5-5C-PFAS-TOTAL-AT-OR-ABOVE-LIMIT-RECORDED@1.0.0": {
+  "conditions": [
+   "derived.pfasTotalPpm gte 50"
+  ],
+  "checks": [
+   "derived.pfasTotalPpm lt 50"
+  ]
+ }
+}

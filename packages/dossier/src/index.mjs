@@ -115,8 +115,18 @@ export function createChecksumManifest(files) {
   };
 }
 
+// A working report is not a dossier and is never verified as one: it has no manifest, no checksums and no snapshot. Handing one to a
+// verifier or to the builder of dossiers is refused by name, so the refusal says what the file is.
+export const WORKING_REPORT_REFUSAL = 'working report, not a frozen dossier';
+export function refuseWorkingReport(value) {
+  if (value && typeof value === 'object' && value.documentKind === 'working_report') {
+    throw Object.assign(new TypeError(WORKING_REPORT_REFUSAL), { code: 'WORKING_REPORT_NOT_A_DOSSIER' });
+  }
+}
+
 export function verifyChecksumManifest(manifestInput, files) {
   const manifest = typeof manifestInput === 'string' ? JSON.parse(manifestInput) : manifestInput;
+  refuseWorkingReport(manifest);
   return stableStringify(manifest) === stableStringify(createChecksumManifest(files));
 }
 
@@ -139,6 +149,7 @@ const safeEvidenceName = (name) => String(name).replace(/[^a-zA-Z0-9._-]/gu, '_'
 // `{ name, content }` entries whose names start with `annex/`. They join the ZIP and the checksum manifest exactly
 // like the evidence files, so the manifest covers them and verification stays one rule for every file.
 export async function buildDossierArtifacts(snapshot, evidenceFiles = [], annexFiles = []) {
+  refuseWorkingReport(snapshot);
   for (const file of annexFiles) {
     if (typeof file?.name !== 'string' || !/^annex\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/[a-z-]+\.(pdf|json)$/u.test(file.name)) {
       throw new TypeError('Annex files must be named annex/<packaging id>/<document>.pdf or .json (packaging id: letters, digits, dot, dash, underscore).');

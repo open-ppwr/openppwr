@@ -300,9 +300,14 @@ export function defineRegister(spec) {
     return found.rowCount > 0;
   }
 
-  async function record(pool, identity, scopeValue, body, { now = new Date() } = {}) {
+  // `client` is given by a caller that records several entries in ONE transaction of its own (an import): the entry is then written on that
+  // connection, in that transaction, and the caller commits or rolls back. Without it the entry is its own transaction.
+  async function record(pool, identity, scopeValue, body, { now = new Date(), client: sharedClient = null } = {}) {
     const input = parse(body, { now });
-    return writeTransaction(pool, identity, async (client) => {
+    const run = sharedClient === null
+      ? (operation) => writeTransaction(pool, identity, operation)
+      : async (operation) => { try { return await operation(sharedClient); } catch (error) { throw translateDatabaseError(error); } };
+    return run(async (client) => {
       const scope = await spec.scope.load(client, identity.tenantId, scopeValue);
       for (const field of spec.fields) {
         if (field.ref && input[field.name] !== null && !(await referenceExists(client, identity.tenantId, field, input[field.name]))) {
