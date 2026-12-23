@@ -6,6 +6,7 @@
 // translated flag is a broken instruction, and a reader who cannot copy the line has been given
 // nothing. Only the prose around them is Polish.
 
+import { fourRulesBlocks } from './demo-four-rules-copy.js';
 const p = (text) => ({ kind: 'p', text });
 const ul = (items) => ({ kind: 'ul', items });
 const code = (text) => ({ kind: 'code', text });
@@ -19,10 +20,10 @@ export const DOCS_PL = {
     prerequisites: ['Debian 13 x86_64 albo dowolny host z Dockerem i Docker Compose', 'Root lub sudo', 'Wolumen dla PostgreSQL z miejscem na pliki dowodowe', 'Rozpakowane drzewo wydania: obraz buduje się z niego, nie pobiera z rejestru'],
     body: [
       h('Najpierw zbuduj obraz'),
-      p('Żaden obraz OpenPPWR nie został opublikowany w jakimkolwiek rejestrze. Referencja rejestru w openppwr.env.example pokazuje postać, jaką ta wartość przyjmie po publikacji; dziś nie da się jej pobrać, a wdrożenie uruchomione wobec niej kończy się błędem pobierania, a nie błędem operatora. Zbuduj obraz z drzewa wydania i wskaż w OPENPPWR_IMAGE tag, który zbudowałeś.'),
+      p('Obrazy wydań są publikowane jako ghcr.io/open-ppwr/openppwr, z wersją jako tagiem. Możesz pobrać obraz albo zbudować go z drzewa wydania i wskazać w OPENPPWR_IMAGE tag, który zbudowałeś.'),
       h('Kroki'),
       p('Zbuduj obraz, skopiuj szablon środowiska i zastąp każdą wartość REPLACE_WITH_64_HEX_CHARACTERS odrębną wartością losową; użycie tej samej w dwóch zmiennych oznacza, że dwie różne granice zaufania dzielą jeden sekret. Ustaw OPENPPWR_IMAGE na właśnie zbudowany tag. OPENPPWR_WORKER_TOKEN zostaw bez zmian: poświadczenie workera nie istnieje, dopóki nie wyda go bootstrap.'),
-      code('docker build -t openppwr:1.2.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
+      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # uruchom raz na każdy sekret'),
       p('Uruchom wszystko poza workerem. Start całego stosu jednym poleceniem uruchamia także workera, a worker nie ma jeszcze poświadczenia: szablon niesie REPLACE_AFTER_BOOTSTRAP, czyli opublikowany placeholder, który przy starcie zostaje odrzucony, a nie przyjęty. Przy restart: unless-stopped daje to pętlę restartów, a nie kontener zmierzający do stanu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, potem worker'),
@@ -40,7 +41,7 @@ export const DOCS_PL = {
       p('Adres nasłuchu domyślnie wskazuje pętlę zwrotną i jest to celowe. Wystawienie portu wprost do internetu umieszcza nieuwierzytelnioną powierzchnię przed API; najpierw postaw przed nim reverse proxy i kontrolę dostępu.'),
       h('Rozwiązywanie problemów'),
       ul([
-        'Błąd pobierania obrazu oznacza, że OPENPPWR_IMAGE nadal wskazuje referencję rejestru. Nic nie zostało opublikowane; zbuduj obraz lokalnie i podaj zbudowany tag.',
+        'Błąd pobierania obrazu oznacza, że OPENPPWR_IMAGE wskazuje tag, który nie jest opublikowany, albo rejestr jest nieosiągalny. Podaj opublikowany tag wydania albo zbuduj obraz lokalnie i podaj zbudowany tag.',
         'clamav ładuje sygnatury przez kilka minut po pierwszym starcie i do tego czasu raportuje stan unhealthy. Skanowanie dowodów w tym oknie zawodzi w trybie fail-closed, co jest zachowaniem poprawnym, a nie usterką.',
         'Worker restartujący się w pętli nadal niesie REPLACE_AFTER_BOOTSTRAP albo token, którego bootstrap nie wydał. Odmowa nazywa zmienną i nigdy nie wypisuje wartości.',
         'Instalator dla Debiana 13 przeprowadza całą tę sekwencję, łącznie z bootstrapem i katalogiem przykładowym, jako własne podpolecenia. Na hoście z Debianem 13 jest to krótsza droga.',
@@ -108,6 +109,7 @@ export const DOCS_PL = {
       p('Na 28 rekordach pozostawionych przez bootstrap-acme ocena daje 16 PASS, 1 FAIL, 1 UNKNOWN i 10 NOT APPLICABLE, a po naprawie i ponownej ocenie obu luk — 18 PASS, 0 FAIL, 0 UNKNOWN i 10 NOT APPLICABLE.'),
       p('Na pełnym katalogu 32 rekordów, czyli dopiero po dodatkowym zaimportowaniu acme-import-supplemental.csv i ponownym uruchomieniu oceny, te same liczby wynoszą 20 PASS, 1 FAIL, 1 UNKNOWN i 10 NOT APPLICABLE, a następnie 22 PASS, 0 FAIL, 0 UNKNOWN i 10 NOT APPLICABLE. To są opublikowane liczby referencyjne.'),
       p('Liczba wyników NOT APPLICABLE nie zmienia się między tymi stanami, ponieważ rekordy dokładane przez plik uzupełniający mieszczą się w zakresie reguły. Zamrożenie w obu przypadkach daje cztery artefakty dokumentacji: JSON, PDF, ZIP i manifest SHA-256.'),
+      ...fourRulesBlocks('pl'),
       h('Reset'),
       p('Tenant demonstracyjny można zresetować z poziomu obszaru roboczego. Wgrane pliki znikają razem z nim.'),
       p('Reset opróżnia środowisko. Nie przywraca stanu pozostawionego przez bootstrap-acme i nic go później nie zasiewa ponownie: bootstrap-acme jest operacją jednorazową dla całego wdrożenia, a API odmawia jej wykonania, gdy tenant już istnieje. Po resecie środowisko odbudowuje się ręcznie z plików przykładowych ze strony Pliki do pobrania.'),
@@ -120,6 +122,14 @@ export const DOCS_PL = {
       ]),
       p('Rzeczywisty przypadek w przykładowym pakiecie K1: wersja 2.0.0 trzech reguł PFAS niesie warunek { id: "food-contact-only", input: "substances.foodContact", operator: "eq", value: true }, ponieważ limity z art. 5 ust. 5 rozporządzenia (UE) 2025/40 dotyczą opakowań mających kontakt z żywnością. Kontakt zapisany jako fałsz daje NOT_APPLICABLE, a niezapisany daje UNKNOWN ze wskazaniem substances.foodContact.'),
       p('Derogacja dla szkła kryształowego w regule metali ciężkich działa inaczej i nie jest warunkiem stosowalności. Reguła czyta wejście pochodne, które jest prawdą albo null i nigdy fałszem. W obrębie derogacji, albo gdy nie zapisano, czy opakowanie jest ze szkła kryształowego, odpowiedzią jest UNKNOWN ze wskazaniem tego wejścia, a nie NOT_APPLICABLE. Wyniki wspierają przegląd wykonany przez wykwalifikowaną osobę; nie są oceną prawną i nie zastępują deklaracji zgodności.'),
+      h('Instalacja pakietu reguł K1 (wersja robocza)'),
+      p('Status: wersja robocza. Pakiet reguł K1 (docs/examples/ppwr-k1-rule-package.json) nie przeszedł przeglądu prawnego. To mocny punkt wyjścia dla programu zgodności, a nie gwarancja zgodności; nie jest instalowany domyślnie.'),
+      ul([
+        'Pobierz plik w sekcji reguł w panelu roboczym („Pobierz pakiet reguł K1 (wersja robocza)”). Panel udostępnia ten sam plik, który dostarcza repozytorium; nie istnieje druga kopia.',
+        'Zaloguj się jako administrator tenanta, jedyna rola z uprawnieniem rules:manage. W sekcji reguł wybierz plik selektorem plików. Treść pojawia się w polu pod nim, więc można ją przeczytać, zanim cokolwiek zostanie wysłane.',
+        'Załaduj pakiet. Następnie wczytaj listę reguł, aby zobaczyć, które obowiązują, i uruchom ocenę ponownie.',
+        'Czytaj każdy wynik razem z artykułem, powodem i tym, czego brakuje. Wynik niezaliczony lub nieustalony prowadzi do rejestru albo kroku, w którym zapisuje się brakujące dane.',
+      ]),
       h('Uwagi bezpieczeństwa'),
       p('Konta demonstracyjne dzielą opublikowane hasło. Mogą istnieć wyłącznie na wdrożeniu zawierającym dane fikcyjne.'),
     ],
@@ -257,7 +267,7 @@ export const DOCS_PL = {
       h('Community'),
       p('Community to oprogramowanie self-hosted na licencji Apache-2.0. Dostarczamy je bez gwarancji i bez zobowiązania do poziomu usług. Nie ma kolejki wsparcia, czasu reakcji ani zobowiązania dostępnościowego z nim związanego.'),
       h('Komercyjnie'),
-      p('Ocena, instalacja, migracja, projekt integracji, szkolenia i współpraca Design Partner są oferowane komercyjnie przez Attentus na podstawie odrębnej umowy. Eksploatacja zarządzana to edycja Cloud, w Private Beta z ręcznym onboardingiem.'),
+      p('Ocena, instalacja, migracja, projekt integracji, szkolenia i współpraca Design Partner są oferowane komercyjnie przez Attentus na podstawie odrębnej umowy. Eksploatacja zarządzana to edycja Cloud, która jest planowana i jeszcze nie istnieje.'),
       h('Co zrobić z problemem'),
       ul([
         'Przy podejrzeniu podatności postępuj zgodnie ze stroną o zgłaszaniu podatności. Nie zakładaj publicznego zgłoszenia.',

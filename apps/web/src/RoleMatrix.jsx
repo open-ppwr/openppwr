@@ -119,7 +119,7 @@ export function RoleMatrix({ locale, compact = false }) {
   return <section className="role-matrix" data-testid="role-matrix">
     <h2>{text.heading}</h2>
     <p>{text.intro}</p>
-    <div className="table-wrap">
+    <div className="table-wrap" role="region" tabIndex={0} aria-label={text.heading}>
       <table>
         <thead><tr>
           <th scope="col">{text.capability}</th>

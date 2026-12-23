@@ -18,7 +18,7 @@ import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mj
 let database;
 const query = async (text, values = []) => (await database.admin.query(text, values)).rows;
 
-const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation'];
+const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access'];
 
 before(async () => {
   database = await startTestDatabase('api-privilege-model');

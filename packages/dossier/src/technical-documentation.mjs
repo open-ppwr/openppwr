@@ -20,6 +20,8 @@
 
 import { createHash } from 'node:crypto';
 
+import { documentationSectionItems, judgeDocumentationSections, loadDocumentationSectionRows } from './technical-documentation-sections.mjs';
+
 export const TECHNICAL_DOCUMENTATION_SCHEMA = 'openppwr.technical-documentation.v1';
 export const SUPPORTED_DOCUMENT_LOCALES = Object.freeze(['en', 'pl', 'de']);
 
@@ -323,6 +325,10 @@ export function buildTechnicalDocumentation(data, { locale = 'en', generatedAt }
   push(item('Annex VII point 3', text.items.manufacturing, doc.manufacturing_control_description));
   push(item('Annex VII point 4, Article 15(3)', text.items.reusabilityPeriod, doc.reusability ? text.reusability[doc.reusability] : null));
   push(item('Annex VII point 4, Article 15(3)', text.items.placedOnMarketDate, doc.placed_on_market_on));
+  // Articles 10(4), 11(3), 14 (second paragraph) and 26(2): sections built from the registers (see technical-documentation-sections.mjs).
+  if (data.sectionRows) {
+    for (const entry of documentationSectionItems(data.sectionRows, judgeDocumentationSections(data.sectionRows, { at: new Date(generatedAt) }), locale)) push(entry);
+  }
 
   // Retention is computed only from two stated facts. One of them missing: no date, and the gap above says why.
   const years = doc.reusability === 'single_use' ? 5 : doc.reusability === 'reusable' ? 10 : null;
@@ -558,6 +564,7 @@ export async function loadTechnicalDocumentation(client, { packagingId, version 
     manufacturer: manufacturer.rows[0] ?? null,
     representative: representative.rows[0] ?? null,
     mandate: mandate.rows[0] ?? null,
+    sectionRows: await loadDocumentationSectionRows(client, { packagingId }),
   };
 }
 

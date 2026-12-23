@@ -47,7 +47,8 @@ Defined in `packages/security/src/rate-limit.mjs` (`DEFAULT_RATE_LIMIT_RULES`).
 | `dossierGenerate` | `POST /v1/review-snapshots/:id/dossier` | 10 / min per tenant |
 | `dossierDownload` | `GET /v1/dossiers/:id/download` | 30 / min per subject |
 | `auditVerify` | `GET /v1/audit/verify` | 30 / min per subject |
-| `credentialRotate` | `POST /v1/identities/:id/rotate-credential` | 10 / hour per subject; 30 / hour per tenant |
+| `bulkExport` | `GET /v1/bulk/exports/:resource` | 20 / min per subject; 60 / min per tenant |
+| `credentialRotate` | `POST /v1/identities/:id/rotate-credential`, `POST /v1/suppliers/:id/accounts`, `POST /v1/supplier-accounts/:id/block`, `POST /v1/supplier-accounts/:id/renew` | 10 / hour per subject; 30 / hour per tenant |
 
 Authentication, dossier generation, review freezing, scan requeue and credential rotation carry the strictest budgets, per §4.2.
 

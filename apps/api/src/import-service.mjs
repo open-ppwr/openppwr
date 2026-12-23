@@ -1,21 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { assertCatalogueRowLimits } from './bulk-csv.mjs';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
-import { evaluateInputConditions, selectApplicableRules } from '@openppwr/rule-packages';
 import { normaliseQuantity } from '@openppwr/packaging-domain';
+import { reconcileEvidenceRequirements, ruleRaisesRequirements } from './evidence-requirements-service.mjs';
+import { parseCsv as readRfc4180 } from '../../../packages/packaging-master/src/epr.mjs';
 
-const supportedTypes = new Set(['sales','grouped','transport','ecommerce','reusable']);
+export const supportedTypes = new Set(['sales','grouped','transport','ecommerce','reusable']);
 // 1.1 is 1.0 plus optional mass and unit. A payload that states 1.0 keeps working unchanged and a payload
 // that states 1.1 may carry `packaging[].mass` and any supported `bom.lines[].unit`; neither field is
 // required in either version, because a deployment that has never weighed its packaging must keep importing.
 const supportedSchema = '1.0';
-const supportedSchemas = new Set(['1.0', '1.1', '1.2']);
+export const supportedSchemas = new Set(['1.0', '1.1', '1.2']);
 // The units the import accepts for a bill-of-materials quantity. Until this list existed the contract
 // validated `unit` and accepted only `piece`, then discarded the value because there was no column for it —
 // so a component supplied by mass could not be expressed at all.
-const supportedQuantityUnits = new Set(['piece', 'mg', 'g', 'kg', 'ml', 'l', 'cm3', 'm3']);
-const supportedMassUnits = new Set(['mg', 'g', 'kg']);
+export const supportedQuantityUnits = new Set(['piece', 'mg', 'g', 'kg', 'ml', 'l', 'cm3', 'm3']);
+export const supportedMassUnits = new Set(['mg', 'g', 'kg']);
 const supportedVolumeUnits = new Set(['ml', 'l', 'cm3', 'm3']);
-const supportedPackagingLevels = new Set(['sales', 'grouped', 'transport', 'ecommerce']);
+export const supportedPackagingLevels = new Set(['sales', 'grouped', 'transport', 'ecommerce']);
 // What `bom_lines` can store: `quantity numeric(14,6)` and the normalised `quantity_base numeric(16,6)`. A
 // figure outside either, or one that rounds to zero at six decimals, used to pass validation and then fail in
 // the database, which `app.mjs` reports as a 500 — advice to retry a file that can never import.
@@ -39,9 +41,15 @@ const maxBomQuantityBase = 9999999999.999999;
 // Skipping rather than tolerating anywhere: a `#` line is only special before the header. After it, a row
 // whose first field begins with `#` is data, and treating it as a comment would silently drop a record.
 function parseCsv(text) {
-  const allLines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
-  const firstDataLine = allLines.findIndex((line) => !line.startsWith('#'));
-  const lines = firstDataLine === -1 ? [] : allLines.slice(firstDataLine);
+  // The syntax is RFC 4180 (quoted cells, commas and line breaks inside quotes, doubled quotes), read by the same reader the
+  // bulk register import uses. Until 1.3.0 this split every line on commas, so a name such as "Box, large" moved every
+  // later cell one column to the right. A file with no quotes reads exactly as before.
+  const allLines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const firstDataLine = allLines.findIndex((line) => line !== '' && !line.startsWith('#'));
+  const body = firstDataLine === -1 ? '' : allLines.slice(firstDataLine).join('\n');
+  const read = readRfc4180(body);
+  if (read.errors.length) throw Object.assign(new Error(`CSV syntax is invalid at line ${read.errors[0].line}.`), { code: 'IMPORT_CSV_SYNTAX_INVALID', status: 422, line: read.errors[0].line });
+  const lines = read.records;
   if (lines.length < 2) throw Object.assign(new Error('CSV contains no rows.'), { code: 'IMPORT_CSV_EMPTY', status: 422 });
   // Four accepted headers, each an exact match in a fixed column order. The 1.0 shape is unchanged, down to
   // column order, because three sample files and every operator's existing export are written to it. The two
@@ -50,7 +58,7 @@ function parseCsv(text) {
   // absent — a header carrying `componentQuantities` without `componentUnits` is refused, because a quantity
   // with no unit is the figure this contract exists to stop accepting. A version is inferred from the header
   // rather than asked for in a CSV, which has nowhere to state one.
-  const headers = lines[0].split(',').map((item) => item.trim());
+  const headers = lines[0].fields.map((item) => item.trim());
   const shape = csvHeaderShapes.find((candidate) => JSON.stringify(candidate) === JSON.stringify(headers));
   if (!shape) throw Object.assign(new Error(`CSV header does not match schema 1.0, 1.1 or 1.2. Required columns: ${csvBaseColumns.join(',')}. Optional, appended in this order: ${csvMassColumns.join(',')} and/or ${csvQuantityColumns.join(',')} and/or ${csvFoodContactColumns.join(',')}.`), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
   const carriesMass = shape.includes('massValue');
@@ -62,7 +70,7 @@ function parseCsv(text) {
     schemaVersion: carriesFoodContact ? '1.2' : (carriesMass || carriesQuantities ? '1.1' : supportedSchema),
     suppliers: [], materials: [], components: [],
     packaging: lines.slice(1).map((line) => {
-      const values = line.split(',').map((item) => item.trim());
+      const values = line.fields.map((item) => item.trim());
       const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? '']));
       const findings = [];
       // A header with the quantity columns is a promise that every cell is where the header says. A cell
@@ -183,7 +191,7 @@ function error(code, field) { return { code, field }; }
 // was stated — which is not an error — and the string 'invalid' when one was stated and cannot be read.
 // The same two-spellings-one-result shape as the mass: `volume: { value, unit }` in the unit the operator's
 // document uses, or `volumeCm3` already normalised.
-function packagingVolume(row) {
+export function packagingVolume(row) {
   if (row?.volume === null || row?.volume === undefined) {
     if (row?.volumeCm3 === null || row?.volumeCm3 === undefined || row?.volumeCm3 === '') return null;
     return Number(row.volumeCm3) > 0 ? { cm3: Number(row.volumeCm3), sourceUnit: 'cm3' } : 'invalid';
@@ -196,19 +204,19 @@ function packagingVolume(row) {
 
 // Zero is accepted here and nowhere else among the measurements: a packaging that encloses nothing is a
 // true state, while a packaging with no height is a missing measurement rather than a flat one.
-function optionalNonNegative(value) {
+export function optionalNonNegative(value) {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : 'invalid';
 }
 
-function optionalPositive(value) {
+export function optionalPositive(value) {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 'invalid';
 }
 
-function packagingMass(row) {
+export function packagingMass(row) {
   if (row?.mass === null || row?.mass === undefined) {
     if (row?.massG === null || row?.massG === undefined || row?.massG === '') return null;
     return Number(row.massG) > 0 ? { grams: Number(row.massG), sourceUnit: 'g' } : 'invalid';
@@ -225,7 +233,7 @@ function packagingMass(row) {
 // inside the column at six decimals, still above zero once normalised to the base unit and inside that
 // column too. Whether the unit is acceptable is a separate finding; with an unsupported unit only the first
 // half can be decided, since there is no factor to normalise by.
-function isStorableBomQuantity(line) {
+export function isStorableBomQuantity(line) {
   const quantity = Number(line.quantity);
   if (!Number.isFinite(quantity) || !(Number(quantity.toFixed(6)) > 0) || quantity > maxBomQuantity) return false;
   if (!supportedQuantityUnits.has(line.unit)) return true;
@@ -358,33 +366,9 @@ async function insertUnique(client, description, id, text, values) {
   }
 }
 
-// Decides whether a rule in force raises its evidence requirements for one imported packaging row.
-//
-// Scope has three parts: packaging type, country and `applicability.inputConditions`. The last was read by
-// the assessment pass and ignored here, so PFAS_FOOD_CONTACT_DECLARATION (Article 5(5) of Regulation (EU)
-// 2025/40, which concerns food-contact packaging only) was requested for every imported packaging, including
-// industrial packaging whose supplier has nothing to declare - a gap that can never be closed, and a gap
-// nobody can close teaches the operator to ignore gaps.
-//
-// The condition input is read from the row exactly as the assessment reads it from the stored packaging
-// (`substances.foodContact`), and the three-valued result is kept:
-//   * food contact stated false -> NOT_MET: the duty does not apply, no requirement is raised;
-//   * food contact stated true  -> MET: the requirement is raised;
-//   * food contact not stated (null/absent) -> UNRESOLVED: the requirement IS raised. Not knowing whether a
-//     duty applies is not knowing that it does not; the assessment answers UNKNOWN with a gap naming
-//     `substances.foodContact` for the same packaging, and the declaration is the document that settles
-//     the question. Dropping the requirement here would give false calm, and treating silence as `false`
-//     would break the product rule that missing data is null, never false.
-export function ruleRaisesRequirements(applicability, row) {
-  const types = applicability?.packagingTypes || [];
-  const countries = applicability?.countries || [];
-  if (types.length && !types.includes(row.packagingType)) return false;
-  // The country scope was read by the assessment engine and ignored here, so a rule scoped to one
-  // country raised requirements for packaging placed in every other one.
-  if (countries.length && !countries.includes(row.country)) return false;
-  const foodContact = typeof row.foodContact === 'boolean' ? row.foodContact : null;
-  return evaluateInputConditions(applicability, { 'substances.foodContact': foodContact }).status !== 'NOT_MET';
-}
+// `ruleRaisesRequirements` moved to `evidence-requirements-service.mjs` in 1.3.0 together with the rest of requirement
+// creation; re-exported so existing imports keep working.
+export { ruleRaisesRequirements };
 
 // Evidence requirements are raised for every rule in force, not for the newest one.
 //
@@ -395,16 +379,6 @@ export function ruleRaisesRequirements(applicability, row) {
 // insert stays `ON CONFLICT DO NOTHING` against the (packaging, evidence_type, rule, version) key, so two
 // rules asking for the same document produce one requirement per rule and no duplicates within a rule.
 async function insertPackaging(client, tenantId, payload, at = new Date()) {
-  const rule = await client.query(`SELECT rule_id, version, lifecycle_status, effective_from, effective_to, precedence, required_evidence, applicability FROM rule_versions WHERE lifecycle_status IN ('draft','approved')`);
-  const rulesInForce = selectApplicableRules(rule.rows.map((row) => ({
-    ruleId: row.rule_id,
-    version: row.version,
-    lifecycleStatus: row.lifecycle_status,
-    effectiveFrom: row.effective_from.toISOString().slice(0, 10),
-    effectiveTo: row.effective_to?.toISOString().slice(0, 10) || null,
-    precedence: row.precedence ?? 0,
-    row,
-  })), { at }).map((candidate) => candidate.row);
   for (const row of payload.packaging) {
     // `mass_g` is the mass of the packaging itself, without its contents (migration 041). A row that states
     // no mass writes NULL, which reads afterwards as "not stated" — the balance treats that as indeterminate
@@ -446,14 +420,11 @@ async function insertPackaging(client, tenantId, payload, at = new Date()) {
         [tenantId,randomUUID(),row.bom.id,line.componentId,line.quantity,normalised.unit,normalised.base,normalised.kind],
       );
     }
-    for (const selected of rulesInForce) {
-      if (!ruleRaisesRequirements(selected.applicability, row)) continue;
-      for (const evidenceType of selected.required_evidence) await client.query(
-        `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-        [tenantId,randomUUID(),row.id,row.supplierId,evidenceType,selected.rule_id,selected.version],
-      );
-    }
   }
+  // Requirements are raised once every packaging, bill of materials and component of the file exists: Article 16 reads the
+  // component suppliers, so they cannot be computed row by row. The same reconciliation runs when a rule package is loaded
+  // and when an assessment starts, which is what makes a packaging imported BEFORE the rules reachable by the rules.
+  await reconcileEvidenceRequirements(client, { tenantId, at, packagingIds: payload.packaging.map((row) => row.id) });
   // A second pass, after every packaging row exists. A composition references two packaging records and one
   // file may carry both a pallet and the cartons it holds, in either order; writing the edges inside the
   // first loop would fail on whichever arrived first.
@@ -483,9 +454,22 @@ async function insertPackaging(client, tenantId, payload, at = new Date()) {
   }
 }
 
-export async function executeImport(pool, identity, { raw, contentType, idempotencyKey, now = new Date() }) {
+// `mode` is explicit. `create` (the default, and the only behaviour before 1.3.0) writes records that do not exist and refuses an
+// existing one with a 409. `update` hands the same payload to the master data service, which creates what is missing, changes
+// what differs, gives a changed bill of materials a new version and skips what is identical; `dryRun` (update mode only) reports
+// the differences field by field and writes nothing. `decisions` is the person's answer, per changed packaging, to whether
+// conformity could be affected (Article 15(4)); see `master-data-service.mjs`.
+export async function executeImport(pool, identity, { raw, contentType, idempotencyKey, now = new Date(), mode = 'create', dryRun = false, decisions = null }) {
+  if (mode !== 'create' && mode !== 'update') throw Object.assign(new Error('Field "mode" must be create or update.'), { code: 'IMPORT_MODE_INVALID', status: 400 });
+  if (mode === 'create' && dryRun) throw Object.assign(new Error('A dry run needs the update mode.'), { code: 'IMPORT_MODE_INVALID', status: 400 });
+  if (mode === 'update') {
+    const { executeMasterDataImport } = await import('./master-data-service.mjs');
+    const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw), 'utf8');
+    return executeMasterDataImport(pool, identity, { payload: parsePayload(contentType, buffer), fromCsv: contentType.startsWith('text/csv'), checksum: createHash('sha256').update('update\n').update(buffer).digest('hex'), idempotencyKey, decisions, dryRun, now });
+  }
   if (!idempotencyKey || idempotencyKey.length > 128) throw Object.assign(new Error('A valid Idempotency-Key is required.'), { code: 'IDEMPOTENCY_KEY_REQUIRED', status: 400 });
   const payload = parsePayload(contentType, raw);
+  assertCatalogueRowLimits(payload);
   const checksum = createHash('sha256').update(raw).digest('hex');
   return withTenantTransaction(pool, identity, async (client) => {
     const prior = await client.query('SELECT * FROM import_runs WHERE idempotency_key=$1', [idempotencyKey]);

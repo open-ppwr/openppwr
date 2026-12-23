@@ -46,11 +46,11 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `1.2.0` |
+| Verified against version | `1.3.0` |
 | First migration | `001` |
-| Last migration | `063` |
+| Last migration | `089` |
 | Named permissions | `17` |
-| Login principals | `5` |
+| Login principals | `6` |
 | Roles in the registry | `9` |
 | Roles a person can sign in as | `7` |
 | Runtime-unreachable packages | `2` |
@@ -238,7 +238,7 @@ the generation `upgrade` recorded, not a version name.
 
 ## 3. Security contract
 
-### Five login principals, and one owner that cannot log in
+### Six login principals, and one owner that cannot log in
 
 <!-- contract:principals -->
 | Principal | Configuration | What it is for |
@@ -248,6 +248,7 @@ the generation `upgrade` recorded, not a version name.
 | `openppwr_auth` | optional | Verifies a password and issues a session. Absent on a deployment holding real data, which then has no password sign-in at all. |
 | `openppwr_maintenance` | optional | Resets a demonstration deployment. Absent means the capability does not exist, rather than existing with a default. |
 | `openppwr_rotation` | optional | Replaces one identity's bearer credential and does nothing else. |
+| `openppwr_supplier_access` | optional | Creates, blocks and renews the accounts of one supplier and does nothing else. Absent means there are no supplier accounts to manage. |
 <!-- /contract:principals -->
 
 `packages/database/src/prepare.mjs` is the authority on this list and the gate reads it from there.
@@ -263,7 +264,7 @@ role-level settings, no expired password — because a claim about a security bo
 back is a claim nobody is checking. Membership of any other role is refused separately, since `NOINHERIT`
 stops implicit inheritance but only the absence of membership stops `SET ROLE`.
 
-A sixth role, `openppwr_security_owner`, exists and cannot log in. It owns `deployment_metadata` and every
+A seventh role, `openppwr_security_owner`, exists and cannot log in. It owns `deployment_metadata` and every
 `SECURITY DEFINER` function, and holds `BYPASSRLS` because that is the one specific authority those
 functions need. It is granted to nobody and has no credential. Before migration `017` those functions ran
 with whatever the migration credential happened to be, which in the shipped Compose was a superuser — a

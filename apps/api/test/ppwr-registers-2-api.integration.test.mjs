@@ -63,12 +63,21 @@ async function seedOperator(tenant, name, roles) {
   return id;
 }
 
-async function evidenceFile(type, tenant = tenantId) {
+// A stored file. With `packagingId` it is bound to an evidence requirement of that packaging, as a file uploaded through the
+// API is; without, it is a file of the supplier only (it cannot be cited by a record about a packaging).
+async function evidenceFile(type, tenant = tenantId, packagingId = null) {
   const id = randomUUID();
+  let requirementId = null;
+  if (packagingId !== null) {
+    const rule = (await admin('SELECT rule_id, version FROM rule_versions WHERE tenant_id = $1 ORDER BY rule_id, version LIMIT 1', [tenant])).rows[0];
+    requirementId = randomUUID();
+    await admin('INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [tenant, requirementId, packagingId, 'SUP-1', `${type}-${requirementId}`, rule.rule_id, rule.version]);
+  }
   await admin(
-    `INSERT INTO evidence_files (tenant_id,id,supplier_id,evidence_type,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,uploaded_by)
-     VALUES ($1,$2,'SUP-1',$3,'e.bin','e.bin','application/octet-stream','application/octet-stream',14,repeat('a',64),$4,'clean',$5)`,
-    [tenant, id, type, `${tenant}/${id}.bin`, actorId]);
+    `INSERT INTO evidence_files (tenant_id,id,requirement_id,supplier_id,evidence_type,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,review_status,uploaded_by)
+     VALUES ($1,$2,$6,'SUP-1',$3,'e.bin','e.bin','application/octet-stream','application/octet-stream',14,repeat('a',64),$4,'clean','accepted',$5)`,
+    [tenant, id, type, `${tenant}/${id}.bin`, actorId, requirementId]);
   return id;
 }
 
@@ -104,8 +113,9 @@ before(async () => {
   operators.importer = await seedOperator(tenantId, 'Fictional Importer BV', ['importer']);
   operators.distributor = await seedOperator(tenantId, 'Fictional Distributor SA', ['distributor']);
   operators.norole = randomUUID();
-  context.evidence = await evidenceFile('OTHER_EVIDENCE');
-  context.socEvidence = await evidenceFile(SOC_TYPE);
+  context.evidence = await evidenceFile('OTHER_EVIDENCE', tenantId, 'PKG-A');
+  context.socEvidence = await evidenceFile(SOC_TYPE, tenantId, 'PKG-A');
+  context.wrongTypeD = await evidenceFile('OTHER_EVIDENCE', tenantId, 'PKG-D');
   // The standing system and assessment the dependent registers refer to are created first, by the same routes.
   const system = await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional pooling system', loopType: 'open_loop' } });
   assert.equal(system.status, 201, JSON.stringify(system.body));
@@ -506,7 +516,7 @@ test('Article 5(1): an entry goes on a standing assessment that names substances
   const mine = listed.body.items.find((item) => item.id === context.assessmentId);
   assert.ok(mine.substances.some((entry) => entry.id === fixed.body.id));
   assert.ok(!mine.substances.some((entry) => entry.id === first.body.id), 'a replaced entry is not listed under the assessment');
-  const wrongType = await call('/v1/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-05', outcome: 'none_identified', evidenceId: context.evidence } });
+  const wrongType = await call('/v1/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-05', outcome: 'none_identified', evidenceId: context.wrongTypeD } });
   assert.equal(wrongType.status, 422);
   assert.equal(codeOf(wrongType), 'SUBSTANCES_ASSESSMENT_EVIDENCE_TYPE_MISMATCH');
 });

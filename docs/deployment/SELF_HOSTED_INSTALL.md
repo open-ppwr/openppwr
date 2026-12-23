@@ -248,6 +248,17 @@ which Community does not ship.
   where `OPENPPWR_ROTATION_DATABASE_PASSWORD` is set; leave it unset and the route answers `404` and the
   only remaining path is the migration credential on the host. See the incident-response section of
   `OPERATIONAL_RUNBOOK.md`.
+- **Supplier accounts need their own database principal.** A tenant administrator creates, blocks and renews the
+  accounts of one supplier through `POST /v1/suppliers/{supplierId}/accounts`, `POST
+  /v1/supplier-accounts/{id}/block` and `POST /v1/supplier-accounts/{id}/renew`. The three database functions behind
+  them (migration 075) run on `openppwr_supplier_access`, a principal of its own: `openppwr_rotation` keeps
+  exactly one function, and a role that collects capabilities is the session-issuing role under another name. The
+  routes exist only where `OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD` is set (the installer writes it; `prepare.mjs`
+  retires the role when it is unset), the API verifies at startup that `OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL`
+  connects as that role, and without it the routes answer `404`. Like rotation, EXECUTE on these functions is not
+  authority by itself: each resolves the acting tenant administrator from the credential presented, writes the
+  literal role `supplier_user`, and returns the new credential once. The password must differ from every other
+  database password in the environment file.
 - **`arm64` is untested and unsupported.** The build target is `linux/amd64` only; no `arm64` image has
   been built or validated.
 - **Upgrading across a version gap that introduces a new required secret or compose service** is now

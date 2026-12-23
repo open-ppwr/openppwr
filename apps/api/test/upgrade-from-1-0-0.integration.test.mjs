@@ -119,7 +119,10 @@ test('a deployment whose gaps were all closed under the rule before the upgrade'
 
   await database.admin.query('DELETE FROM rate_limit_buckets');
   const frozenWithRule = await request('/v1/review-snapshots', { method: 'POST', headers: as('compliance_manager'), body: JSON.stringify({ locale: 'en' }) });
-  assert.equal(frozenWithRule.response.status, 201, 'control: the review is produced while the rule is in force');
+  // The constructed PASS is not what the data give. Since 1.3.0 the freeze recomputes the results of a rule in force, so a result
+  // written past the product is refused. A withdrawn rule is not recomputed; what the dossier says about it is the subject below.
+  assert.equal(frozenWithRule.response.status, 409, JSON.stringify(frozenWithRule.body));
+  assert.equal(frozenWithRule.body.error.code, 'READY_FOR_REVIEW_STALE', 'control: only the recomputation stands between this state and a frozen review');
 
   await database.admin.query(`UPDATE rule_versions SET lifecycle_status='withdrawn' WHERE rule_id='OPENPPWR-DEMO-RC'`);
   const frozen = await request('/v1/review-snapshots', { method: 'POST', headers: as('compliance_manager'), body: JSON.stringify({ locale: 'en' }) });

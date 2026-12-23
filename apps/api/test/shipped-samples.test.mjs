@@ -62,7 +62,9 @@ test('every published CSV sample is accepted by the importer that ships with it'
     // well-formed document and then rejected row by row, which is what demonstrates the validation report.
     // A header failure would refuse the file wholesale and demonstrate nothing.
     const parsed = parseImportPayload(text, 'text/csv');
-    assert.equal(parsed.schemaVersion, '1.0', `${name} must parse as schema 1.0`);
+    // The two files that carry packaging mass (generator 1.1.0) imply schema 1.1; the invalid sample keeps the 1.0 header.
+    const expectedSchema = name === 'acme-import-invalid.csv' ? '1.0' : '1.1';
+    assert.equal(parsed.schemaVersion, expectedSchema, `${name} must parse as schema ${expectedSchema}`);
     assert.ok(parsed.packaging.length > 0, `${name} must yield at least one row`);
     assert.ok(
       parsed.packaging.every((row) => !String(row.id).startsWith('#')),

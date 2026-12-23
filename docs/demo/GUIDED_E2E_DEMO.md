@@ -113,6 +113,47 @@ Sign in as the read-only auditor and verify the audit chain. Every action in thi
 hash-chained entry; verification proves none of them was altered or removed after the fact. The
 auditor can confirm all of it and change none of it.
 
+## The same portfolio against the four demonstration rules
+
+The sample data also carries the figures the four rules of `docs/examples/demonstration-rule-package.json` read: the mass of
+every packaging record, the volume and occupied volume of the grouped, transport and e-commerce records, and the plastic status and
+recycled share of every material. The rules and their thresholds are unchanged. They are data-quality checks of the sample, not
+statements of legal compliance. This path produces a dossier from a clean environment (the CSV file carries mass but no volumes, so
+use the JSON file and the supplemental CSV).
+
+1. **Reset** the environment (or start from an installation of an earlier version: the reset removes everything the earlier sample
+   left, and the new sample is imported afterwards). Load the demonstration rule package (*rule manager*).
+2. **Import** `acme-import-valid.json` (28 records) and `acme-import-supplemental.csv` (4 records): 32 packaging records.
+3. **Evidence**: one declaration of recycled content per supplier (four uploads), scanned and accepted by the reviewer.
+4. **Assess**. Four rules over 32 records give 128 results:
+
+   | Stage | Met | Not met | Not determined | Not applicable |
+   | --- | --- | --- | --- | --- |
+   | Before the evidence is accepted | 59 | 2 | 25 | 42 |
+   | First assessment (evidence accepted) | 79 | 3 | 4 | 42 |
+   | After the seven gaps are closed | 86 | 0 | 0 | 42 |
+
+   (The 42 not-applicable results are the rule scopes: the recycled-content rule skips transport and reusable records, the volume
+   rules skip sales and reusable records. They stay not applicable.)
+5. **Close the seven open gaps** (six records), each by the way a visitor really has:
+
+   | Record | Rule | What is wrong | Way to close it |
+   | --- | --- | --- | --- |
+   | ACME-PKG-002 | recycled consistency | declares 5 %, the bill of materials computes 40 % | remediate: correct the recycled content to 40 |
+   | ACME-PKG-006 | recycled consistency | declares nothing | remediate: state 40 |
+   | ACME-PKG-007 | mass balance | states no mass | master data update: mass 50 g |
+   | ACME-PKG-009 | mass balance | states 3 % more than its components weigh | master data update: mass 14.5 g |
+   | ACME-PKG-015 | empty space | 60 % empty against the 50 % limit | master data update: content volume 1190 cm3 |
+   | ACME-PKG-021 | empty space and containment | states no volume | master data update: volume 2000 cm3, content volume 1400 cm3 |
+
+   For each gap: assign an owner, record the remediation, reassess the gap. Evidence is the third way: until a supplier's declaration
+   is accepted, every record of that supplier is not determined for the recycled-content rule.
+6. **Freeze** the review: refused with `409 READY_FOR_REVIEW_BLOCKED` and the list of open gaps until step 5 is done, then accepted.
+7. **Generate the dossier** (four artifacts) and verify the SHA-256 of each download.
+
+The test `apps/api/test/acme-full-rule-sets.integration.test.mjs` runs this whole path through the API, from the reset to the sums.
+The reference numbers above are asserted there; a change of the sample data fails that test until these figures are corrected on purpose.
+
 ## What the demonstration is meant to show
 
 - **Evidence is scanned before it counts.** A document that cannot be scanned cleanly is quarantined,

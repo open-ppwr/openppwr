@@ -18,14 +18,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Locked, lockOf } from './Locked.jsx';
-import { translate } from './i18n.js';
+import { enumLabel, translate } from './i18n.js';
 import { appendPage, pagePath } from './paging.js';
 import { permissionLabel } from './RoleMatrix.jsx';
+import { DOCUMENT_FORMATS, documentBannerKey, documentFilename, withQuery } from './results-logic.js';
 import {
   CHOOSER_MAX_PAGES, CHOOSER_PAGE_LIMIT, assertSendable, buildPayload, deriveRows, describeRefusal, emptyRow, emptyValues, fillRoute, isStanding, optionsOf,
-  loadAllPages, prefillCorrection, shortId, targetFor,
+  loadAllPages, prefillCorrection, shortId, targetFor, registerUsesChooser, assessmentChoices, evidenceChoices, mandateChoices,
 } from './registers-logic.js';
 import { REGISTER_BY_ID, REGISTER_GROUPS, REGISTERS } from './registers-spec.js';
+import { DocumentUpload } from './DocumentUpload.jsx';
+import { uploadSubject } from './document-upload-logic.js';
+import { ROLE_FILTERS, filterRegisters, localizeProvision, narrowChoices, provisionsOf, registerToShow } from './registers-index.js';
+import { CustomView, QuantityImport } from './RegisterViews.jsx';
 
 const FORMAT_FEATURES = ['groupedForConveniencePurchase', 'groupedNecessaryForHandling', 'unprocessedFreshFruitVegetables', 'prepackedContentMassG', 'filledAndConsumedOnPremises', 'horecaEstablishmentHasDrinkingWater', 'individualPortionCondiment', 'providedWithTakeawayReadyFood', 'medicalIndividualisedCareSetting', 'accommodationIndividualBookingOnly', 'wallThicknessMicrons', 'requiredForHygiene', 'looseFoodWastagePrevention'];
 const keyOf = (id) => id.replaceAll('-', '_');
@@ -181,12 +186,19 @@ export function RegisterRows({ t, locale, register, rows, operators, actions, bu
 // Reading: a generated Annex document. The text is the API's, in the language of the screen; the German review
 // marker arrives inside it and is shown as sent.
 
-export function DocumentView({ t, locale, register, state }) {
+export function DocumentView({ t, locale, register, state, download, downloadResult }) {
   const document = state.doc;
   if (!document) return <p className="table-empty" data-testid="reg-doc-none" role="status">{t('regDocNone')}</p>;
   const gaps = document.gaps || [];
   const signature = register.id === 'declaration' || register.id === 'declaration-signatures' ? document.signature : null;
+  const banner = documentBannerKey(document);
   return <div className="reg-document" data-testid={`reg-doc-${register.id}`} lang={document.locale || locale}>
+    {banner && <p className={`reg-doc-banner ${banner.level}`} data-testid="reg-doc-banner" data-level={banner.level} role="status"><strong>{t(banner.key)}</strong></p>}
+    {download && <div className="reg-doc-downloads" role="group" aria-label={t('regDownloadHeading')}>
+      <span>{t('regDownloadHeading')}</span>
+      {DOCUMENT_FORMATS.map((item) => <button key={item.format} type="button" className="quiet" data-testid={`reg-doc-download-${item.format}`} onClick={() => download(item, document)}>{t(item.labelKey)}</button>)}
+      {downloadResult && <small data-testid="reg-doc-download-result" role="status">{downloadResult}</small>}
+    </div>}
     <dl className="doc-meta">
       <dt>{t('regDocStatus')}</dt><dd><span className="badge">{valueLabel(locale, String(document.status || '').toLowerCase())}</span></dd>
       <dt>{t('regDocVersion')}</dt><dd>{document.version ?? <Unset locale={locale} />}</dd>
@@ -221,11 +233,14 @@ function triOptions(field, locale) {
 
 function FieldControl({ locale, field, value, root, onChange, operators, choices, idBase, describedBy }) {
   const id = `${idBase}-${field.name}`;
-  const common = { id, 'aria-describedby': describedBy, 'aria-required': field.required ? true : undefined };
+  const hintable = field.type === 'assessment' || field.type === 'evidenceFile' || field.type === 'mandate';
+  const common = { id, 'aria-describedby': [describedBy, hintable ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined, 'aria-required': field.required ? true : undefined };
   const labelText = label(locale, field.name);
   const mark = field.required ? ` (${translate(locale, 'regRequiredMark')})` : '';
   const update = (event) => onChange(event.target.value);
   let control;
+  let emptyHint = null;
+  let uploadButton = null;
   switch (field.type) {
     case 'textarea':
       control = <textarea {...common} rows={3} value={value} onChange={update} />;
@@ -281,6 +296,19 @@ function FieldControl({ locale, field, value, root, onChange, operators, choices
         {((choices || {}).reuseSystem || []).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>;
       break;
+    case 'assessment':
+    case 'evidenceFile':
+    case 'mandate': {
+      const list = (choices || {})[field.type] || [];
+      control = <select {...common} value={value} onChange={update}>
+        <option value="">{translate(locale, field.type === 'assessment' ? 'regAssessmentChoose' : field.type === 'mandate' ? 'regMandateChoose' : 'regEvidenceChoose')}</option>
+        {list.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>;
+      if (list.length === 0) emptyHint = translate(locale, field.type === 'assessment' ? 'regAssessmentNone' : field.type === 'mandate' ? 'regMandateNone' : (choices || {}).openUpload ? 'regEvidenceNoneUpload' : 'regEvidenceNone');
+      if (list.length === 0 && field.type === 'evidenceFile' && (choices || {}).openUpload) uploadButton = <button type="button" className="quiet" data-testid="reg-upload-open" onClick={choices.openUpload}>{translate(locale, 'regEvidenceUpload')}</button>;
+      else if (field.type === 'assessment') emptyHint = translate(locale, 'regAssessmentHelp');
+      break;
+    }
     case 'languages':
       control = <input {...common} type="text" autoComplete="off" value={value} onChange={update} />;
       break;
@@ -293,6 +321,8 @@ function FieldControl({ locale, field, value, root, onChange, operators, choices
   return <div className="reg-field" data-testid={`reg-field-${field.name}`}>
     <label htmlFor={id}>{labelText}{mark}</label>
     {control}
+    {emptyHint && <small className="field-help" id={`${id}-hint`} data-testid={`reg-hint-${field.name}`}>{emptyHint}</small>}
+    {uploadButton}
   </div>;
 }
 
@@ -395,7 +425,7 @@ function useLoaded(api, request, deps, onExpired) {
   return [state, () => setReloads((value) => value + 1)];
 }
 
-export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) {
+export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessionEnded, focus }) {
   const t = useCallback((key) => translate(locale, key), [locale]);
   const ready = Boolean(identity);
   const can = (permission) => Boolean(identity?.permissions?.includes(permission));
@@ -406,12 +436,53 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   const [recordedTick, setRecordedTick] = useState(0);
   const [operatorId, setOperatorId] = useState('');
   const [parentId, setParentId] = useState('');
+  const [systemId, setSystemId] = useState('');
+  const [role, setRole] = useState('all');
+  const [registerQuery, setRegisterQuery] = useState('');
+  const [packagingQuery, setPackagingQuery] = useState('');
+  const [operatorQuery, setOperatorQuery] = useState('');
+  const [systemQuery, setSystemQuery] = useState('');
   const [currentOnly, setCurrentOnly] = useState(false);
   const [extraRows, setExtraRows] = useState([]);
   const [extraMore, setExtraMore] = useState(null);
+  const [downloadResult, setDownloadResult] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
+
+  // A link on the results or gaps list lands here: it names the register and the packaging, and `nonce` makes the same
+  // link usable twice. The panel is scrolled into view so the person sees where they arrived.
+  useEffect(() => {
+    if (!focus?.nonce || !REGISTER_BY_ID.has(focus.registerId)) return;
+    setRegisterId(focus.registerId);
+    setPackagingId(focus.packagingId || '');
+    setParentId('');
+    if (typeof document !== 'undefined') document.getElementById('registers')?.scrollIntoView?.({ block: 'start' });
+  }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const register = REGISTER_BY_ID.get(registerId);
-  const target = targetFor(register, { packagingId, operatorId, parentId });
+  const target = targetFor(register, { packagingId, operatorId, parentId, systemId });
+  useEffect(() => { setDownloadResult(''); }, [registerId, packagingId]);
+  useEffect(() => { setUploadOpen(false); }, [registerId]);
+  const documentSubject = registerUsesChooser(register, 'evidenceFile') && identity?.role !== 'supplier_user' ? uploadSubject(register, { packagingId, operatorId }) : null;
+
+  // PDF, JSON and text of the document on screen. The request is the one the API serves; the response is saved as a
+  // file under the name the API would give it. A refusal is shown beside the buttons, not thrown into the page.
+  const downloadDocument = rawFetch ? async (item, document) => {
+    try {
+      const path = `${fillRoute(register.list.route, target.params)}?locale=${encodeURIComponent(document?.locale || locale)}&format=${item.format}${Number.isInteger(document?.version) ? `&version=${document.version}` : ''}`;
+      const response = await rawFetch(path);
+      if (!response.ok) throw new Error(String(response.status));
+      const blob = await response.blob();
+      const name = documentFilename(document, document?.locale || locale, item.extension);
+      const link = window.document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([blob], { type: item.mime }));
+      link.download = name;
+      window.document.body.append(link); link.click(); link.remove();
+      URL.revokeObjectURL(link.href);
+      setDownloadResult(fill(translate(locale, 'regDownloadDone'), { name }));
+    } catch {
+      setDownloadResult(translate(locale, 'regDownloadFailed'));
+    }
+  } : null;
 
   // ---- choosers: packaging, operators and the parent entries of a child register --------------------------
   const [packagings, packagingsState] = useLoaded(api, ready && canRead ? { path: '/v1/catalog/packaging', paged: (offset) => pagePath('/v1/catalog/packaging', { limit: CHOOSER_PAGE_LIMIT, offset }) } : null, [ready, canRead, identity?.tenantId], onSessionEnded);
@@ -431,15 +502,30 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   const documentations = documentationLoad.status === 'ready' && documentationLoad.body?.documentationId
     ? [{ id: documentationLoad.body.documentationId, label: fill(t('regDocumentationOption'), { version: documentationLoad.body.version, id: shortId(documentationLoad.body.documentationId) }) }] : [];
   // The re-use systems a declaration can name, read from the register of systems.
-  const reuseSystemRequest = registerId === 'reuse-declarations' && canRead ? { path: '/v1/reuse-systems', paged: (offset) => `${pagePath('/v1/reuse-systems', { limit: CHOOSER_PAGE_LIMIT, offset })}&current=true` } : null;
+  const reuseSystemRequest = (registerId === 'reuse-declarations' || register.scope === 'reuseSystem') && canRead ? { path: '/v1/reuse-systems', paged: (offset) => `${pagePath('/v1/reuse-systems', { limit: CHOOSER_PAGE_LIMIT, offset })}&current=true` } : null;
   const [reuseSystemLoad] = useLoaded(api, reuseSystemRequest, [registerId, canRead, recordedTick], onSessionEnded);
   const reuseSystems = reuseSystemLoad.status === 'ready' ? (reuseSystemLoad.body.items || []).map((item) => ({ id: item.id, label: `${item.systemName} (${shortId(item.id)})` })) : [];
-  const choices = { documentation: documentations, reuseSystem: reuseSystems };
+  // Recent assessments of the chosen packaging (change-log), uploaded evidence files and recorded mandates: the
+  // identifiers a person used to type.
+  const assessmentRequest = registerUsesChooser(register, 'assessment') && packagingId && canRead ? { path: pagePath(withQuery('/v1/assessments', { packagingId, sort: 'newest' }), { limit: 50 }) } : null;
+  const [assessmentLoad] = useLoaded(api, assessmentRequest, [registerId, packagingId, canRead, recordedTick], onSessionEnded);
+  const evidenceRequest = registerUsesChooser(register, 'evidenceFile') && canRead ? { path: pagePath('/v1/evidence', { limit: 100 }) } : null;
+  const [evidenceLoad] = useLoaded(api, evidenceRequest, [registerId, canRead, recordedTick], onSessionEnded);
+  const fillText = (text, values) => fill(text, values);
+  const choices = {
+    documentation: documentations,
+    reuseSystem: reuseSystems,
+    assessment: assessmentLoad.status === 'ready'
+      ? assessmentChoices(assessmentLoad.body.items, fillText, { option: t('regAssessmentOption'), outcome: (value) => enumLabel(locale, value) }) : [],
+    evidenceFile: evidenceLoad.status === 'ready' ? evidenceChoices(evidenceLoad.body.items, fillText, { option: t('regEvidenceOption') }) : [],
+    mandate: mandateChoices(operatorsLoad.status === 'ready' ? operatorsLoad.body.items : [], fillText, { option: t('regMandateOption') }),
+    openUpload: documentSubject ? () => { setUploadOpen(true); window.document?.getElementById('doc-upload')?.scrollIntoView?.({ block: 'nearest' }); } : null,
+  };
   const chooserTruncated = [packagings, operatorsLoad, parents, reuseSystemLoad].some((load) => load.status === 'ready' && load.body?.truncated);
 
   // ---- the register itself -------------------------------------------------------------------------------
   const listRequest = useMemo(() => {
-    if (!ready || !canRead || !target.ready) return null;
+    if (!ready || !canRead || !target.ready || register.view === 'custom') return null;
     const base = fillRoute(register.list.route, target.params);
     if (register.view === 'document') return { path: `${base}?locale=${encodeURIComponent(locale)}&format=json` };
     if (register.view === 'record' || register.list.derive === 'history') return { path: base };
@@ -476,7 +562,7 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   // ---- the form -------------------------------------------------------------------------------------------
   const write = register.write;
   const mayWrite = ready && Boolean(write) && can(write.permission);
-  const [values, setValues] = useState(() => emptyValues(write.fields));
+  const [values, setValues] = useState(() => emptyValues(write?.fields || []));
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [recorded, setRecorded] = useState(null);
@@ -485,7 +571,7 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   const [withdrawValues, setWithdrawValues] = useState({ reason: '' });
 
   useEffect(() => {
-    setValues(emptyValues(write.fields));
+    setValues(emptyValues(write?.fields || []));
     setProblem(null); setRecorded(null); setCorrecting(null); setWithdrawing(null);
   }, [registerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -560,22 +646,40 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   };
 
   // ---- rendering ----------------------------------------------------------------------------------------------
+  const shownOperators = narrowChoices(operators, operatorQuery, (item) => item.legalName, operatorId);
+  const shownPackagings = narrowChoices(packagingItems, packagingQuery, (item) => `${item.name || ''} ${item.id}`, packagingId);
+  const shownSystems = narrowChoices(reuseSystems, systemQuery, (item) => item.label, systemId);
+  const searchBox = (id, labelKey, value, onChange, total, shown) => <label htmlFor={id} className="reg-search">{t(labelKey)}
+    <input id={id} data-testid={id} type="search" value={value} onChange={(event) => onChange(event.target.value)} autoComplete="off" />
+    {value && <small className="field-help" role="status" data-testid={`${id}-count`}>{fill(t('regSearchCount'), { shown, total })}</small>}
+  </label>;
   const targetPicker = (() => {
     if (register.scope === 'tenant') return null;
     return <div className="form-grid reg-target">
-      {register.scope === 'operator'
-        ? <label htmlFor="reg-operator">{t('regOperator')}
+      {register.scope === 'operator' && <>
+        {searchBox('reg-operator-search', 'regSearchOperator', operatorQuery, setOperatorQuery, operators.length, shownOperators.length)}
+        <label htmlFor="reg-operator">{t('regOperator')}
           <select id="reg-operator" data-testid="reg-operator" value={operatorId} onChange={(event) => setOperatorId(event.target.value)}>
             <option value="">{t('regChoose')}</option>
-            {operators.map((operator) => <option key={operator.id} value={operator.id}>{operator.legalName}</option>)}
+            {shownOperators.map((operator) => <option key={operator.id} value={operator.id}>{operator.legalName}</option>)}
           </select>
-        </label>
-        : <label htmlFor="reg-packaging">{t('regPackaging')}
+        </label></>}
+      {register.scope === 'reuseSystem' && <>
+        {searchBox('reg-system-search', 'regSearchSystem', systemQuery, setSystemQuery, reuseSystems.length, shownSystems.length)}
+        <label htmlFor="reg-system">{t('regReuseSystem')}
+          <select id="reg-system" data-testid="reg-system" value={systemId} onChange={(event) => setSystemId(event.target.value)}>
+            <option value="">{t('regChoose')}</option>
+            {shownSystems.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label></>}
+      {(register.scope === 'packaging' || register.scope === 'child') && <>
+        {searchBox('reg-packaging-search', 'regSearchPackaging', packagingQuery, setPackagingQuery, packagingItems.length, shownPackagings.length)}
+        <label htmlFor="reg-packaging">{t('regPackaging')}
           <select id="reg-packaging" data-testid="reg-packaging" value={packagingId} onChange={(event) => { setPackagingId(event.target.value); setParentId(''); }}>
             <option value="">{t('regChoose')}</option>
-            {packagingItems.map((item) => <option key={item.id} value={item.id}>{item.name ? `${item.name} (${item.id})` : item.id}</option>)}
+            {shownPackagings.map((item) => <option key={item.id} value={item.id}>{item.name ? `${item.name} (${item.id})` : item.id}</option>)}
           </select>
-        </label>}
+        </label></>}
       {register.scope === 'child' && <label htmlFor="reg-parent">{t(register.parent.register === 'authority-requests' ? 'regParentRequest' : register.parent.register === 'substances-assessments' ? 'regParentAssessment' : 'regParentMeasure')}
         <select id="reg-parent" data-testid="reg-parent" value={parentId} onChange={(event) => setParentId(event.target.value)}>
           <option value="">{t('regChoose')}</option>
@@ -588,7 +692,8 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
   const noTargetsAvailable = (() => {
     if (!ready || !canRead) return null;
     if (register.scope === 'operator' && operatorsLoad.status === 'ready' && operators.length === 0) return t('regNoOperator');
-    if (register.scope !== 'operator' && register.scope !== 'tenant' && packagings.status === 'ready' && packagingItems.length === 0) return t('regNoPackaging');
+    if (register.scope === 'reuseSystem' && reuseSystemLoad.status === 'ready' && reuseSystems.length === 0) return t('regNoReuseSystem');
+    if ((register.scope === 'packaging' || register.scope === 'child') && packagings.status === 'ready' && packagingItems.length === 0) return t('regNoPackaging');
     if (register.scope === 'child' && packagingId && parents.status === 'ready' && parentItems.length === 0) return t('regNoParent');
     return null;
   })();
@@ -598,6 +703,7 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
     if (!canRead) return <p className="table-empty" role="status" data-testid="reg-no-read">{fill(t('regReadOnlyNeeds'), { permission: permissionLabel(locale, 'read') })}</p>;
     if (noTargetsAvailable) return <p className="table-empty" role="status" data-testid="reg-no-targets">{noTargetsAvailable}</p>;
     if (!target.ready) return <p className="table-empty" role="status" data-testid="reg-select-target">{t('regSelectTarget')}</p>;
+    if (register.view === 'custom') return <CustomView register={register} t={t} locale={locale} api={api} rawFetch={rawFetch} target={target} operators={operators} onSessionEnded={onSessionEnded} />;
     if (loaded.status === 'loading' || loaded.status === 'idle') return <p className="table-empty" role="status" aria-busy="true" data-testid="reg-loading">{t('regLoading')}</p>;
     if (loaded.status === 'error') {
       const info = describeRefusal(loaded.error);
@@ -609,7 +715,7 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
         <button type="button" className="quiet" data-testid="reg-reload" onClick={reload}>{t('regReload')}</button>
       </div>;
     }
-    if (register.view === 'document') return <DocumentView t={t} locale={locale} register={register} state={view} />;
+    if (register.view === 'document') return <DocumentView t={t} locale={locale} register={register} state={view} download={downloadDocument} downloadResult={downloadResult} />;
     if (rows.length === 0) return <p className="table-empty" role="status" data-testid="reg-empty">{t('regEmpty')}</p>;
     return <>
       <RegisterRows t={t} locale={locale} register={register} rows={rows} operators={operators} actions={rowActions} busy={busy || saving} correctingId={correcting?.id} />
@@ -620,12 +726,29 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
     </>;
   })();
 
-  const groups = REGISTER_GROUPS.map((group) => ({ group, items: REGISTERS.filter((item) => item.group === group) }));
+  const textOf = (item) => `${registerName(locale, item.id)} ${t(`rgHelp_${keyOf(item.id)}`)}`;
+  const matching = filterRegisters(REGISTERS, { role, query: registerQuery, textOf });
+  // The register on screen stays in the list, so narrowing the list never swaps what the person is looking at.
+  useEffect(() => {
+    const next = registerToShow(matching, registerId);
+    if (next !== null && next !== registerId) chooseRegister(next);
+  }, [role, registerQuery, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listed = matching.some((item) => item.id === registerId) ? matching : [...matching, register];
+  const groups = REGISTER_GROUPS.map((group) => ({ group, items: listed.filter((item) => item.group === group) })).filter(({ items }) => items.length > 0);
   const withdrawAction = register.actions?.[0];
 
   return <div className="registers" data-testid="registers">
     <p className="results-notice" data-testid="reg-notice">{t('regNotice')}</p>
-    <div className="form-grid">
+    <div className="form-grid reg-navigation">
+      <label htmlFor="reg-role">{t('regRoleLabel')}
+        <select id="reg-role" data-testid="reg-role" value={role} onChange={(event) => setRole(event.target.value)}>
+          {ROLE_FILTERS.map((item) => <option key={item} value={item}>{t(`regRole_${item}`)}</option>)}
+        </select>
+      </label>
+      <label htmlFor="reg-register-search" className="reg-search">{t('regSearchRegister')}
+        <input id="reg-register-search" data-testid="reg-register-search" type="search" value={registerQuery} onChange={(event) => setRegisterQuery(event.target.value)} autoComplete="off" />
+        <small className="field-help">{t('regSearchRegisterHelp')}</small>
+      </label>
       <label htmlFor="reg-register">{t('regRegister')}
         <select id="reg-register" data-testid="reg-register" value={registerId} onChange={(event) => chooseRegister(event.target.value)}>
           {groups.map(({ group, items }) => <optgroup key={group} label={t(`rgGroup_${group}`)}>
@@ -634,13 +757,17 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
         </select>
       </label>
     </div>
-    <p className="field-help" data-testid="reg-register-help">{t(`rgHelp_${keyOf(register.id)}`)}</p>
+    {matching.length === 0 && <p className="table-empty" role="status" data-testid="reg-no-match">{t('regSearchNoMatch')}</p>}
+    {matching.length > 0 && <p className="field-help" data-testid="reg-register-help">{t(`rgHelp_${keyOf(register.id)}`)}</p>}
+    {matching.length > 0 && provisionsOf(register.id).length > 0 && <p className="field-help" data-testid="reg-register-provisions">{t('regRegisterProvisions')}: {provisionsOf(register.id).map((item) => localizeProvision(locale, item)).join(', ')}</p>}
+    {matching.length > 0 && <>
     {chooserTruncated && <p className="reg-problem" role="alert" data-testid="reg-chooser-truncated">{fill(t('regChooserTruncated'), { count: CHOOSER_PAGE_LIMIT * CHOOSER_MAX_PAGES })}</p>}
     {ready && canRead && targetPicker}
     {register.current && ready && canRead && target.ready && <label className="reg-inline reg-filter">
       <input type="checkbox" data-testid="reg-current-only" checked={currentOnly} onChange={(event) => setCurrentOnly(event.target.checked)} /> {t('regCurrentOnly')}
     </label>}
     <div className="reg-body" data-testid="reg-body" aria-live="polite">{bodyState}</div>
+    {registerId === 'market-quantities' && ready && canRead && <QuantityImport t={t} locale={locale} api={api} canWrite={can('packaging:write')} busy={busy} onImported={() => { setRecordedTick((value) => value + 1); setExtraRows([]); setExtraMore(null); reload(); }} />}
 
     {ready && recorded && <p className="sign-in-status ok" role="status" data-testid="reg-recorded">
       {registerId === 'claims-reviews' ? t('regRecordedAttestation') : t('regRecorded')}
@@ -659,11 +786,14 @@ export function RegistersPanel({ locale, identity, api, busy, onSessionEnded }) 
         signedOut={!ready} missingTarget={!target.ready} correctingRow={correcting} idBase={registerId}
         help={registerId === 'declaration' ? t(documentations.length > 0 ? 'regDocumentationIdHelp' : 'regDocumentationNone') : undefined}
         onChange={(name, value) => setValues((current) => ({ ...current, [name]: value }))} onSubmit={submit}
-        onCancelCorrection={() => { setCorrecting(null); setValues(emptyValues(write.fields)); }} />
+        onCancelCorrection={() => { setCorrecting(null); setValues(emptyValues(write?.fields || [])); }} />
       : <p className="field-help" data-testid="reg-read-only">{t('regReadOnly')} {fill(t('regReadOnlyNeeds'), { permission: permissionLabel(locale, write.permission) })}</p>)}
     {ready && write && <p className="field-help" data-testid="reg-append-only">{t('regAppendOnly')}</p>}
+    {ready && canRead && documentSubject && <DocumentUpload locale={locale} api={api} subject={documentSubject} canUpload={can('evidence:upload')} signedOut={!ready} busy={busy}
+      open={uploadOpen} onToggle={setUploadOpen} onUploaded={() => setRecordedTick((value) => value + 1)} />}
+    </>}
   </div>;
 }
 
 // Kept for the test: the form values a register starts with.
-export const initialValuesFor = (id) => emptyValues(REGISTER_BY_ID.get(id).write.fields);
+export const initialValuesFor = (id) => emptyValues(REGISTER_BY_ID.get(id).write?.fields || []);

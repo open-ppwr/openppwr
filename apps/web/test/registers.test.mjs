@@ -32,13 +32,46 @@ const serviceSources = [
   'apps/api/src/operator-duties-service.mjs', 'apps/api/src/packaging-markets-service.mjs',
   'apps/api/src/producer-facts-service.mjs', 'apps/api/src/substances-of-concern-service.mjs', 'apps/api/src/restricted-formats-service.mjs',
   'packages/dossier/src/technical-documentation.mjs', 'packages/dossier/src/declaration-of-conformity.mjs', 'packages/packaging-master/src/index.mjs',
+  // The route modules mounted through `createApp({ routeModules })` and the closed value sets they and the domain package hold.
+  'apps/api/src/epr-registers.mjs', 'apps/api/src/reuse-systems-service.mjs', 'apps/api/src/minimisation-service.mjs', 'apps/api/src/site-duties-service.mjs',
+  'apps/api/src/reuse-targets-service.mjs', 'apps/api/src/obligation-records-service.mjs', 'apps/api/src/derogation-facts-service.mjs', 'packages/packaging-master/src/derogations.mjs', 'packages/packaging-master/src/statements.mjs', 'packages/packaging-master/src/epr.mjs', 'packages/packaging-master/src/reuse-systems.mjs',
+  'packages/packaging-master/src/minimisation.mjs', 'packages/packaging-master/src/site-duties.mjs', 'packages/packaging-master/src/reuse-targets.mjs',
 ].map(read);
 const allApiSource = [appSource, ...serviceSources].join('\n');
 
+// The registers of the route modules are read from the API modules themselves: each `defineRegister` object exposes its fields.
+const { ROUTE_MODULES } = await import(new URL('apps/api/src/route-modules.mjs', root));
+const { EPR_REGISTERS } = await import(new URL('apps/api/src/epr-registers.mjs', root));
+const { REUSE_SYSTEM_REGISTERS } = await import(new URL('apps/api/src/reuse-systems-service.mjs', root));
+const { MINIMISATION_REGISTERS } = await import(new URL('apps/api/src/minimisation-service.mjs', root));
+const { SITE_REGISTERS } = await import(new URL('apps/api/src/site-duties-service.mjs', root));
+const { TRANSPORT_REGISTERS } = await import(new URL('apps/api/src/reuse-targets-service.mjs', root));
+const OBLIGATIONS = await import(new URL('apps/api/src/obligation-records-service.mjs', root));
+const DEROGATION = await import(new URL('apps/api/src/derogation-facts-service.mjs', root));
+const fieldsOf = (api) => [...new Set([...api.fields.map((field) => field.name), 'supersedesId'])];
+
+// The routes the modules register, recorded by handing each module a stand-in for the application.
+function moduleRoutes() {
+  const found = new Set();
+  const record = (method) => (path) => { found.add(`${method} ${path}`); };
+  const app = { get: record('GET'), post: record('POST'), put: record('PUT'), patch: record('PATCH'), delete: record('DELETE') };
+  const next = () => (_request, _response, proceed) => proceed?.();
+  const deps = {
+    express: { json: next, raw: next, text: next }, pool: {}, rateLimit: next, asyncRoute: (handler) => handler, requirePermission: next, requirePkgId: next,
+    requireUuid: next, isAllowed: () => true, withTenantTransaction: async () => ({}), parsePagination: () => ({}), scopeToOwn: () => ({}),
+  };
+  for (const registerModule of ROUTE_MODULES) registerModule(app, deps);
+  return found;
+}
+
 // ---- 1. routes ----------------------------------------------------------------------------------------
 // PUT and DELETE on a register answer 405 on purpose; they are refusals, not screens.
-const REGISTER_ROUTE = /app\.(get|post|patch)\('(\/v1\/(?:economic-operators|reuse-systems|packaging\/:id\/(?:deemed-manufacturer-facts|reuse-declarations|reuse-conditions|epr-references|substances-assessments|format-classifications|format-derogations|beverage-bottle-fact|operators|chain-of-custody|substance-facts|heavy-metal-results|pfas-results|environmental-claims|claims-reviews|corrective-measures|authority-requests|operator-verifications|change-log|markets|identification|technical-documentation|declaration-of-conformity))[^']*)'/gu;
-const apiRoutes = () => new Set([...appSource.matchAll(REGISTER_ROUTE)].map((match) => `${match[1].toUpperCase()} ${match[2]}`));
+const REGISTER_ROUTE = /app\.(get|post|patch)\('(\/v1\/(?:economic-operators|reuse-systems|packaging\/:id\/(?:deemed-manufacturer-facts|reuse-declarations|reuse-conditions|epr-references|substances-assessments|format-classifications|format-derogations|beverage-bottle-fact|operators|chain-of-custody|substance-facts|heavy-metal-results|pfas-results|environmental-claims|claims-reviews|corrective-measures|authority-requests|operator-verifications|change-log|markets|identification|technical-documentation|declaration-of-conformity|documents))[^']*)'/gu;
+// PUT and DELETE of an append-only register answer 405 and are not screens.
+const apiRoutes = () => new Set([
+  ...[...appSource.matchAll(REGISTER_ROUTE)].map((match) => `${match[1].toUpperCase()} ${match[2]}`),
+  ...[...moduleRoutes()].filter((route) => /^(GET|POST|PATCH) /u.test(route)),
+]);
 
 test('every register route the API serves has a screen, and every route a screen uses exists', () => {
   const api = apiRoutes();
@@ -124,6 +157,33 @@ const ACCEPTED = {
   'authority-responses': { top: () => constantList('RESPONSE_FIELDS') },
   'operator-verifications': { top: () => constantList('VERIFICATION_FIELDS') },
   'change-log': { top: () => constantList('CHANGE_FIELDS') },
+  'epr-categories': { top: () => fieldsOf(EPR_REGISTERS.eprCategories) },
+  'market-quantities': { top: () => fieldsOf(EPR_REGISTERS.eprQuantities) },
+  'epr-status': { top: () => fieldsOf(EPR_REGISTERS.producerStatus) },
+  'epr-mandates': { top: () => fieldsOf(EPR_REGISTERS.eprMandates) },
+  'epr-data-transfers': { top: () => fieldsOf(EPR_REGISTERS.eprTransfers) },
+  'epr-end-user-information': { top: () => fieldsOf(EPR_REGISTERS.endUserInformation) },
+  'reuse-system-facts': { top: () => fieldsOf(REUSE_SYSTEM_REGISTERS.reuseSystemFacts) },
+  'reuse-system-markets': { top: () => fieldsOf(REUSE_SYSTEM_REGISTERS.reuseSystemMarkets) },
+  'reuse-system-requirements': { top: () => fieldsOf(REUSE_SYSTEM_REGISTERS.reuseSystemRequirements) },
+  'reuse-system-confirmations': { top: () => fieldsOf(REUSE_SYSTEM_REGISTERS.reuseSystemConfirmations) },
+  'minimisation-assessments': { top: () => fieldsOf(MINIMISATION_REGISTERS.minimisationAssessments) },
+  'minimisation-criteria': { top: () => fieldsOf(MINIMISATION_REGISTERS.minimisationCriteria) },
+  'distribution-sites': { top: () => fieldsOf(SITE_REGISTERS.distributionSites) },
+  'site-duty-statements': { top: () => fieldsOf(SITE_REGISTERS.siteDutyStatements) },
+  'transport-classifications': { top: () => fieldsOf(TRANSPORT_REGISTERS.transportClassifications) },
+  'own-name-arrangements': { top: () => fieldsOf(OBLIGATIONS.packagingOwnNameArrangements) },
+  'importer-retention-records': { top: () => fieldsOf(OBLIGATIONS.importerRetentionRecords) },
+  'recipient-completeness-statements': { top: () => fieldsOf(OBLIGATIONS.chainRecipientCompletenessStatements) },
+  'epr-authorisations': { top: () => fieldsOf(OBLIGATIONS.eprAuthorisations) },
+  'epr-authorisation-changes': { top: () => fieldsOf(OBLIGATIONS.eprAuthorisationChangeNotifications) },
+  'epr-change-notifications': { top: () => fieldsOf(DEROGATION.eprRegistrationChangeNotifications) },
+  'heavy-metal-derogation-facts': { top: () => fieldsOf(DEROGATION.heavyMetalDerogationFacts) },
+  'exemption-facts': { top: () => fieldsOf(DEROGATION.exemptionFacts) },
+  statements: { top: () => fieldsOf(DEROGATION.packagingStatements) },
+  'annex-vii-exclusions': { top: () => fieldsOf(DEROGATION.annexViiElementExclusions) },
+  'innovative-notification': { top: () => fieldsOf(DEROGATION.innovativePackagingNotifications) },
+  'directive-2019-904': { top: () => fieldsOf(DEROGATION.directive2019904PartBClassifications) },
 };
 
 const topLevel = (fields) => fields.map((field) => field.name);
@@ -439,4 +499,40 @@ test('choosers read pages until hasMore is false; the safety stop reports trunca
 
   // the notice exists in every language
   for (const locale of SUPPORTED_LOCALES) assert.match(catalogs[locale].regChooserTruncated, /\{count\}/);
+});
+
+// ---- Equality of value sets ------------------------------------------------------------------------------------------
+// The test above proves that every value a form offers is known to the API. This one proves the other direction for every register
+// whose API definition lists its allowed values: a value the API accepts and the screen does not offer cannot be chosen by a person,
+// and a rule that reads it stays UNKNOWN. That is how two statement kinds went missing from the list.
+test('the values a form offers equal the values the API accepts, for every register that lists them', () => {
+  const definitions = {
+    'own-name-arrangements': OBLIGATIONS.packagingOwnNameArrangements, 'importer-retention-records': OBLIGATIONS.importerRetentionRecords,
+    'recipient-completeness-statements': OBLIGATIONS.chainRecipientCompletenessStatements, 'epr-authorisations': OBLIGATIONS.eprAuthorisations,
+    'epr-authorisation-changes': OBLIGATIONS.eprAuthorisationChangeNotifications, 'epr-change-notifications': DEROGATION.eprRegistrationChangeNotifications,
+    'heavy-metal-derogation-facts': DEROGATION.heavyMetalDerogationFacts, 'exemption-facts': DEROGATION.exemptionFacts, statements: DEROGATION.packagingStatements,
+    'annex-vii-exclusions': DEROGATION.annexViiElementExclusions, 'innovative-notification': DEROGATION.innovativePackagingNotifications,
+    'directive-2019-904': DEROGATION.directive2019904PartBClassifications,
+    'epr-status': EPR_REGISTERS.producerStatus, 'epr-mandates': EPR_REGISTERS.eprMandates, 'epr-data-transfers': EPR_REGISTERS.eprTransfers,
+    'epr-end-user-information': EPR_REGISTERS.endUserInformation, 'epr-categories': EPR_REGISTERS.eprCategories, 'market-quantities': EPR_REGISTERS.eprQuantities,
+    'reuse-system-facts': REUSE_SYSTEM_REGISTERS.reuseSystemFacts, 'reuse-system-markets': REUSE_SYSTEM_REGISTERS.reuseSystemMarkets,
+    'reuse-system-requirements': REUSE_SYSTEM_REGISTERS.reuseSystemRequirements, 'reuse-system-confirmations': REUSE_SYSTEM_REGISTERS.reuseSystemConfirmations,
+    'minimisation-assessments': MINIMISATION_REGISTERS.minimisationAssessments, 'minimisation-criteria': MINIMISATION_REGISTERS.minimisationCriteria,
+    'distribution-sites': SITE_REGISTERS.distributionSites, 'site-duty-statements': SITE_REGISTERS.siteDutyStatements,
+    'transport-classifications': TRANSPORT_REGISTERS.transportClassifications,
+  };
+  let compared = 0;
+  for (const [id, api] of Object.entries(definitions)) {
+    assert.ok(api?.fields, `${id}: the API definition is found`);
+    for (const field of REGISTER_BY_ID.get(id).write.fields.filter((item) => Array.isArray(item.options))) {
+      const apiField = api.fields.find((item) => item.name === field.name);
+      if (!apiField?.values) continue;
+      assert.deepEqual([...field.options].sort(), [...apiField.values].sort(), `${id}.${field.name}: the screen and the API offer different values`);
+      compared += 1;
+    }
+  }
+  assert.ok(compared >= 20, `compared ${compared} value sets`);
+  // Control: the comparison catches a missing value.
+  const statements = REGISTER_BY_ID.get('statements').write.fields.find((item) => item.name === 'statementKind');
+  assert.notDeepEqual(statements.options.slice(1).sort(), [...DEROGATION.packagingStatements.fields.find((item) => item.name === 'statementKind').values].sort());
 });

@@ -128,6 +128,8 @@ export const reuseSystems = defineRegister({
     { name: 'description', column: 'description', type: 'text', max: 2000 },
     { name: 'evidenceId', column: 'evidence_id', type: 'uuid', ref: 'evidence_files' },
   ],
+  // A file of the system is a file of the operator that runs it (evidence-scope.mjs).
+  evidenceSubject: (input) => ({ operatorId: input.systemOperatorId }),
   filters: [{ param: 'loopType', column: 'loop_type', type: 'enum', values: LOOP_TYPES }],
   auditFields: ['loopType', 'systemOperatorId'],
 });

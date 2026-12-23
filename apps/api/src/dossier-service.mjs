@@ -2,12 +2,58 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { buildDossierArtifacts, stableStringify } from '@openppwr/dossier';
+import { annexPathSegment, buildDossierArtifacts, stableStringify } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
+import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
+import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
+import { renderAnnexDocumentPdf } from '@openppwr/dossier/annex-pdf';
 import { readVerifiedEvidence } from './evidence-service.mjs';
-import { reviewSerializationKey } from './assessment-service.mjs';
+import { recomputeAssessments, reviewSerializationKey, withReviewSlot } from './assessment-service.mjs';
+import { labelHistoricalRules, readinessError, readinessRefusal, reviewReadiness } from './review-readiness.mjs';
+import { ruleExplanations } from './rule-explanations.mjs';
 
 function dossierError(code, message, status = 400) { return Object.assign(new Error(message), { code, status }); }
+// The refusal names what is missing, with exact counts and lists cut at a readable length (`review-readiness.mjs`).
+// R2b-02: the assessments on record are compared with a recomputation of every packaging x rule in force, made by the function a run
+// uses, at the date of the freeze, in this transaction and under the lock the run takes, writing nothing. A difference in the inputs,
+// the evidence or the outcome means the data (or the time, or the rules) moved after the run: the review is refused and names the
+// packaging. The time stamps of migration 085 stay as a fast hint for the screen; this is the check that decides.
+// Counts of days that grow with the calendar and that no check reads. Compared, they would make every assessment stale at midnight.
+const CALENDAR_COUNTS = new Set(['derived.importerCorrectiveMeasureDaysSinceIdentified', 'derived.distributorCorrectiveMeasureDaysSinceIdentified']);
+const comparedInputs = (input) => Object.fromEntries(Object.entries(input ?? {}).filter(([key]) => !CALENDAR_COUNTS.has(key)));
+
+export async function staleAgainstRecomputation(client, identity, { at }) {
+  const key = (ruleId, ruleVersion) => `${ruleId}\u0000${ruleVersion}`;
+  const same = (left, right) => stableStringify(left ?? null) === stableStringify(right ?? null);
+  const stale = new Set();
+  // One packaging is held at a time; the results arrive packaging by packaging.
+  let held = null;
+  let stored = new Map();
+  await recomputeAssessments(client, identity, { at, onResult: async (result) => {
+    if (stale.has(result.packagingId)) return;
+    if (held !== result.packagingId) {
+      held = result.packagingId;
+      const rows = await client.query(
+        `SELECT a.rule_id, a.rule_version, a.input_snapshot, a.evidence_snapshot, r.outcome, r.missing_inputs, r.missing_evidence
+           FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
+          WHERE a.status = 'completed' AND a.packaging_id = $1`, [held]);
+      stored = new Map(rows.rows.map((row) => [key(row.rule_id, row.rule_version), row]));
+    }
+    const row = stored.get(key(result.ruleId, result.ruleVersion));
+    if (!row) { stale.add(result.packagingId); return; }
+    const now = result.recomputed;
+    if (row.outcome !== result.outcome || !same(comparedInputs(row.input_snapshot), comparedInputs(now.input)) || !same(row.evidence_snapshot, now.evidence)
+      || !same(row.missing_inputs, now.missingInputs) || !same(row.missing_evidence, now.missingEvidence)) {
+      stale.add(result.packagingId);
+    }
+  } });
+  return [...stale].sort().map((packagingId) => ({ packagingId }));
+}
+
+function readinessRefused(code, readiness) {
+  const message = code === 'READY_FOR_REVIEW_STALE' ? 'Data changed after the assessment. Run the assessment again for the listed packaging.' : code === 'READY_FOR_REVIEW_BLOCKED' ? 'Blocking gaps remain.' : 'Every packaging record needs a non-blocking current assessment for every rule in force.';
+  return Object.assign(dossierError(code, message, 409), { readiness: readinessRefusal(readiness) });
+}
 function sha256(content) { return createHash('sha256').update(content).digest('hex'); }
 
 // What a trace line says in the reader's language.
@@ -226,6 +272,8 @@ const explanationMessages={
     de:{pass:'Der aus der Stückliste berechnete Rezyklatanteil an der Kunststoffmasse beträgt bei dieser Kunststoffverpackung der übrigen Kategorie mindestens 35 % (Artikel 7 Absatz 1 Buchstabe d). Die Methode nach Artikel 7 Absatz 8 gibt es noch nicht.',fail:'Der aus der Stückliste berechnete Rezyklatanteil an der Kunststoffmasse beträgt bei dieser Kunststoffverpackung der übrigen Kategorie weniger als 35 % (Artikel 7 Absatz 1 Buchstabe d). Die Methode nach Artikel 7 Absatz 8 gibt es noch nicht.'},
   },
 };
+// Texts of the rules added after the first K1 pass live in their own module; its entries win over the ones above.
+Object.assign(explanationMessages,ruleExplanations);
 // Exported so the fallback can be tested against the producer rather than against a copy of it. The
 // behaviour worth pinning is the one nobody sees until it happens: a key from a package this repository
 // never saw must reach the dossier verbatim, not as an invented sentence.
@@ -328,7 +376,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
   // evidence and gaps and then verifies every audit event the tenant has. Whatever bound a deployment
   // chooses for an interactive read is the wrong bound for this, which is why the class is named here
   // rather than a number chosen here.
-  return withTenantTransaction(pool, identity, async (client) => {
+  return withReviewSlot(identity, 'review', () => withTenantTransaction(pool, identity, async (client) => {
     // Serialise the freeze against concurrent work in the same tenant, before reading anything.
     //
     // The transaction runs at READ COMMITTED, so each statement sees a newer committed snapshot than the
@@ -343,16 +391,12 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     // transaction. The key is namespaced away from the audit chain's, which locks on the tenant identifier
     // alone — two different exclusions sharing one key would deadlock the pair for no reason.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [reviewSerializationKey(identity.tenantId)]);
-    const blocking = await client.query(`SELECT id,status FROM gaps WHERE status <> 'closed' ORDER BY id`);
-    if (blocking.rowCount) throw dossierError('READY_FOR_REVIEW_BLOCKED', 'Blocking gaps remain.', 409);
-    const readiness = await client.query(
-      `SELECT (SELECT count(*)::int FROM packaging) packaging_count,
-              count(*)::int assessment_count,
-              count(*) FILTER (WHERE r.outcome IN ('FAIL','UNKNOWN'))::int blocking_outcomes
-       FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id WHERE a.status='completed'`,
-    );
-    const status = readiness.rows[0];
-    if (!status.packaging_count || status.assessment_count !== status.packaging_count || status.blocking_outcomes) throw dossierError('READY_FOR_REVIEW_INCOMPLETE', 'Every packaging record needs a non-blocking current assessment.', 409);
+    // What "ready" means is decided in `review-readiness.mjs`: every packaging record has a current, non-blocking
+    // assessment for every rule version in force today and no open gap for a rule in force. Results under rules
+    // that are no longer in force do not block and are labelled historical in the snapshot below.
+    const readiness = await reviewReadiness(client, { at });
+    const refusal = readinessError(readiness);
+    if (refusal) throw readinessRefused(refusal, readiness);
     const tenant = await client.query('SELECT id,slug,name,disclaimer FROM tenants WHERE id=$1', [identity.tenantId]);
     const assessments = await client.query(
       `SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,a.supersedes_id,a.input_snapshot,a.evidence_snapshot,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
@@ -364,27 +408,82 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     const audit = await verifyAuditChain(client);
     if (!audit.valid) throw dossierError('AUDIT_CHAIN_INVALID', 'Audit verification failed.', 409);
     const frozenAt = at.toISOString();
+    const assessmentItems = assessments.rows.map((row) => ({id:row.id,packagingId:row.packaging_id,ruleId:row.rule_id,ruleVersion:row.rule_version,supersedesId:row.supersedes_id,inputSnapshot:row.input_snapshot,evidenceSnapshot:row.evidence_snapshot,outcome:row.outcome,explanation:row.explanation,localizedExplanation:localizedTrace(row.explanation,locale),evidenceIds:row.evidence_ids,evaluatedAt:row.evaluated_at.toISOString()}));
+    const gapItems = gaps.rows.map((row)=>({...row,localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status}));
+    // Results and gaps under rules that are not in force are kept and labelled, never dropped: `ruleStanding` on each
+    // entry, and one `historicalRuleWarnings` entry per rule version that the dossier prints in the snapshot's language.
+    const labelled = labelHistoricalRules({ readiness, assessments:assessmentItems, gaps:gapItems, locale });
     const snapshot = {
       schemaVersion:'1.0.0',generatorVersion,locale,frozenAt,generatedAt:frozenAt,
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),
-      assessments:assessments.rows.map((row) => ({id:row.id,packagingId:row.packaging_id,ruleId:row.rule_id,ruleVersion:row.rule_version,supersedesId:row.supersedes_id,inputSnapshot:row.input_snapshot,evidenceSnapshot:row.evidence_snapshot,outcome:row.outcome,explanation:row.explanation,localizedExplanation:localizedTrace(row.explanation,locale),evidenceIds:row.evidence_ids,evaluatedAt:row.evaluated_at.toISOString()})),
+      annexDocuments:await annexDocumentVersions(client),
+      assessments:labelled.assessments,
+      rulesInForce:readiness.inForce.map((rule) => ({ruleId:rule.ruleId,version:rule.version})),
+      historicalRuleWarnings:labelled.warnings,
       rules:rules.rows.map((row) => ({...row,publication_date:row.publication_date.toISOString().slice(0,10),effective_from:row.effective_from.toISOString().slice(0,10),effective_to:row.effective_to?.toISOString().slice(0,10) || null})),
       evidence:evidence.rows.map((row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:row.expires_at?.toISOString() || null,reviewedAt:row.reviewed_at?.toISOString() || null})),
-      gaps:gaps.rows.map((row)=>({...row,localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status})),
+      gaps:labelled.gaps,
       auditVerification:audit,
     };
     // Re-checked immediately before the row is written, against the same view the snapshot was built from.
     // The lock above is what makes this hold; this assertion is what makes a future writer that forgets the
     // lock fail loudly rather than silently produce an artifact claiming a completeness it does not have.
-    const stillBlocking = await client.query(`SELECT id FROM gaps WHERE status <> 'closed' ORDER BY id`);
-    if (stillBlocking.rowCount) throw dossierError('READY_FOR_REVIEW_BLOCKED', 'Blocking gaps appeared while the review was being frozen.', 409);
+    const changed = await staleAgainstRecomputation(client, identity, { at });
+    if (changed.length) throw readinessRefused('READY_FOR_REVIEW_STALE', { ...readiness, stale: [...new Map([...(readiness.stale ?? []), ...changed].map((item) => [item.packagingId, item])).values()] });
+    const recheck = await reviewReadiness(client, { at });
+    const recheckRefusal = readinessError(recheck);
+    if (recheckRefusal) throw readinessRefused(recheckRefusal, recheck);
     const snapshotId = randomUUID();
     const snapshotHash = sha256(stableStringify(snapshot));
     await client.query(`INSERT INTO review_snapshots (tenant_id,id,locale,generator_version,frozen_at,frozen_by,snapshot,snapshot_sha256) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [identity.tenantId,snapshotId,locale,generatorVersion,frozenAt,identity.actorId,stableStringify(snapshot),snapshotHash]);
     await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'review_snapshot.frozen',entityType:'review_snapshot',entityId:snapshotId,payload:{snapshotHash,locale,generatorVersion,auditHead:audit.head},occurredAt:frozenAt });
     return { id:snapshotId,status:'READY_FOR_REVIEW',locale,generatorVersion,frozenAt,snapshotSha256:snapshotHash,auditVerification:audit };
-  }, { deadline: 'extended' });
+  }, { deadline: 'extended' }));
+}
+
+// The Annex VII technical documentation and the Annex VIII declaration of conformity of every packaging in the
+// snapshot that has them, as PDF and JSON, named annex/<packaging id>/<document>.<ext>. They are generated in the
+// snapshot's locale with the snapshot's own timestamp, so regenerating gives the same bytes. A packaging with no
+// recorded document contributes nothing; a document with gaps or without a signature is included and says so on its
+// own first page (the banner), because leaving it out would hide the gap from the reviewer.
+// Documents are append-only and versioned: the latest recorded version at generation time is the one included.
+// The versions of the Annex VII and VIII documents that exist at the freeze, per packaging. The dossier takes these versions and no
+// later ones (R2-06): a document recorded, or a declaration signed, after the freeze is not part of what was frozen.
+export async function annexDocumentVersions(client) {
+  const documentation = await client.query('SELECT packaging_id, max(version)::int AS version FROM technical_documentation GROUP BY packaging_id ORDER BY packaging_id');
+  const declaration = await client.query('SELECT packaging_id, max(version)::int AS version FROM eu_declarations_of_conformity GROUP BY packaging_id ORDER BY packaging_id');
+  const byPackaging = new Map();
+  for (const row of documentation.rows) byPackaging.set(row.packaging_id, { packagingId: row.packaging_id, technicalDocumentationVersion: row.version, declarationVersion: null });
+  for (const row of declaration.rows) byPackaging.set(row.packaging_id, { ...(byPackaging.get(row.packaging_id) ?? { packagingId: row.packaging_id, technicalDocumentationVersion: null }), declarationVersion: row.version });
+  return [...byPackaging.values()];
+}
+
+export async function annexDocumentFiles(client, snapshot) {
+  const files = [];
+  const generators = [['technical-documentation', generateTechnicalDocumentation], ['declaration-of-conformity', generateDeclarationOfConformity]];
+  // A snapshot frozen before the versions were recorded has no `annexDocuments`: it keeps the earlier behaviour (the latest version).
+  const frozenVersions = Array.isArray(snapshot.annexDocuments) ? new Map(snapshot.annexDocuments.map((entry) => [entry.packagingId, entry])) : null;
+  for (const item of snapshot.packaging || []) {
+    for (const [name, generate] of generators) {
+      let document;
+      let pinned = {};
+      if (frozenVersions) {
+        const version = frozenVersions.get(item.id)?.[name === 'technical-documentation' ? 'technicalDocumentationVersion' : 'declarationVersion'];
+        if (!version) continue;
+        pinned = { version, ...(name === 'declaration-of-conformity' ? { signedUntil: snapshot.frozenAt } : {}) };
+      }
+      try {
+        document = await generate(client, { packagingId: item.id, locale: snapshot.locale, generatedAt: snapshot.frozenAt || snapshot.generatedAt, ...pinned });
+      } catch (error) {
+        if (error?.code === 'DOCUMENT_NOT_FOUND') continue;
+        throw error;
+      }
+      files.push({ name: `annex/${annexPathSegment(item.id)}/${name}.pdf`, content: await renderAnnexDocumentPdf(document) });
+      files.push({ name: `annex/${annexPathSegment(item.id)}/${name}.json`, content: Buffer.from(stableStringify(document)) });
+    }
+  }
+  return files;
 }
 
 export async function generateDossier(pool, identity, { snapshotId, storageRoot, at = new Date() }) {
@@ -410,7 +509,8 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
       }
       const evidenceFiles = [];
       for (const item of snapshot.evidence || []) evidenceFiles.push({ name:`${item.id}-${item.filename}`, content:await readVerifiedEvidence(storageRoot,{tenantId:identity.tenantId,storageKey:item.storageKey,sizeBytes:item.sizeBytes,sha256:item.sha256}) });
-      const built = await buildDossierArtifacts(snapshot,evidenceFiles);
+      const annexFiles = await annexDocumentFiles(client,snapshot);
+      const built = await buildDossierArtifacts(snapshot,evidenceFiles,annexFiles);
       const files = [
         {type:'json',name:'dossier.json',content:Buffer.from(built.json)},
         {type:'pdf',name:'dossier.pdf',content:built.pdf},
@@ -432,7 +532,7 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
         metadata.push({id,artifactType:file.type,sha256:checksum,sizeBytes:file.content.length});
       }
       await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'dossier.generated',entityType:'review_snapshot',entityId:snapshotId,payload:{artifacts:metadata.map((item) => ({type:item.artifactType,sha256:item.sha256,sizeBytes:item.sizeBytes}))},occurredAt:at.toISOString() });
-      return { snapshotId,replayed:false,artifacts:metadata };
+      return { snapshotId,replayed:false,artifacts:metadata,annexDocuments:annexFiles.length };
       // Extended for the same reason as the freeze above, and for one more: this transaction stays open
       // across evidence reads, PDF and ZIP construction and four file writes, so the connection is held
       // for work that is not a database statement at all.

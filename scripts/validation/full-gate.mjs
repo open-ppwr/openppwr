@@ -22,7 +22,9 @@ const stages = [
   { command: 'typecheck', timeoutMs: 5 * 60_000 },
   { command: 'test:unit', timeoutMs: 5 * 60_000 },
   { command: 'test:contract', timeoutMs: 5 * 60_000 },
-  { command: 'test:integration', timeoutMs: 20 * 60_000 },
+  // Raised from 20 to 60 minutes for 1.3.0: the stage was cut at file 50 of 68 of the API with nothing failing. The number of
+  // database test files doubled with the registers of migrations 064 to 089. A limit is there to end a hang, not to choose the tests.
+  { command: 'test:integration', timeoutMs: 60 * 60_000 },
   { command: 'test:e2e', timeoutMs: 30 * 60_000 },
   // The demonstration process an evaluator is invited to reproduce, asserted against the published
   // outcome counts rather than against "some of each". Separate from test:e2e, which proves the
@@ -66,6 +68,7 @@ const stages = [
   // the same day and for the same reason. This one matters more than most: it is the file anybody reaches for
   // when asking what this product covers, so it drifting unnoticed turns a measurement into a story.
   { command: 'ppwr:coverage:gate', timeoutMs: 2 * 60_000 },
+  { command: 'ppwr:coverage:doc:check', timeoutMs: 2 * 60_000 },
   // The release contract against the code it describes. Beside the other parity gates on purpose: it is
   // the same kind of check they are — a document and the thing it claims, compared — applied to the one
   // document a stranger reads before deciding whether to run any of this. A promise nothing keeps is the
@@ -115,6 +118,12 @@ const stages = [
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error('npm_execpath is required to run the gate without a shell.');
 
+// Patience for a machine that other work keeps busy: OPENPPWR_GATE_TIMEOUT_SCALE=1..6 multiplies every stage limit. It changes no
+// check. A stage that hangs still ends, later. Anything that is not a number in that range is refused instead of ignored.
+const TIMEOUT_SCALE = Number(process.env.OPENPPWR_GATE_TIMEOUT_SCALE ?? 1);
+if (!Number.isFinite(TIMEOUT_SCALE) || TIMEOUT_SCALE < 1 || TIMEOUT_SCALE > 6) throw new Error('OPENPPWR_GATE_TIMEOUT_SCALE must be a number from 1 to 6.');
+if (TIMEOUT_SCALE !== 1) console.log(`GATE_TIMEOUT_SCALE=${TIMEOUT_SCALE}`);
+
 const HEARTBEAT_MS = 60_000;
 
 // Killing the npm wrapper leaves the real work running: npm spawns node, which spawns test runners,
@@ -128,7 +137,8 @@ function killTree(child) {
   try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
 }
 
-function runStage({ command, timeoutMs }) {
+function runStage({ command, timeoutMs: declaredTimeoutMs }) {
+  const timeoutMs = declaredTimeoutMs * TIMEOUT_SCALE;
   return new Promise((resolveStage) => {
     const startedAt = Date.now();
     console.log(`\nGATE_STAGE_START ${command} timeout=${Math.round(timeoutMs / 1000)}s at=${new Date().toISOString()}`);

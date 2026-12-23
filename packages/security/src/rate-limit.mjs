@@ -56,6 +56,13 @@ export const DEFAULT_RATE_LIMIT_RULES = {
   // legitimate operator rotates a credential when one leaks or when it is about to expire, which is a rare
   // deliberate act, while an attacker holding a stolen administrator token would use this to churn every
   // credential in the tenant and lock the real operators out. The tenant ceiling bounds exactly that.
+  // Bulk export (`GET /v1/bulk/exports/:resource`). One request reads up to a page of a whole register, so the 300 reads a
+  // minute the `read` rule allows would let one subject pull the register many times over; counted per subject and, above
+  // that, per tenant, because several accounts of one supplier or one organisation draw on the same tables.
+  bulkExport: [
+    { dimension: 'subject', windowMs: 60_000, max: 20 },
+    { dimension: 'tenant', windowMs: 60_000, max: 60 },
+  ],
   credentialRotate: [
     { dimension: 'subject', windowMs: 60 * 60_000, max: 10 },
     { dimension: 'tenant', windowMs: 60 * 60_000, max: 30 },

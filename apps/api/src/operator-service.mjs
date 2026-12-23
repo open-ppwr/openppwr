@@ -37,7 +37,7 @@ export const OPERATOR_ROLES = Object.freeze([
 // by post (Articles 15(6), 17, 18(3)). Also enforced by a trigger on `economic_operator_roles`.
 export const ADDRESS_REQUIRED_ROLES = Object.freeze(['manufacturer', 'authorised_representative', 'importer']);
 export const DESIGNATION_BASES = Object.freeze(['own_name_or_trademark', 'modification']);
-export const MANUFACTURER_DETAILS_LOCATIONS = Object.freeze(['on_packaging', 'in_code']);
+export const MANUFACTURER_DETAILS_LOCATIONS = Object.freeze(['on_packaging', 'in_code', 'accompanying_document']);
 // Article 18(3) names its own media for the importer's details; they are not those of Article 15(6).
 export const IMPORTER_DETAILS_LOCATIONS = Object.freeze(['on_packaging', 'digital_data_carrier', 'accompanying_document']);
 // Article 22(2): the retention period of a transfer is 5 years for single-use and 10 years for reusable packaging

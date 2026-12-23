@@ -30,6 +30,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { assertEvidenceBelongs } from './evidence-scope.mjs';
 
 export const OPERATOR_ROLES = Object.freeze(['importer', 'distributor']);
 export const OUTCOMES = Object.freeze(['confirmed', 'not_confirmed']);
@@ -258,10 +259,11 @@ async function requirePackaging(client, tenantId, packagingId) {
   if (!found.rowCount) throw notFound();
 }
 
-async function requireEvidence(client, tenantId, evidenceId) {
+async function requireEvidence(client, tenantId, evidenceId, packagingId) {
   if (evidenceId === null) return;
   const found = await client.query('SELECT 1 FROM evidence_files WHERE tenant_id = $1 AND id = $2', [tenantId, evidenceId]);
   if (!found.rowCount) throw notFound();
+  await assertEvidenceBelongs(client, tenantId, evidenceId, { packagingId });
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -284,7 +286,7 @@ export async function recordOperatorVerification(pool, identity, packagingId, bo
   const input = parseOperatorVerification(body, { now });
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     // The party must hold the role it is recorded under. An operator that does not exist and one that does not hold
     // the role are the same refusal: the caller learns nothing about operators it could not otherwise see.
     const held = await client.query(

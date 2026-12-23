@@ -406,7 +406,9 @@ export async function recordDeclarationOfConformity(client, { actorId, packaging
   return inserted.rows[0];
 }
 
-export async function loadDeclarationOfConformity(client, { packagingId, version = null } = {}) {
+// `signedUntil` (an ISO time) leaves out the signatures recorded after it: the dossier of a frozen review shows the declaration as it
+// stood at the freeze.
+export async function loadDeclarationOfConformity(client, { packagingId, version = null, signedUntil = null } = {}) {
   if (!isPresent(packagingId) || typeof packagingId !== 'string') throw new DocumentValidationError('packagingId is required.', { details: ['packagingId'] });
   const found = await client.query(
     `SELECT * FROM eu_declarations_of_conformity WHERE packaging_id = $1 AND ($2::int IS NULL OR version = $2) ORDER BY version DESC LIMIT 1`,
@@ -423,7 +425,7 @@ export async function loadDeclarationOfConformity(client, { packagingId, version
       : { rows: [] },
     client.query(`SELECT id, signed_on_behalf_of, place_of_issue, date_of_issue::text AS date_of_issue, signatory_name, signatory_function,
                          signature_method, signature_reference, content_sha256, created_at
-                    FROM eu_declaration_signatures WHERE declaration_id = $1 ORDER BY created_at, id`, [declaration.id]),
+                    FROM eu_declaration_signatures WHERE declaration_id = $1 AND ($2::timestamptz IS NULL OR created_at <= $2::timestamptz) ORDER BY created_at, id`, [declaration.id, signedUntil]),
     documentVersion.rowCount ? loadTechnicalDocumentation(client, { packagingId, version: documentVersion.rows[0].version }) : null,
   ]);
   return {
@@ -465,9 +467,9 @@ export async function recordDeclarationSignature(client, { actorId, packagingId,
   return inserted.rows[0];
 }
 
-export async function generateDeclarationOfConformity(client, { packagingId, version = null, locale = 'en', generatedAt = new Date().toISOString() } = {}) {
+export async function generateDeclarationOfConformity(client, { packagingId, version = null, locale = 'en', generatedAt = new Date().toISOString(), signedUntil = null } = {}) {
   resolveDocumentLocale(locale);
-  const data = await loadDeclarationOfConformity(client, { packagingId, version });
+  const data = await loadDeclarationOfConformity(client, { packagingId, version, signedUntil });
   if (!data) throw new DocumentValidationError('No declaration of conformity recorded for this packaging.', { code: 'DOCUMENT_NOT_FOUND' });
   return buildDeclarationOfConformity(data, { locale, generatedAt });
 }

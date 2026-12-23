@@ -6,7 +6,8 @@ import { appendAudit, appliedMigrationLevel, authenticateToken, hashPassword, re
 import { ACME_DISCLAIMER } from '@openppwr/testing';
 import { API_CSP, contentDisposition, correlationId, cors, createRateLimiter, securityHeaders, buildInfo } from '@openppwr/security';
 import { assignGap, NO_RULES_IN_FORCE, remediateGap, runAssessments } from './assessment-service.mjs';
-import { downloadDossierArtifact, freezeReviewSnapshot, generateDossier, removeDossierStorageKey } from './dossier-service.mjs';
+import { downloadDossierArtifact, freezeReviewSnapshot, generateDossier, localizedTrace, removeDossierStorageKey } from './dossier-service.mjs';
+import { localizedMissingInputs } from './input-labels.mjs';
 import { evidencePathForDownload, listScanJobs, receiveEvidenceUpload, removeEvidenceStorageKey, requeueDeadScanJob, reviewEvidence } from './evidence-service.mjs';
 import { executeImport } from './import-service.mjs';
 import {
@@ -51,8 +52,10 @@ import { importRulePackage, listRulePackages, listRules, withdrawRule } from './
 import {
   SUPPORTED_DOCUMENT_LOCALES, generateTechnicalDocumentation, recordTechnicalDocumentation, requireUuid as requireDocumentUuid,
 } from '@openppwr/dossier/technical-documentation';
+import { renderAnnexDocumentPdf } from '@openppwr/dossier/annex-pdf';
 import { generateDeclarationOfConformity, recordDeclarationOfConformity, recordDeclarationSignature } from '@openppwr/dossier/declaration-of-conformity';
 import { errorMessage, requestLocale } from './error-messages.mjs';
+import { assertEvidenceBelongs } from './evidence-scope.mjs';
 import { insertLegacyBootstrapRule, legacyRuleFixtureRequested } from './bootstrap-rule.mjs';
 import { log } from '@openppwr/observability';
 import { HUMAN_ROLE_NAMES, isAllowed, mayRotateCredential, permissionsFor, requirePermission } from './permissions.mjs';
@@ -295,7 +298,7 @@ function annexReadOptions(query) {
     options.locale = query.locale;
   }
   if (query?.format !== undefined) {
-    if (query.format !== 'json' && query.format !== 'text') throw annexFail('ANNEX_FIELD_INVALID', 'Field "format" is not one of json, text.');
+    if (query.format !== 'json' && query.format !== 'text' && query.format !== 'pdf') throw annexFail('ANNEX_FIELD_INVALID', 'Field "format" is not one of json, text, pdf.');
     options.format = query.format;
   }
   return options;
@@ -307,8 +310,11 @@ async function readAnnexDocument(pool, identity, generate, packagingId, options)
   }));
 }
 
-function sendAnnexDocument(response, document, format) {
-  if (format === 'text') response.type('text/plain; charset=utf-8').send(document.text);
+async function sendAnnexDocument(response, document, format) {
+  if (format === 'pdf') {
+    const pdf = await renderAnnexDocumentPdf(document);
+    response.type('application/pdf').set('content-disposition', contentDisposition(`${document.kind}-v${document.version}-${document.locale}.pdf`)).send(pdf);
+  } else if (format === 'text') response.type('text/plain; charset=utf-8').send(document.text);
   else response.json(document);
 }
 
@@ -325,6 +331,15 @@ async function recordAnnexTechnicalDocumentation(pool, identity, packagingId, bo
     if (representative !== null) {
       const representativeId = await requireAnnexOperatorRole(client, 'authorisedRepresentative.operatorId', representative.operatorId, 'authorised_representative');
       await requireAnnexMandate(client, 'authorisedRepresentative.mandateId', representative.mandateId, manufacturerId, representativeId);
+    }
+    // A drawing or a test report cites a file of THIS packaging only (evidence-scope.mjs).
+    for (const [list, name] of [[drawings, 'drawings'], [testReports, 'testReports']]) {
+      for (const [index, entry] of list.entries()) {
+        const cited = entry?.evidenceId;
+        if (typeof cited === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(cited)) {
+          await assertEvidenceBelongs(client, identity.tenantId, cited.toLowerCase(), { packagingId }, `${name}[${index}].evidenceId`);
+        }
+      }
     }
     const stored = await recordTechnicalDocumentation(client, {
       actorId: identity.actorId, packagingId, manufacturerOperatorId: manufacturerId, authorisedRepresentative: representative,
@@ -438,6 +453,31 @@ function parsePagination(query) {
   const limit = parseBounded(query?.limit, { min: 1, max: PAGE_LIMIT_MAX, name: 'limit' }) ?? PAGE_LIMIT_DEFAULT;
   const offset = parseBounded(query?.offset, { min: 0, name: 'offset' }) ?? 0;
   return { limit, offset };
+}
+
+// Filters of the result and gap lists. A filter is a single string value from a closed set or a bounded identifier;
+// the array form (`packagingId[]=a`) and an oversized value are refused rather than ignored, so a filter that does
+// not apply is never mistaken for one that matched everything.
+const RESULT_OUTCOMES = ['PASS', 'FAIL', 'UNKNOWN', 'NOT_APPLICABLE'];
+const GAP_STATUSES = ['open', 'assigned', 'remediated', 'closed', 'reopened'];
+function filterValue(query, name, { allowed = null, max = 160 } = {}) {
+  const raw = query?.[name];
+  if (raw === undefined) return null;
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > max || (allowed && !allowed.includes(raw))) {
+    throw Object.assign(new Error(`Field "${name}" is not accepted.`), { code: 'ANNEX_FIELD_INVALID', status: 422 });
+  }
+  return raw;
+}
+export function parseResultFilters(query, { kind }) {
+  const filters = { packagingId: filterValue(query, 'packagingId'), ruleId: filterValue(query, 'ruleId') };
+  if (kind === 'assessments') {
+    filters.outcome = filterValue(query, 'outcome', { allowed: RESULT_OUTCOMES });
+    filters.current = filterValue(query, 'current', { allowed: ['true'] }) === 'true';
+    filters.newest = filterValue(query, 'sort', { allowed: ['newest'] }) === 'newest';
+  } else {
+    filters.status = filterValue(query, 'status', { allowed: GAP_STATUSES });
+  }
+  return filters;
 }
 
 // How long readiness may spend proving the database is reachable before it answers "no".
@@ -791,6 +831,19 @@ async function bootstrap(pool, body, storageRoot) {
 //
 // It closes over nothing from `createApp` — only module imports — which is why this is a move and not
 // a rewrite, and why the shipped behaviour is unchanged.
+// What an unexpected failure was, for the server log only. INTERNAL_ERROR alone cannot be diagnosed after the fact. The
+// SQLSTATE and the names of schema objects are taken; the driver's message and detail are not, because they quote values.
+export function unexpectedErrorFacts(error) {
+  const name = (value) => (typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u.test(value) ? value : null);
+  return {
+    errorName: name(error?.name),
+    errorCode: typeof error?.code === 'string' && /^[A-Z0-9_]{1,64}$/u.test(error.code) ? error.code : null,
+    databaseTable: name(error?.table),
+    databaseColumn: name(error?.column),
+    databaseConstraint: name(error?.constraint),
+  };
+}
+
 export function errorResponder(error, request, response, _next) {
   const status = Number(error.status) || (error.type === 'entity.too.large' ? 413 : 500);
   // A code is only ever echoed back when this codebase chose it. `error.code` on an unhandled error
@@ -827,6 +880,7 @@ export function errorResponder(error, request, response, _next) {
     log(status >= 500 ? 'error' : 'warn', 'api.request.refused', {
       code,
       status,
+      ...(code === 'INTERNAL_ERROR' ? unexpectedErrorFacts(error) : {}),
       method: request.method,
       // The route pattern, not the URL: a raw path carries identifiers, and an identifier in a log
       // is the thing the audit chain is for.
@@ -846,15 +900,20 @@ export function errorResponder(error, request, response, _next) {
   // Carrying the field through keeps that published contract intact; without it, routing the 429 through
   // here would have silently changed the response shape while fixing the logging.
   const detail = deliberate && Number.isInteger(error.retryAfterSeconds) ? { retryAfterSeconds: error.retryAfterSeconds } : {};
+  if (detail.retryAfterSeconds && !response.headersSent && !response.get('Retry-After')) response.set('Retry-After', String(detail.retryAfterSeconds));
   // An incomplete declaration names what is missing: the annex item and its official wording, which the caller
   // needs in order to complete it. Only this one code carries the list, and only the two strings of each entry.
   const missing = deliberate && error.code === 'ANNEX_DECLARATION_INCOMPLETE' && Array.isArray(error.missingItems)
     ? { missingItems: error.missingItems.map((item) => ({ ref: String(item.ref), label: String(item.label) })) }
     : {};
-  response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail, ...missing } });
+  // A refused freeze says what is missing: exact counts and short lists (`review-readiness.mjs`), identifiers only.
+  const readiness = deliberate && (error.code === 'READY_FOR_REVIEW_BLOCKED' || error.code === 'READY_FOR_REVIEW_INCOMPLETE' || error.code === 'READY_FOR_REVIEW_STALE') && error.readiness && typeof error.readiness === 'object'
+    ? { readiness: error.readiness }
+    : {};
+  response.status(status).json({ error: { code, message:errorMessage(requestLocale(request.get('accept-language')),code,fallback), ...detail, ...missing, ...readiness } });
 }
 
-export function createApp({ pool, authPool = null, maintenancePool = null, rotationPool = null, bootstrapToken = process.env.OPENPPWR_BOOTSTRAP_TOKEN, storageRoot = process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT || '.runtime/evidence', rateLimiterFactory = createRateLimiter, rulePackagePublicKey = process.env.OPENPPWR_RULE_PACKAGE_PUBLIC_KEY || null }) {
+export function createApp({ pool, authPool = null, maintenancePool = null, rotationPool = null, bootstrapToken = process.env.OPENPPWR_BOOTSTRAP_TOKEN, storageRoot = process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT || '.runtime/evidence', rateLimiterFactory = createRateLimiter, rulePackagePublicKey = process.env.OPENPPWR_RULE_PACKAGE_PUBLIC_KEY || null, routeModules = [] }) {
   if (!pool) throw new TypeError('Database pool is required.');
   // The connection rotation runs on, resolved once. `rotationPool` first, because `openppwr_rotation` holds
   // rotation and nothing else and is therefore the narrower principal wherever both exist; `authPool` second,
@@ -1130,8 +1189,13 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
       raw: Buffer.isBuffer(request.body) ? request.body : Buffer.from(''),
       contentType: request.get('content-type') || '',
       idempotencyKey: request.get('idempotency-key'),
+      // `?mode=update` changes records that already exist (master data update, `master-data-service.mjs`); anything else is the
+      // original create-only import. `?dryRun=true` reports the differences and writes nothing. The decisions the update needs
+      // for every changed packaging cannot be carried by a CSV file, so they go through `POST /v1/master-data/imports`.
+      mode: request.query?.mode === 'update' ? 'update' : 'create',
+      dryRun: request.query?.dryRun === 'true',
     });
-    response.status(result.replayed ? 200 : result.status === 'rejected' ? 422 : 201).json(result);
+    response.status(result.replayed || result.dryRun ? 200 : result.status === 'rejected' ? 422 : 201).json(result);
   }));
   // Economic operators (migration 045): who holds which role under Regulation (EU) 2025/40, for which packaging,
   // and who supplied whom.
@@ -1528,7 +1592,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     requirePermission(request.identity, 'read');
     const options = annexReadOptions(request.query);
     const document = await readAnnexDocument(pool, request.identity, generateTechnicalDocumentation, requirePkgId(request.params.id), options);
-    sendAnnexDocument(response, document, options.format);
+    await sendAnnexDocument(response, document, options.format);
   }));
   app.post('/v1/packaging/:id/technical-documentation', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'packaging:write');
@@ -1538,7 +1602,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     requirePermission(request.identity, 'read');
     const options = annexReadOptions(request.query);
     const document = await readAnnexDocument(pool, request.identity, generateDeclarationOfConformity, requirePkgId(request.params.id), options);
-    sendAnnexDocument(response, document, options.format);
+    await sendAnnexDocument(response, document, options.format);
   }));
   app.post('/v1/packaging/:id/declaration-of-conformity', rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'gap:manage');
@@ -1615,7 +1679,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     const result = await withTenantTransaction(pool, request.identity, async (client) => {
       const parameters = [];
       let sql = 'SELECT id,packaging_id,supplier_id,evidence_type,rule_id,rule_version,status FROM evidence_requirements';
-      if (request.identity.role === 'supplier_user') { parameters.push(request.identity.supplierId); sql += ' WHERE supplier_id=$1'; }
+      if (request.identity.role === 'supplier_user') { parameters.push(request.identity.supplierId); sql += " WHERE supplier_id=$1 AND status <> 'superseded'"; }
       sql += ` ORDER BY packaging_id,evidence_type LIMIT $${parameters.length + 1} OFFSET $${parameters.length + 2}`;
       // One row past `limit`, so `hasMore` comes from this query rather than from a second count(*).
       parameters.push(limit + 1, offset);
@@ -1628,6 +1692,16 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     requirePermission(request.identity, 'evidence:upload');
     response.status(202).json(await receiveEvidenceUpload(request, { pool, identity: request.identity, storageRoot }));
   }));
+  // A document delivered straight to a packaging or to an economic operator (migration 087): the same upload as above, for a subject
+  // with no evidence requirement. Not for a supplier account.
+  app.post('/v1/packaging/:id/documents', rateLimit('evidenceUpload'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'evidence:upload');
+    response.status(202).json(await receiveEvidenceUpload(request, { pool, identity: request.identity, storageRoot, subject: { packagingId: requirePkgId(request.params.id) } }));
+  }));
+  app.post('/v1/economic-operators/:id/documents', rateLimit('evidenceUpload'), asyncRoute(async (request, response) => {
+    requirePermission(request.identity, 'evidence:upload');
+    response.status(202).json(await receiveEvidenceUpload(request, { pool, identity: request.identity, storageRoot, subject: { operatorId: requireUuid(request.params.id) } }));
+  }));
   // Paginated on the same terms as the requirement collection above. `created_at,id` was already the
   // ordering, and it is total — `id` breaks any tie on the timestamp — so `offset` addresses the same row
   // across two requests.
@@ -1636,7 +1710,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     const { limit, offset } = parsePagination(request.query);
     const result=await withTenantTransaction(pool,request.identity,(client)=>{
       const parameters=[];
-      let sql='SELECT id,requirement_id,supplier_id,evidence_type,version,normalized_filename,size_bytes,sha256,scan_status,review_status,expires_at,created_at FROM evidence_files';
+      let sql='SELECT id,requirement_id,supplier_id,packaging_id,operator_id,document_kind,document_description,evidence_type,version,normalized_filename,size_bytes,sha256,scan_status,review_status,expires_at,created_at FROM evidence_files';
       if(request.identity.role==='supplier_user'){parameters.push(request.identity.supplierId);sql+=' WHERE supplier_id=$1';}
       sql+=` ORDER BY created_at,id LIMIT $${parameters.length + 1} OFFSET $${parameters.length + 2}`;
       parameters.push(limit + 1, offset);
@@ -1672,6 +1746,8 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
       const selected = await client.query('SELECT supplier_id FROM evidence_files WHERE id=$1', [evidenceId]);
       if (!selected.rowCount) throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
       const supplierId = selected.rows[0].supplier_id;
+      // A direct document (no supplier) is staff-only: a supplier account reads it as an unknown file.
+      if (request.identity.role === 'supplier_user' && supplierId !== request.identity.supplierId) throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
       if (!(isAllowed(request.identity, 'evidence:download', { supplierId }) || isAllowed(request.identity, 'evidence:download-own', { supplierId }))) requirePermission(request.identity, 'evidence:download', { supplierId });
       return evidencePathForDownload(client, { evidenceId, identity: request.identity, storageRoot });
     });
@@ -1708,6 +1784,8 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
       imported: result.imported,
       rulesAdded: result.rulesAdded,
       rulesUnchanged: result.rulesUnchanged,
+      // How many per-supplier evidence requirements loading these rules created (0 when the package was already loaded).
+      evidenceRequirementsCreated: result.evidenceRequirementsCreated ?? 0,
       signatureState: result.signature.signed ? 'verified' : 'unsigned',
       signatureKeySha256: result.signature.publicKeySha256,
     });
@@ -1746,46 +1824,95 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   // A supplier's own scope is the packaging it has an evidence requirement for. That is the same
   // definition the requirement and evidence routes already use, so "own" now means one thing across the
   // API rather than one thing per route.
-  const ownPackagingClause = 'packaging_id IN (SELECT packaging_id FROM evidence_requirements WHERE supplier_id=$1)';
+  // A requirement the master data update superseded (`master-data-service.mjs`: the packaging changed supplier) no longer
+  // makes the old supplier the owner of that packaging. Without the status test the old supplier kept reading the results and
+  // gaps of a packaging it no longer supplies. Its own earlier uploads are not affected: they are read by `supplier_id` below.
+  // Decision of 2026-12-22: the packaging a supplier "owns" is the packaging it SUPPLIES (`packaging.supplier_id`), not the one it
+  // holds any requirement for. Reconciliation also creates Article 16 requirements for the suppliers of COMPONENTS; such a
+  // supplier sees its own requirements and files and nothing of the packaging's results, gaps, rules or other suppliers.
+  // A change of the packaging's supplier moves the ownership with it, so the superseded-requirement test is no longer needed here.
+  const ownPackagingClause = 'packaging_id IN (SELECT id FROM packaging WHERE supplier_id=$1)';
   const scopeToOwn = (identity) => (identity.role === 'supplier_user' ? [identity.supplierId] : null);
 
+  // Each row now also carries what a person needs to act on it, without a second request: the packaging's name,
+  // the inputs and evidence the rule found missing, and the explanation in the language of the request
+  // (`accept-language`). Filters (`packagingId`, `ruleId`, `outcome`, `current=true` for assessments that no
+  // later assessment supersedes, `sort=newest`) are optional; with none the response is what it was.
   app.get('/v1/assessments', rateLimit('read'), asyncRoute(async (request, response) => {
     if (!(isAllowed(request.identity, 'read') || isAllowed(request.identity, 'read-own'))) requirePermission(request.identity, 'read');
     const own = scopeToOwn(request.identity);
     const { limit, offset } = parsePagination(request.query);
+    const filters = parseResultFilters(request.query, { kind: 'assessments' });
+    const locale = requestLocale(request.get('accept-language'));
     const parameters = [...(own || [])];
+    const conditions = [];
+    // R2-09: only what was evaluated since this supplier took the packaging over.
+    if (own) conditions.push(`EXISTS (SELECT 1 FROM packaging own_p WHERE own_p.tenant_id=a.tenant_id AND own_p.id=a.packaging_id AND own_p.supplier_id=$1 AND a.evaluated_at>=own_p.supplier_since)`);
+    for (const [column, value] of [['a.packaging_id', filters.packagingId], ['a.rule_id', filters.ruleId], ['r.outcome', filters.outcome]]) {
+      if (value !== null) { parameters.push(value); conditions.push(`${column}=$${parameters.length}`); }
+    }
+    if (filters.current) conditions.push('NOT EXISTS (SELECT 1 FROM assessments later WHERE later.tenant_id=a.tenant_id AND later.supersedes_id=a.id)');
     const limitPlaceholder = `$${parameters.length + 1}`;
     const offsetPlaceholder = `$${parameters.length + 2}`;
     // Fetched one row past `limit` so `hasMore` is known from this query alone, rather than from a second
     // `count(*)` over a table sized by a tenant's whole history.
     parameters.push(limit + 1, offset);
     const result = await withTenantTransaction(pool, request.identity, (client) => client.query(
-      `SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,a.supersedes_id,a.status,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
+      `SELECT a.id,a.packaging_id,p.name AS packaging_name,a.rule_id,a.rule_version,a.supersedes_id,a.status,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids,r.missing_inputs,r.missing_evidence,
+              (a.input_snapshot->>'derived.heavyMetalsSumExceedsLimit') = 'true' AS metals_sum_exceeds_limit,
+              (CASE WHEN a.rule_id LIKE 'PPWR-ART18-6-%' THEN a.input_snapshot->>'derived.importerCorrectiveMeasureDaysSinceIdentified'
+                    WHEN a.rule_id LIKE 'PPWR-ART19-5-%' THEN a.input_snapshot->>'derived.distributorCorrectiveMeasureDaysSinceIdentified' END)::int AS days_since_identified
        FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id
-       ${own ? `WHERE a.${ownPackagingClause}` : ''}
-       ORDER BY a.evaluated_at,a.packaging_id
+       LEFT JOIN packaging p ON p.tenant_id=a.tenant_id AND p.id=a.packaging_id
+       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+       ORDER BY ${filters.newest ? 'a.evaluated_at DESC,a.packaging_id DESC,a.id DESC' : 'a.evaluated_at,a.packaging_id'}
        LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
       parameters,
     ));
     const hasMore = result.rows.length > limit;
-    response.json({ items: result.rows.slice(0, limit), limit, offset, hasMore });
+    response.json({ items: result.rows.slice(0, limit).map((row) => ({ ...row, localized_explanation: localizedTrace(row.explanation, locale), localized_missing_inputs: localizedMissingInputs(row.missing_inputs, locale, { metalsSumExceedsLimit: row.metals_sum_exceeds_limit === true }) })), limit, offset, hasMore });
   }));
+  // A gap row also carries the assessment result it came from (outcome, missing inputs and evidence, the
+  // explanation in the request language) and the packaging's name. Filters: `packagingId`, `ruleId`, `status`.
   app.get('/v1/gaps', rateLimit('read'), asyncRoute(async (request, response) => {
     if (!(isAllowed(request.identity, 'read') || isAllowed(request.identity, 'read-own'))) requirePermission(request.identity, 'read');
     const own = scopeToOwn(request.identity);
     const { limit, offset } = parsePagination(request.query);
+    const filters = parseResultFilters(request.query, { kind: 'gaps' });
+    const locale = requestLocale(request.get('accept-language'));
     const parameters = [...(own || [])];
+    const conditions = [];
+    if (own) conditions.push(`EXISTS (SELECT 1 FROM packaging own_p WHERE own_p.tenant_id=g.tenant_id AND own_p.id=g.packaging_id AND own_p.supplier_id=$1 AND ca.evaluated_at>=own_p.supplier_since)`);
+    for (const [column, value] of [['g.packaging_id', filters.packagingId], ['g.rule_id', filters.ruleId], ['g.status', filters.status]]) {
+      if (value !== null) { parameters.push(value); conditions.push(`${column}=$${parameters.length}`); }
+    }
     const limitPlaceholder = `$${parameters.length + 1}`;
     const offsetPlaceholder = `$${parameters.length + 2}`;
     parameters.push(limit + 1, offset);
     const result = await withTenantTransaction(pool, request.identity, (client) => client.query(
-      `SELECT id,packaging_id,rule_id,rule_version,deduplication_key,current_assessment_id,status,owner_id,remediation_notes,remediation_evidence_ids,history
-       FROM gaps ${own ? `WHERE ${ownPackagingClause}` : ''} ORDER BY id
+      `SELECT g.id,g.packaging_id,p.name AS packaging_name,g.rule_id,g.rule_version,g.deduplication_key,g.current_assessment_id,g.status,g.owner_id,g.remediation_notes,g.remediation_evidence_ids,g.history,g.created_at,
+              p.supplier_since,
+              r.outcome,r.explanation,r.missing_inputs,r.missing_evidence,
+              (ca.input_snapshot->>'derived.heavyMetalsSumExceedsLimit') = 'true' AS metals_sum_exceeds_limit,
+              (CASE WHEN g.rule_id LIKE 'PPWR-ART18-6-%' THEN ca.input_snapshot->>'derived.importerCorrectiveMeasureDaysSinceIdentified'
+                    WHEN g.rule_id LIKE 'PPWR-ART19-5-%' THEN ca.input_snapshot->>'derived.distributorCorrectiveMeasureDaysSinceIdentified' END)::int AS days_since_identified
+       FROM gaps g
+       LEFT JOIN packaging p ON p.tenant_id=g.tenant_id AND p.id=g.packaging_id
+       LEFT JOIN assessments ca ON ca.tenant_id=g.tenant_id AND ca.id=g.current_assessment_id
+       LEFT JOIN assessment_results r ON r.tenant_id=g.tenant_id AND r.assessment_id=g.current_assessment_id
+       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''} ORDER BY g.id
        LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
       parameters,
     ));
     const hasMore = result.rows.length > limit;
-    response.json({ items: result.rows.slice(0, limit), limit, offset, hasMore });
+    // R2-09: a gap raised under the predecessor reaches the new supplier without the predecessor's notes, evidence identifiers and
+    // history entries (what was recorded since the change stays).
+    const forSupplier = (row) => {
+      const { supplier_since: since, ...rest } = row;
+      if (!own || !(since instanceof Date) || rest.created_at >= since) return rest;
+      return { ...rest, remediation_notes: null, remediation_evidence_ids: [], history: (rest.history || []).filter((entry) => entry?.at && new Date(entry.at) >= since) };
+    };
+    response.json({ items: result.rows.slice(0, limit).map((row) => ({ ...forSupplier(row), localized_explanation: localizedTrace(row.explanation, locale), localized_missing_inputs: localizedMissingInputs(row.missing_inputs, locale, { metalsSumExceedsLimit: row.metals_sum_exceeds_limit === true }) })), limit, offset, hasMore });
   }));
   app.post('/v1/gaps/:id/assign', rateLimit('gapWrite'), express.json({ limit: '8kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'gap:manage');
@@ -1958,8 +2085,25 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
     // request; whatever bound suits an interactive read would abort it on any tenant that has been running.
     response.json(await withTenantTransaction(pool,request.identity,verifyAuditChain,{deadline:'extended'}));
   }));
+  // External route modules (EPR, REUSE and later work streams). Each module is a function
+  // `registerXxxRoutes(app, deps)` that adds its own `/v1/...` routes. `deps` is the frozen object
+  // { express, pool, rateLimit, asyncRoute, requirePermission, requirePkgId, requireUuid, isAllowed,
+  //   withTenantTransaction, parsePagination, scopeToOwn }; a module never builds its own pool, limiter
+  // or auth. Modules run after every built-in route and before the error responder, so authentication,
+  // correlation ids and error mapping apply to them exactly as to built-in routes.
+  registerRouteModules(app, routeModules, Object.freeze({
+    express, pool, rateLimit, asyncRoute, requirePermission, requirePkgId, requireUuid, isAllowed,
+    withTenantTransaction, parsePagination, scopeToOwn,
+  }));
   app.use(errorResponder);
   return app;
+}
+
+export function registerRouteModules(app, modules, deps) {
+  for (const register of modules) {
+    if (typeof register !== 'function') throw new TypeError('A route module must be a function registerXxxRoutes(app, deps).');
+    register(app, deps);
+  }
 }
 
 export async function createVerifiedContext(pool, token) {

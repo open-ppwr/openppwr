@@ -26,6 +26,7 @@ import {
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
 import { runAssessments } from '../src/assessment-service.mjs';
+import { registerDerogationFactsRoutes } from '../src/derogation-facts-service.mjs';
 
 let database;
 let pool;
@@ -49,6 +50,7 @@ const MANUF = 'PPWR-K1-A15-6-MANUFACTURER-DETAILS';
 
 const packagingIds = [
   'M-OK', 'M-FAIL', 'M-EDGE', 'M-MISSING', 'M-ZERO', 'M-NONE', 'M-BDL-LOW', 'M-BDL-HIGH', 'M-UNITS', 'M-SUPERSEDED',
+  'M-DG-NONE', 'M-DG-GLASS-OK', 'M-DG-GLASS-UNMET', 'M-DG-GLASS-PARTIAL', 'M-DG-CRATE-OK', 'M-DG-GLASS-LOW',
   'CRY-IN', 'CRY-UNKNOWN', 'CRY-NONE', 'CRY-NOCOND', 'CRY-LATE',
   'P-OK', 'P-FAIL', 'P-UNCLASSIFIED', 'P-NOFOOD', 'P-UNITS', 'P-TF-HIGH', 'P-BDL-LOW', 'P-BDL-HIGH', 'P-CONFLICT', 'P-EXPIRED', 'P-SUPERSEDED', 'P-NODATA',
   'C-OK', 'C-EMPTY', 'C-NOREVIEW', 'C-BAD', 'C-STALE',
@@ -75,7 +77,7 @@ before(async () => {
   await migrate(database.adminUrl);
   pool = createPool(database.runtimeUrl);
   const secret = `substances-test-bootstrap-${randomUUID()}`;
-  const app = createApp({ pool, bootstrapToken: secret, storageRoot });
+  const app = createApp({ pool, bootstrapToken: secret, storageRoot, routeModules: [registerDerogationFactsRoutes] });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
@@ -98,6 +100,7 @@ before(async () => {
 
   await seedEvidence();
   await seedData();
+  await seedDerogationFacts();
 });
 
 after(async () => {
@@ -117,7 +120,7 @@ after(async () => {
 const evidenceIds = new Map();
 async function seedEvidence() {
   const wanted = [
-    [HM, '1.0.0', 'HEAVY_METALS_DECLARATION'], [HM, '2.0.0', 'HEAVY_METALS_DECLARATION'],
+    [HM, '1.0.0', 'HEAVY_METALS_DECLARATION'], [HM, '2.0.0', 'HEAVY_METALS_DECLARATION'], [HM, '3.0.0', 'HEAVY_METALS_DECLARATION'],
     [PFAS_SINGLE, '1.0.0', 'PFAS_FOOD_CONTACT_DECLARATION'], [PFAS_SUM, '1.0.0', 'PFAS_FOOD_CONTACT_DECLARATION'], [PFAS_TOTAL, '1.0.0', 'PFAS_FOOD_CONTACT_DECLARATION'],
     // Evidence is demanded per rule version, so a requirement raised for 1.0.0 does not satisfy 2.0.0 and the
     // fixture has to seed both. The heavy-metals rule needed this from the start, because the crystal-glass
@@ -129,21 +132,23 @@ async function seedEvidence() {
     // it passed. Seeding only 1.0.0 here would have left every claim outcome UNKNOWN on missing evidence and hidden
     // whatever these tests are actually about.
     [CLAIM_MIN, '2.0.0', 'ENVIRONMENTAL_CLAIM_SUBSTANTIATION'], [CLAIM_SCOPE, '2.0.0', 'ENVIRONMENTAL_CLAIM_SUBSTANTIATION'],
+    [CLAIM_MIN, '2.1.0', 'ENVIRONMENTAL_CLAIM_SUBSTANTIATION'], [CLAIM_SCOPE, '2.1.0', 'ENVIRONMENTAL_CLAIM_SUBSTANTIATION'],
   ];
-  for (const [ruleId, version, type] of wanted) {
+  // Evidence is attached to the packaging it documents (U3), so every packaging under test gets its own file.
+  for (const packagingId of packagingIds) for (const [ruleId, version, type] of wanted) {
     const requirementId = randomUUID();
     const fileId = randomUUID();
     await database.admin.query(
-      `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,'M-OK','SUP-1',$3,$4,$5) ON CONFLICT DO NOTHING`,
-      [tenantId, requirementId, type, ruleId, version],
+      `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$6,'SUP-1',$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [tenantId, requirementId, type, ruleId, version, packagingId],
     );
-    const existing = await database.admin.query(`SELECT id FROM evidence_requirements WHERE tenant_id=$1 AND packaging_id='M-OK' AND evidence_type=$2 AND rule_id=$3 AND rule_version=$4`, [tenantId, type, ruleId, version]);
+    const existing = await database.admin.query(`SELECT id FROM evidence_requirements WHERE tenant_id=$1 AND packaging_id=$5 AND supplier_id='SUP-1' AND evidence_type=$2 AND rule_id=$3 AND rule_version=$4`, [tenantId, type, ruleId, version, packagingId]);
     await database.admin.query(
       `INSERT INTO evidence_files (tenant_id,id,requirement_id,supplier_id,evidence_type,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,review_status,uploaded_by)
        VALUES ($1,$2,$3,'SUP-1',$4,'report.pdf','report.pdf','application/pdf','application/pdf',100,$5,$6,'clean','accepted',$7)`,
       [tenantId, fileId, existing.rows[0].id, type, 'a'.repeat(64), `fixture/${fileId}`, recordedBy],
     );
-    evidenceIds.set(`${ruleId}|${version}`, fileId);
+    if (packagingId === 'M-OK') evidenceIds.set(`${ruleId}|${version}`, fileId);
   }
 }
 
@@ -224,6 +229,32 @@ async function manufacturer(packagingId, location, singlePointOfContact = null) 
 async function setPackaging(packagingId, columns) {
   const names = Object.keys(columns);
   await database.admin.query(`UPDATE packaging SET ${names.map((name, index) => `${name} = $${index + 3}`).join(', ')} WHERE tenant_id = $1 AND id = $2`, [tenantId, packagingId, ...names.map((name) => columns[name])]);
+}
+
+// B1 (Article 70(3)): the same 110 mg/kg lead-equivalent sum on every M-DG packaging; only the recorded statements differ.
+async function postFact(packagingId, path, body) {
+  const response = await fetch(`${baseUrl}/v1/packaging/${packagingId}/${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ statedOn: '2026-12-01', ...body }),
+  });
+  assert.equal(response.status, 201, JSON.stringify(await response.json()));
+}
+const GLASS = [['glass_2001_171_reliance', true], ['glass_art4_no_intentional_introduction', true], ['glass_art4_excess_only_from_recycled_material', true], ['glass_art5_average_exceeds_200_ppm', false]];
+async function seedDerogationFacts() {
+  for (const id of ['M-DG-NONE', 'M-DG-GLASS-OK', 'M-DG-GLASS-UNMET', 'M-DG-GLASS-PARTIAL', 'M-DG-CRATE-OK']) {
+    await metals(id, 'CMP-A', [10, 5, 1, 4]); await metals(id, 'CMP-B', [90, 10, 5, 5]);
+  }
+  await metals('M-DG-GLASS-LOW', 'CMP-A', [10, 5, 1, 4]); await metals('M-DG-GLASS-LOW', 'CMP-B', [20, 5, 5, 5]);
+  for (const [kind, value] of GLASS) await postFact('M-DG-GLASS-OK', 'heavy-metal-derogation-facts', { factKind: kind, factValue: value });
+  for (const [kind, value] of GLASS) await postFact('M-DG-GLASS-UNMET', 'heavy-metal-derogation-facts', { factKind: kind, factValue: kind === 'glass_art4_excess_only_from_recycled_material' ? false : value });
+  for (const [kind, value] of GLASS.slice(0, 2)) await postFact('M-DG-GLASS-PARTIAL', 'heavy-metal-derogation-facts', { factKind: kind, factValue: value });
+  for (const [kind, value] of GLASS.slice(0, 2)) await postFact('M-DG-GLASS-LOW', 'heavy-metal-derogation-facts', { factKind: kind, factValue: value });
+  for (const kind of ['crates_2009_292_reliance', 'crates_art2_closed_controlled_loop', 'crates_art3_controlled_recycling_process', 'crates_art3_input_only_from_crates_pallets_max_20_percent',
+    'crates_art3_no_intentional_introduction', 'crates_art3_excess_only_from_recycling', 'crates_art4_permanent_visible_identification', 'crates_art4_at_least_90_percent_returned',
+    'crates_art4_unsuitable_returns_disposed_or_recycled', 'crates_art5_inventory_and_record_keeping', 'crates_art5_annual_declaration_and_report', 'crates_art5_documentation_kept_4_years']) {
+    await postFact('M-DG-CRATE-OK', 'heavy-metal-derogation-facts', { factKind: kind, factValue: true });
+  }
 }
 
 async function seedData() {
@@ -422,9 +453,9 @@ test('heavy metals: the highest sum over the components decides, and exactly 100
 test('NEGATIVE 1: no data, or any missing metal on any component, is UNKNOWN with a gap and never PASS', async () => {
   for (const id of ['M-NONE', 'M-MISSING']) {
     const result = await expectOutcome(id, HM, 'UNKNOWN', { input: 'derived.heavyMetalsSumMgPerKg', value: null });
-    assert.deepEqual(result.trace.filter((entry) => entry.passed === false).map((entry) => entry.field), ['derived.heavyMetalsSumMgPerKg'], id);
+    assert.deepEqual(result.trace.filter((entry) => entry.passed === false).map((entry) => entry.field), ['derived.heavyMetalsLimitSatisfied'], id);
   }
-  const gap = await database.admin.query(`SELECT status FROM gaps WHERE tenant_id = $1 AND packaging_id = 'M-NONE' AND rule_id = $2 AND deduplication_key = 'derived.heavyMetalsSumMgPerKg'`, [tenantId, HM]);
+  const gap = await database.admin.query(`SELECT status FROM gaps WHERE tenant_id = $1 AND packaging_id = 'M-NONE' AND rule_id = $2 AND deduplication_key = 'derived.heavyMetalsLimitSatisfied'`, [tenantId, HM]);
   assert.equal(gap.rowCount, 1, 'a gap names the missing input');
   assert.equal(gap.rows[0].status, 'open');
   // Whatever the other evidence says, no packaging without complete data may pass the heavy-metals rule.
@@ -593,8 +624,8 @@ test('PFAS: disagreeing results for one substance in one sample are referred to 
 test('claims: a reviewed register is counted, an unreviewed or stale one is UNKNOWN', async () => {
   await expectOutcome('C-OK', CLAIM_MIN, 'PASS', { input: 'derived.environmentalClaimsNotBeyondMinimumCount', value: 0 });
   await expectOutcome('C-OK', CLAIM_SCOPE, 'PASS', { input: 'derived.environmentalClaimsMissingScopeCount', value: 0 });
-  // A reviewed register with no claims is a real zero.
-  await expectOutcome('C-EMPTY', CLAIM_MIN, 'PASS', { input: 'claims.environmental.reviewed', value: true });
+  // A reviewed register with no claims is a real zero, and Article 14 has nothing to substantiate (2.1.0: NOT_APPLICABLE).
+  await expectOutcome('C-EMPTY', CLAIM_MIN, 'NOT_APPLICABLE', { input: 'claims.environmental.reviewed', value: true });
   await expectOutcome('C-BAD', CLAIM_MIN, 'FAIL', { input: 'derived.environmentalClaimsNotBeyondMinimumCount', value: 1 });
   await expectOutcome('C-BAD', CLAIM_SCOPE, 'FAIL', { input: 'derived.environmentalClaimsMissingScopeCount', value: 1 });
   // NEGATIVE: the register of this packaging was never reviewed. Zero claims on record is not "no claims".
@@ -622,7 +653,7 @@ test('identification: on the packaging, or in a document with a reason, satisfie
 
 test('manufacturer details: complete, incomplete (no statement of where they appear) and not linked', async () => {
   await expectOutcome('MF-OK', MANUF, 'PASS', { input: 'derived.manufacturerDetailsComplete', value: true });
-  await expectOutcome('MF-NOLOC', MANUF, 'FAIL', { input: 'derived.manufacturerDetailsComplete', value: false });
+  await expectOutcome('MF-NOLOC', MANUF, 'UNKNOWN', { input: 'derived.manufacturerDetailsComplete', value: null });
   await expectOutcome('MF-NONE', MANUF, 'UNKNOWN', { input: 'derived.manufacturerDetailsComplete', value: null });
   assert.equal(computeManufacturerDetails({ links: [] }).complete, null);
 });
@@ -665,4 +696,15 @@ test('NEGATIVE 5: another tenant\'s rows are invisible, even for the same packag
       [other.tenantId, randomUUID(), recordedBy])),
     /row-level security|violates/,
   );
+});
+
+test('B1: derogations kept by Article 70(3) - exceedance is FAIL without a recorded reliance or with a condition recorded unmet, PASS with every condition met, UNKNOWN with one unrecorded', async () => {
+  await expectOutcome('M-DG-NONE', HM, 'FAIL', { input: 'derived.heavyMetalsLimitSatisfied', value: false });
+  await expectOutcome('M-DG-GLASS-UNMET', HM, 'FAIL', { input: 'derived.heavyMetalsLimitSatisfied', value: false });
+  await expectOutcome('M-DG-GLASS-OK', HM, 'PASS', { input: 'derived.heavyMetalsLimitSatisfied', value: true });
+  await expectOutcome('M-DG-CRATE-OK', HM, 'PASS', { input: 'derived.heavyMetalsLimitSatisfied', value: true });
+  await expectOutcome('M-DG-GLASS-PARTIAL', HM, 'UNKNOWN', { input: 'derived.heavyMetalsLimitSatisfied', value: null });
+  // The sum of the partially recorded packaging is within the limit: the missing condition does not matter.
+  await expectOutcome('M-DG-GLASS-LOW', HM, 'PASS', { input: 'derived.heavyMetalsLimitSatisfied', value: true });
+  assert.equal((await snapshot((await outcomes()).byKey.get('M-DG-GLASS-OK|' + HM)))['derived.heavyMetalsSumMgPerKg'], 110, 'the sum is still reported');
 });

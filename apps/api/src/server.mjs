@@ -3,6 +3,8 @@ import express from 'express';
 import { appliedMigrationLevel, createPool } from '@openppwr/database';
 import { assertStrongSecrets, buildInfo } from '@openppwr/security';
 import { fixtureSwitchFinding } from './bootstrap-rule.mjs';
+import { ROUTE_MODULES } from './route-modules.mjs';
+import { createSupplierAccessRoutes } from './supplier-access-service.mjs';
 import { createApp, demoProfileFinding, forbiddenPrivilegedVariables, migrationLevelFinding } from './app.mjs';
 
 const databaseUrl=process.env.OPENPPWR_DATABASE_URL;
@@ -36,6 +38,12 @@ const maintenancePool=process.env.OPENPPWR_MAINTENANCE_DATABASE_URL?createPool(p
 // Optional, and fail-closed like the other two: without it there is no rotation route rather than a
 // rotation route on a wider credential.
 const rotationPool=process.env.OPENPPWR_ROTATION_DATABASE_URL?createPool(process.env.OPENPPWR_ROTATION_DATABASE_URL):null;
+
+// Supplier accounts (migration 075): create, block and renew the accounts of one supplier. A principal of its own, not
+// the rotation principal, which keeps exactly one function. Like rotation it may be loaded in production, because
+// EXECUTE is not authority by itself: every function resolves the acting tenant administrator from the credential
+// presented. Optional and fail-closed: without it the supplier account routes answer 404.
+const supplierAccessPool=process.env.OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL?createPool(process.env.OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL):null;
 
 // A URL is a claim about which principal a pool connects as; `current_user` is the fact. A deployment that
 // points every variable at the same credential would satisfy every grant assertion in the schema while
@@ -87,6 +95,9 @@ await assertConnectedPrincipal(maintenancePool,'openppwr_maintenance','OPENPPWR_
 // `openppwr_auth` would be a production deployment loading the session-issuing credential under a name the
 // startup refusal does not cover, and it fails here.
 await assertConnectedPrincipal(rotationPool,'openppwr_rotation','OPENPPWR_ROTATION_DATABASE_URL');
+// The same check for the supplier access principal. Pointing this variable at the rotation or the session-issuing
+// principal would hand one process a wider credential under a name the production refusal does not cover.
+await assertConnectedPrincipal(supplierAccessPool,'openppwr_supplier_access','OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL');
 
 // What this build was compiled expecting, against what the database actually carries. Until now the first
 // number was reported to the world and the second was never read, so a deployment could state a schema
@@ -105,7 +116,7 @@ const migrationFinding=migrationLevelFinding(declaredMigrationLevel,observedMigr
 if(migrationFinding?.fatal)throw new Error(migrationFinding.message);
 if(migrationFinding)console.warn(migrationFinding.message);
 
-const app=createApp({pool,authPool,maintenancePool,rotationPool});
+const app=createApp({pool,authPool,maintenancePool,rotationPool,routeModules:[...ROUTE_MODULES,createSupplierAccessRoutes({credentialPool:supplierAccessPool})]});
 if(process.env.OPENPPWR_SERVE_WEB!=='false'){
   const webRoot=resolve(process.env.OPENPPWR_WEB_ROOT||'apps/web/dist/client');
   app.use(express.static(webRoot,{index:false,maxAge:'1h'}));

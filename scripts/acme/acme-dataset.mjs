@@ -34,11 +34,14 @@ function sha256(text) {
 
 function validCsv() {
   const dataset = createAcmeDataset();
-  const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds';
+  // Schema 1.1 header: the optional mass columns follow the 1.0 columns. Volumes have no CSV column, so the empty-space and
+  // containment demonstration rules need the JSON file.
+  const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,massValue,massUnit';
   const rows = dataset.packaging.slice(0, 28).map((row) => [
     row.id, row.name, row.packagingType, row.country, row.supplierId,
     row.recycledContentPct ?? '', row.bom.id, row.bom.version,
     row.bom.lines.map((line) => line.componentId).join('|'),
+    row.mass?.value ?? '', row.mass ? row.mass.unit : '',
   ].join(','));
   return `# ${ACME_FICTION_MARKER}\n${[header, ...rows].join('\n')}\n`;
 }

@@ -16,6 +16,7 @@ import { demoProfileFinding, forbiddenPrivilegedVariables } from '../src/app.mjs
 const AUTH = 'OPENPPWR_AUTH_DATABASE_URL';
 const MAINTENANCE = 'OPENPPWR_MAINTENANCE_DATABASE_URL';
 const ROTATION = 'OPENPPWR_ROTATION_DATABASE_URL';
+const SUPPLIER_ACCESS = 'OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL';
 
 const url = (role) => `postgres://${role}:secret@postgres/openppwr`;
 
@@ -34,6 +35,19 @@ test('a production process may not load the session-issuing or reset credential'
     forbiddenPrivilegedVariables({ [AUTH]: url('openppwr_auth'), [MAINTENANCE]: url('openppwr_maintenance') }, false),
     [AUTH, MAINTENANCE],
     'both are reported, so an operator fixes the deployment once rather than twice',
+  );
+});
+
+test('a production process may load the supplier access credential, and it is not a privileged variable', () => {
+  assert.deepEqual(
+    forbiddenPrivilegedVariables({ [SUPPLIER_ACCESS]: url('openppwr_supplier_access') }, false),
+    [],
+    'its functions resolve the acting administrator from the credential presented, so EXECUTE alone grants nothing',
+  );
+  assert.deepEqual(
+    forbiddenPrivilegedVariables({ [SUPPLIER_ACCESS]: url('openppwr_supplier_access'), [AUTH]: url('openppwr_auth') }, false),
+    [AUTH],
+    'permitting supplier access must not carry sign-in into production alongside it',
   );
 });
 

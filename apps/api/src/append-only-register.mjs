@@ -30,6 +30,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { assertEvidenceBelongs, evidenceSubjectOf } from './evidence-scope.mjs';
 
 export const GENERIC_SUFFIXES = Object.freeze([
   'FIELD_REQUIRED', 'FIELD_INVALID', 'FIELD_UNKNOWN', 'FIELD_NOT_APPLICABLE', 'DATE_INVALID', 'DATE_IN_FUTURE', 'PERIOD_INVALID',
@@ -306,6 +307,13 @@ export function defineRegister(spec) {
       for (const field of spec.fields) {
         if (field.ref && input[field.name] !== null && !(await referenceExists(client, identity.tenantId, field, input[field.name]))) {
           throw failWith('REFERENCE_NOT_FOUND', `Field "${field.name}" names a record that does not exist.`);
+        }
+      }
+      // A file is cited only by a record about the packaging or the operator it belongs to (review R1, W14; evidence-scope.mjs).
+      for (const field of spec.fields) {
+        if (field.ref === 'evidence_files' && input[field.name] !== null) {
+          const subject = await evidenceSubjectOf(client, identity.tenantId, scope.columns, spec.evidenceSubject ? spec.evidenceSubject(input) : null);
+          await assertEvidenceBelongs(client, identity.tenantId, input[field.name], subject, field.name);
         }
       }
       await spec.check?.(client, { identity, scope, input, fail: failWith, now });

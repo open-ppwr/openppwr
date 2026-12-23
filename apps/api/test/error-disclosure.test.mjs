@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
-import { errorResponder } from '../src/app.mjs';
+import { errorResponder, unexpectedErrorFacts } from '../src/app.mjs';
 
 // Regression tests for a finding from the Stage 3 live negative-test run.
 //
@@ -207,4 +207,16 @@ test('every route taking an :id validates it', async () => {
     }
   }
   assert.deepEqual(bare, [], `an unvalidated identifier is used at:\n${bare.join('\n')}`);
+});
+
+test('the server log can name an unexpected failure without quoting a value', () => {
+  const failure = Object.assign(new Error('duplicate key value violates unique constraint "secret-value"'), {
+    name: 'error', code: '23505', table: 'packaging', column: 'name', constraint: 'packaging_pkey', detail: 'Key (id)=(ACME-PKG-001) already exists.',
+  });
+  const facts = unexpectedErrorFacts(failure);
+  assert.deepEqual(facts, { errorName: 'error', errorCode: '23505', databaseTable: 'packaging', databaseColumn: 'name', databaseConstraint: 'packaging_pkey' });
+  assert.doesNotMatch(JSON.stringify(facts), /ACME|secret-value/u);
+  assert.equal(unexpectedErrorFacts({ code: 'x y', constraint: 'a=b' }).errorCode, null);
+  assert.equal(unexpectedErrorFacts({ constraint: "a'b" }).databaseConstraint, null);
+  assert.equal(unexpectedErrorFacts(undefined).errorCode, null);
 });

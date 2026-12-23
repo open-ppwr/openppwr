@@ -218,6 +218,8 @@ export function computeVolumeRelation({ volumeCm3 = null, contentVolumeCm3 = nul
 // did not answer.
 export function computeRecycledShare({ lines = [] } = {}) {
   let plasticMassG = 0;
+  let allMassG = 0;
+  const plasticParts = [];
   let recycledMassG = 0;
   let reason = null;
   const linesWithoutData = [];
@@ -230,6 +232,7 @@ export function computeRecycledShare({ lines = [] } = {}) {
       reason = reason || 'line_mass_missing';
       continue;
     }
+    allMassG += mass;
     const isPlastic = line?.isPlastic ?? null;
     if (isPlastic === null || isPlastic === undefined) {
       linesWithoutData.push(identifier);
@@ -247,6 +250,7 @@ export function computeRecycledShare({ lines = [] } = {}) {
       continue;
     }
     recycledMassG += mass * (Number(share) / 100);
+    plasticParts.push({ mass, recycled: mass * (Number(share) / 100) });
   }
 
   if (reason) {
@@ -261,6 +265,13 @@ export function computeRecycledShare({ lines = [] } = {}) {
     plasticMassG: round(plasticMassG),
     recycledPlasticMassG: round(recycledMassG),
     recycledSharePlastic: Number(((recycledMassG / plasticMassG) * 100).toFixed(6)),
+    // B6, Article 7(5) point (b): a plastic part representing less than 5 % of the total weight of the whole packaging unit
+    // is outside Article 7(1) and is taken out of numerator and denominator. Null when every plastic part is below 5 %.
+    recycledSharePlasticExcludingMinorParts: (() => {
+      const kept = plasticParts.filter((part) => part.mass / allMassG >= 0.05);
+      const keptMass = kept.reduce((sum, part) => sum + part.mass, 0);
+      return keptMass > 0 ? Number(((kept.reduce((sum, part) => sum + part.recycled, 0) / keptMass) * 100).toFixed(6)) : null;
+    })(),
     status: 'COMPUTED',
     indeterminateReason: null,
     linesWithoutData: [],
@@ -422,6 +433,7 @@ export function computeHeavyMetals({ componentIds = [], results = [], at = new D
 
   const perComponent = [];
   const missing = [];
+  let knownLowerMax = 0; // the highest sum over the metals that DO have a usable result (a lower bound of the real sum)
   for (const componentId of components) {
     let lower = 0;
     let upper = 0;
@@ -434,15 +446,21 @@ export function computeHeavyMetals({ componentIds = [], results = [], at = new D
       lower += maxOf(intervals.map((interval) => interval.lower));
       upper += maxOf(intervals.map((interval) => interval.upper));
     }
+    knownLowerMax = Math.max(knownLowerMax, lower);
     perComponent.push({ componentId, lowerMgPerKg: Number(lower.toFixed(6)), upperMgPerKg: Number(upper.toFixed(6)) });
   }
-  if (missing.length) return indeterminateMetals('metal_result_missing', missing.sort());
+  if (missing.length) {
+    // A missing metal cannot lower the sum: when the metals that were measured already exceed the limit in one component, the exceedance is
+    // a fact although the sum is not (lead 5000 without the other three results).
+    return { ...indeterminateMetals('metal_result_missing', missing.sort()), exceedsLimit: knownLowerMax > SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg ? true : null };
+  }
 
   const lowest = maxOf(perComponent.map((entry) => entry.lowerMgPerKg));
   const highest = maxOf(perComponent.map((entry) => entry.upperMgPerKg));
   const sum = classifyBounds(lowest, highest, (x) => x <= SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg);
   return {
     sumMgPerKg: sum,
+    exceedsLimit: sum === null ? (lowest > SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg ? true : null) : sum > SUBSTANCE_LIMITS.heavyMetalsSumMgPerKg,
     status: sum === null ? 'INDETERMINATE' : 'COMPUTED',
     indeterminateReason: sum === null ? 'sum_straddles_limit' : null,
     missing: [],
@@ -475,7 +493,7 @@ function indeterminateMetals(reason, missing = []) {
 // Results for one substance in one sample that disagree across the limit are a question for a person, so the
 // figure is null. Results that do not disagree are read worst case.
 export function computePfas({ foodContact = null, results = [], at = new Date() } = {}) {
-  const none = (reason) => ({ singleMaxPpb: null, targetedSumPpb: null, totalPpm: null, status: 'NOT_COMPUTED', reason });
+  const none = (reason) => ({ singleMaxPpb: null, targetedSumPpb: null, totalPpm: null, totalFluorinePpm: null, status: 'NOT_COMPUTED', reason });
   if (foodContact !== true) return none(foodContact === false ? 'not_food_contact' : 'food_contact_not_established');
   const atDate = atDateOf(at);
   const current = currentResults(results, atDate);
@@ -496,7 +514,14 @@ export function computePfas({ foodContact = null, results = [], at = new Date() 
   ];
   const total = pfasFigure(totalRows, 'ppm', SUBSTANCE_LIMITS.pfasTotalPpm, (row) => `${sampleOf(row)}`, (row) => typeOf(row) === 'total_fluorine');
 
-  return { singleMaxPpb: single, targetedSumPpb: sum, totalPpm: total, status: 'COMPUTED', reason: null };
+  // Article 5(5), point (c): the duty to prove the fluorine quantity turns on TOTAL FLUORINE exceeding 50 mg/kg, whatever the PFAS figure is.
+  // The worst case over every total-fluorine result (organic-fluorine results do not replace them here): a figure when it is surely at or
+  // below the limit or surely above it; null when there is none, one result is unusable or the bounds straddle 50.
+  const fluorineIntervals = current.filter((row) => typeOf(row) === 'total_fluorine').map((row) => resultInterval(row, 'ppm'));
+  const totalFluorinePpm = fluorineIntervals.length === 0 || fluorineIntervals.includes(null)
+    ? null
+    : classifyBounds(maxOf(fluorineIntervals.map((interval) => interval.lower)), maxOf(fluorineIntervals.map((interval) => interval.upper)), (x) => x <= SUBSTANCE_LIMITS.pfasTotalPpm);
+  return { singleMaxPpb: single, targetedSumPpb: sum, totalPpm: total, totalFluorinePpm, status: 'COMPUTED', reason: null };
 }
 
 // One figure from the rows of one analysis kind: group the rows that describe the same thing, refuse a group
@@ -551,7 +576,7 @@ export function computeEnvironmentalClaims({ claims = [], reviews = [], changes 
     || changedAt.some((time) => time > latestReview)
   );
   if (latestReview === null || stale) {
-    return { reviewed: null, notBeyondMinimumCount: null, missingScopeCount: null, status: latestReview === null ? 'NOT_REVIEWED' : 'REVIEW_STALE' };
+    return { reviewed: null, claimCount: null, notBeyondMinimumCount: null, missingScopeCount: null, status: latestReview === null ? 'NOT_REVIEWED' : 'REVIEW_STALE' };
   }
   const filled = (value) => typeof value === 'string' && value.trim().length > 0;
   const scopes = ['packaging_unit', 'part_of_packaging_unit', 'all_packaging_of_operator'];
@@ -564,7 +589,7 @@ export function computeEnvironmentalClaims({ claims = [], reviews = [], changes 
     if (!beyond || !filled(minimum) || !filled(method)) notBeyondMinimumCount += 1;
     if (!scopes.includes(claim?.scope)) missingScopeCount += 1;
   }
-  return { reviewed: true, notBeyondMinimumCount, missingScopeCount, status: 'COMPUTED' };
+  return { reviewed: true, claimCount: claims.length, notBeyondMinimumCount, missingScopeCount, status: 'COMPUTED' };
 }
 
 // Article 15(5). True when a type, batch, serial or other identification element is recorded on the packaging,
@@ -592,20 +617,35 @@ export function computeIdentification({ elements = [] } = {}) {
 //          stated to be the single point of contact
 //   false  a manufacturer is linked and no link qualifies: the data is incomplete, or every otherwise complete
 //          link states that its address is NOT the single point of contact
-//   null   no manufacturer is linked, or a link is otherwise complete and the single point of contact has not
+//   null   no manufacturer is linked, or no place for the details is stated (B3), or a link is otherwise complete and the single point of contact has not
 //          been stated. Not stated is neither true nor false: the Article asks for it, so the answer is UNKNOWN
 //          until somebody records it (the statement lives in `economic_operator_contact_points`)
 //
 // Migration 045 refuses the manufacturer role to a party without a postal address, so the address is rechecked
 // here only as a boundary.
+// Article 15(6): on the packaging, in a QR code or other data carrier, or (second sentence) in a document accompanying the
+// packaged product where the first two are not possible.
+export const MANUFACTURER_DETAIL_MEDIA = Object.freeze(['on_packaging', 'in_code', 'accompanying_document']);
+
 export function computeManufacturerDetails({ links = [] } = {}) {
   if (!links.length) return { complete: null, status: 'NO_MANUFACTURER' };
   const filled = (value) => typeof value === 'string' && value.trim().length > 0;
   const otherwiseComplete = links.filter((link) => (
     (filled(link?.legalName) || filled(link?.registeredTradeName) || filled(link?.trademark))
     && filled(link?.addressLine) && filled(link?.city) && filled(link?.countryCode)
-    && ['on_packaging', 'in_code'].includes(link?.detailsLocation)));
-  if (otherwiseComplete.length === 0) return { complete: false, status: 'INCOMPLETE' };
+    && MANUFACTURER_DETAIL_MEDIA.includes(link?.detailsLocation)));
+  // B3: where the details appear is a statement nobody has made yet when the field is empty. Not stated is neither
+  // true nor false, so the answer is UNKNOWN; only a complete name and address with a NAMED but unusable place, or an
+  // incomplete name or address, is false.
+  const complete = links.filter((link) => (
+    (filled(link?.legalName) || filled(link?.registeredTradeName) || filled(link?.trademark))
+    && filled(link?.addressLine) && filled(link?.city) && filled(link?.countryCode)));
+  if (otherwiseComplete.length === 0) {
+    if (complete.length && complete.every((link) => link?.detailsLocation === null || link?.detailsLocation === undefined)) {
+      return { complete: null, status: 'DETAILS_LOCATION_NOT_STATED' };
+    }
+    return { complete: false, status: 'INCOMPLETE' };
+  }
   if (otherwiseComplete.some((link) => link?.singlePointOfContact === true)) return { complete: true, status: 'COMPLETE' };
   if (otherwiseComplete.some((link) => link?.singlePointOfContact !== false)) {
     return { complete: null, status: 'SINGLE_POINT_OF_CONTACT_NOT_STATED' };
@@ -774,7 +814,9 @@ export function computeFailingFindings({ results = [], excludeRuleIds = [], arti
     if (rows[rows.length - 1].outcome !== 'FAIL') continue;
     let start = rows.length - 1;
     while (start > 0 && rows[start - 1].outcome === 'FAIL') start -= 1;
-    findings.push({ ruleId, failingSince: dateOnly(rows[start].evaluatedAt) });
+    // The last PASS before this run of failures, if any: a measure older than it answered an earlier episode (B4).
+    const earlierPass = rows.slice(0, start).filter((row) => row.outcome === 'PASS').map((row) => dateOnly(row.evaluatedAt)).sort().pop() ?? null;
+    findings.push({ ruleId, failingSince: dateOnly(rows[start].evaluatedAt), lastPassBefore: earlierPass });
   }
   return findings.sort((a, b) => a.ruleId.localeCompare(b.ruleId));
 }
@@ -792,7 +834,7 @@ export function computeFailingFindings({ results = [], excludeRuleIds = [], arti
 //                                            measure has a notification, stating both the suspected non-compliance
 //                                            and the measure, for every market. false: a notification exists and
 //                                            states only one of the two. null as well when a market has none
-export function computeCorrectiveMeasures({ measures = [], notifications = [], findings = null, markets = null } = {}) {
+export function computeCorrectiveMeasures({ measures = [], notifications = [], findings = null, markets = null, at = null } = {}) {
   const current = currentRows(measures);
   const count = current.length;
 
@@ -801,7 +843,21 @@ export function computeCorrectiveMeasures({ measures = [], notifications = [], f
     const outcomes = findings.map((finding) => {
       const since = dateOnly(finding.failingSince);
       if (!current.length) return null;
-      if (current.some((measure) => { const taken = dateOnly(measure.measureTakenOn ?? null); return taken && taken >= since; })) return true;
+      // B4. The date a non-conformity began is the entry's own `nonconformityIdentifiedOn`, not the day this product first
+      // evaluated a FAIL: a company that acted at once and entered the data later has a measure dated before the
+      // product's first FAIL. A measure answers the finding when it was taken on or after the finding began, or when
+      // the operator identified the non-conformity on or before that day and the measure is not older than the last
+      // PASS of the rule (an old measure does not close a new, later finding of the same rule).
+      const answers = (measure) => {
+        const taken = dateOnly(measure.measureTakenOn ?? null);
+        if (!taken) return false;
+        if (taken >= since) return true;
+        const identified = dateOnly(measure.nonconformityIdentifiedOn ?? null);
+        if (!identified || identified > since) return false;
+        const pass = dateOnly(finding.lastPassBefore ?? null);
+        return pass === null || taken >= pass;
+      };
+      if (current.some(answers)) return true;
       return current.some((measure) => !dateOnly(measure.measureTakenOn ?? null)) ? null : false;
     });
     recorded = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
@@ -818,7 +874,18 @@ export function computeCorrectiveMeasures({ measures = [], notifications = [], f
     }));
     informed = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
   }
-  return { count, recorded, informed };
+  // Articles 18(6) and 19(5): the measure itself, not only the notice of it. true when every recorded measure of the role carries the day it was taken;
+  // null while one has none ("immediately" has no number of days, so a measure still open is a gap and never a failure).
+  const taken = count === 0 ? null : (current.every((measure) => dateOnly(measure.measureTakenOn ?? null) !== null) ? true : null);
+  // Articles 18(6) and 19(5) say "immediately" and fix no number of days. What the product can show is how long the oldest recorded non-conformity has
+  // been identified without a measure taken: a number for the reader, never an input of a check and never a threshold (review R1c).
+  let daysSinceIdentified = null;
+  if (at !== null) {
+    const day = atDateOf(at);
+    const open = current.filter((measure) => dateOnly(measure.measureTakenOn ?? null) === null).map((measure) => dateOnly(measure.nonconformityIdentifiedOn ?? null)).filter((on) => on !== null && on <= day);
+    if (open.length) daysSinceIdentified = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${open.sort()[0]}T00:00:00Z`)) / 86400000);
+  }
+  return { count, recorded, informed, taken, daysSinceIdentified };
 }
 
 // Article 15(10): a reasoned request from a national authority is answered within 10 days (the due date is
@@ -862,9 +929,9 @@ export function computeAuthorityRequests({ requests = [], responses = [], at = n
 //   count   the current entries whose re-assessment is required; 0 is a real answer. No entry in the log is not
 //           proof that nothing changed: the log holds what the operator recorded, so 0 means "no required
 //           re-assessment recorded", never "no change happened"
-//   linked  null: no entry requires a re-assessment, or a required entry links to an assessment whose date is
-//           unknown and no other entry is definitely false. false: a required entry has no linked assessment, or
-//           the linked assessment is dated before the change. true: every required entry links to an assessment
+//   linked  null: no entry requires a re-assessment, or a required entry has no linked assessment yet, or links to an
+//           assessment whose date is unknown, and no other entry is definitely false. false: a required entry links to
+//           an assessment dated before the change. true: every required entry links to an assessment
 //           dated on or after the change.
 //
 // The link is the operator's statement. The text sets no period for the re-assessment and requires it to follow
@@ -880,7 +947,9 @@ export function computeChangeReassessment({ changes = [], assessments = [] } = {
   };
   const known = Array.isArray(assessments) ? assessments : [];
   const outcomes = required.map((change) => {
-    if (!change.reassessmentAssessmentId) return false;
+    // E4: the text sets no period and no deadline for the re-assessment. A change with no linked assessment is a re-assessment
+    // still to come, which is UNKNOWN; only a link that is recorded and dated before the change shows the duty missed.
+    if (!change.reassessmentAssessmentId) return null;
     const changedOn = dateOnly(change.changedAt ?? null);
     const assessedOn = dayOf(known.find((row) => row?.id === change.reassessmentAssessmentId)?.evaluatedAt ?? null);
     if (!changedOn || !assessedOn) return null;
@@ -894,6 +963,17 @@ export function computeChangeReassessment({ changes = [], assessments = [] } = {
 // null when the packaging has no components, a component has no supplier (there is nobody to ask) or a supplier has
 // provided nothing yet; false when what a supplier provided was refused or has expired.
 export const SUPPLIER_INFORMATION_EVIDENCE_TYPE = 'SUPPLIER_ART16_INFORMATION';
+
+// Evidence types whose file speaks for the supplier and not for one packaging: a statement about everything the
+// supplier delivers. A file of such a type, accepted for any packaging of the supplier, counts for each packaging of
+// that supplier. Every other type documents ONE packaging (a test report, an assessment, a substantiation), and a
+// file accepted for packaging A must not satisfy the requirement of packaging B just because both come from the same
+// supplier (review finding U3).
+//   SUPPLIER_ART16_INFORMATION   Article 16(1): the supplier informs the manufacturer about its components
+//   RECYCLED_CONTENT_DECLARATION the supplier's declaration of the recycled content of what it supplies, the document
+//                                of the demonstration rule, whose reference data (docs/demo) gives a supplier one
+//                                declaration for all of its packaging
+export const SUPPLIER_WIDE_EVIDENCE_TYPES = Object.freeze(['SUPPLIER_ART16_INFORMATION', 'RECYCLED_CONTENT_DECLARATION']);
 
 export function computeSupplierInformation({ componentSupplierIds = [], evidence = [], at = new Date() } = {}) {
   if (!componentSupplierIds.length || componentSupplierIds.some((id) => !isFilled(id))) return null;
@@ -1026,9 +1106,10 @@ export function computeOperatorVerifications({ operators = [], verifications = [
       const trade = isFilled(importer.registeredTradeName) || isFilled(importer.trademark);
       const address = isFilled(importer.addressLine) && isFilled(importer.city) && isFilled(importer.countryCode);
       const medium = importers.some((link) => link.operatorId === importer.operatorId && DETAIL_MEDIA.includes(link.detailsLocation));
-      if (!isFilled(importer.legalName) && !trade && !address && !medium) return null;
-      if (!isFilled(importer.legalName) || !trade || !address) return false;
-      return medium ? true : null;
+      // B5: a registered trade name or trademark is optional on the operator record and a business without a registered
+      // mark trades under its name, so an empty field is "not recorded" (UNKNOWN), never a failure. Nothing the register
+      // can hold states that the details were NOT placed, so this input is true or null.
+      return isFilled(importer.legalName) && trade && address && medium ? true : null;
     });
     details = outcomes.includes(false) ? false : (outcomes.includes(null) ? null : true);
   }
@@ -1194,7 +1275,9 @@ export function computeChainOfCustody({ transfers = [], operators = [], reusable
 
   const receivers = new Set(considered.map((row) => row.toOperatorId));
   const downstream = operators.filter((link) => link?.role === 'importer' || link?.role === 'distributor');
-  const recorded = downstream.every((link) => receivers.has(link.operatorId));
+  // A linked importer or distributor with no transfer to it recorded is a gap in the record, not a finding: the register holds what the operator
+  // entered, and the supply to that operator may simply not be entered yet (review R1c, C1).
+  const recorded = downstream.every((link) => receivers.has(link.operatorId)) ? true : null;
 
   const required = reusable === true ? 10 : (reusable === false ? 5 : null);
   const outcomes = considered.map((row) => {
@@ -1237,7 +1320,8 @@ export function computeSubstancesAssessment({ assessments = [], items = [], evid
     const named = currentRows(items).filter((item) => item?.assessmentId === latest.id);
     if (!named.length || !isFilled(latest.measuresDescription)) return false;
   }
-  if (!latest.evidenceId) return false;
+  // E3: no file named at all is missing evidence, which is not a failed assessment: unknown, never false.
+  if (!latest.evidenceId) return null;
   const file = evidence.find((row) => row?.id === latest.evidenceId) ?? null;
   if (!file || file.type !== SUBSTANCES_ASSESSMENT_EVIDENCE_TYPE) return false;
   if (file.status === 'rejected' || file.scanStatus === 'infected' || (file.expiresAt && new Date(file.expiresAt) <= new Date(`${day}T00:00:00.000Z`))) return false;
@@ -1284,6 +1368,15 @@ export const CONTACT_SENSITIVITY_VOCABULARY = Object.freeze({
   sensitive: Object.freeze(['contact-sensitive', 'sensitive']),
   nonSensitive: Object.freeze(['non-sensitive', 'not-sensitive', 'not-contact-sensitive', 'non-contact-sensitive']),
 });
+
+// Article 16(2): whether the packaging is contact-sensitive. true when it is recorded as food contact or its record says contact-sensitive; false
+// only when BOTH are recorded as not contact-sensitive; otherwise null (a missing statement is not a no).
+export function computeContactSensitivePackaging({ foodContact = null, contactSensitivity = null } = {}) {
+  const recorded = contactSensitivityOf(contactSensitivity);
+  if (foodContact === true || recorded === true) return true;
+  if (foodContact === false && recorded === false) return false;
+  return null;
+}
 
 function contactSensitivityOf(value) {
   if (typeof value !== 'string') return null;
@@ -1353,7 +1446,9 @@ export function computeRecycledContentCategory({ lines = [], totalMassG = null, 
   const plasticTotal = plasticMass.reduce((sum, mass) => sum + mass, 0);
   const total = Number(totalMassG);
   if (!(total > 0)) return { category: null, reason: 'total_mass_not_established' };
-  if (plasticTotal / total < 0.05) return { category: 'excluded_plastic_below_5_percent', reason: null };
+  // Article 7(5), point (b): "any plastic part representing less than 5 % of the total weight of the whole packaging unit". When every plastic part is
+  // below that line the Article does not reach any of them, even if together they weigh 5 % or more.
+  if (plasticMass.every((mass) => mass / total < 0.05)) return { category: 'excluded_plastic_below_5_percent', reason: null };
   if (singleUseBeverageBottle === true) return { category: 'single_use_plastic_beverage_bottle', reason: null };
   if (singleUseBeverageBottle !== false) return { category: null, reason: 'single_use_beverage_bottle_not_stated' };
   const sensitive = contactSensitivityOf(contactSensitivity);
@@ -1429,6 +1524,9 @@ function derogationAllows(derogation, { statements, day, at }) {
   if ((from !== null && from > day) || (to !== null && to < day)) period = false;
   else if (from !== null && to !== null) period = true;
   if (derogation.kind !== 'art_25_4_micro_enterprise_allowance') return period;
+  // Article 25(4) reaches only "the formats and for the uses listed in point 3 of Annex V"; a record of the allowance on any
+  // other row is no derogation, whatever the register's own check let through (E8).
+  if (Number(derogation.annexVRow) !== 3) return false;
   // Article 25(4): the allowance is for a micro-enterprise, and only where it "has been demonstrated that it is not
   // technically feasible not to use such packaging or to obtain access to infrastructure that is necessary for the
   // functioning of a re-use system". The text joins the two limbs with "or".
@@ -1484,3 +1582,5 @@ export function computeProhibitedFormats({ classifications = [], derogations = [
   const count = unexempted.length ? unexempted.length : (undetermined.length ? null : 0);
   return { restricted, unexemptedMarkets: count === null ? null : unexempted, unexemptedMarketCount: count, undeterminedMarkets: undetermined };
 }
+
+export * from './derogations.mjs';

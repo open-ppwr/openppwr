@@ -78,6 +78,14 @@ const EXPECTED_DEFINER_FUNCTIONS = Object.freeze([
   // which the 009 function beside it does.
   'rotate_openppwr_identity_credential',
   'rotate_openppwr_identity_token',
+  // Migration 075: create, block and renew the accounts of one supplier. Each resolves the acting tenant
+  // administrator from the credential presented and writes the literal role supplier_user.
+  'block_openppwr_supplier_identity',
+  'provision_openppwr_supplier_identity',
+  'renew_openppwr_supplier_identity',
+  // Migration 089: a trigger function, so nobody can call it directly. It writes the change marker of an assessment input for the
+  // row being changed and reads nothing else; the request-serving role lost its own UPDATE on the marker in exchange (review R2b-07).
+  'track_assessment_input_change',
 ]);
 
 // Which principal may call what (migration 014). Being SECURITY DEFINER and having a fixed search_path says
@@ -118,6 +126,9 @@ const EXECUTE_BY_ROLE = Object.freeze({
   // not authority by itself, since the function resolves the actor from the credential presented, whereas
   // the two entries above hand a caller a password verifier and a session for the asking.
   openppwr_rotation: ['rotate_openppwr_identity_credential'],
+  // Migration 075. The supplier account functions, on a principal of its own. They are NOT on the rotation principal
+  // above, whose list must stay exactly one entry: that is the argument for loading it in production.
+  openppwr_supplier_access: ['block_openppwr_supplier_identity', 'provision_openppwr_supplier_identity', 'renew_openppwr_supplier_identity'],
   // The reset, and the right to record that it happened — nothing else. The append function refuses any
   // action other than `demo.reset` from this principal.
   openppwr_maintenance: ['append_openppwr_audit_event', 'reset_openppwr_demo_tenant'],

@@ -14,6 +14,12 @@ import { SampleDownloads } from './Downloads.jsx';
 // file imports that one; see the note at the top of `Locked.jsx`.
 import { Locked, lockOf } from './Locked.jsx';
 import { RegistersPanel } from './Registers.jsx';
+import { ExchangePanel } from './Exchange.jsx';
+import { ReadinessNotice } from './Readiness.jsx';
+import { gapAnchor, readinessOf } from './readiness-logic.js';
+import { FixLinks, MissingCell, ReasonCell, ResultsPanel, RuleCell } from './ResultsPanel.jsx';
+import { acceptsRecycledPatch, ruleIndex } from './results-logic.js';
+import { DEMONSTRATION_PACKAGE_DOWNLOAD, readRulePackageFile, RULE_PACKAGE_DOWNLOAD } from './rule-package-download.js';
 const steps=['importTitle','catalogTitle','evidenceTitle','assessmentTitle','gapsTitle','dossierTitle'];
 const catalogColumns={packaging:['id','name','packaging_type','packaging_level','country','supplier_id','mass_g','volume_cm3','recycled_content_pct','recycled_content_basis','status'],materials:['id','name','family','polymer_code','is_plastic','recycled_content_pct'],components:['id','name','material_id','supplier_id','mass_g','recycled_content_pct'],boms:['id','packaging_id','version','status'],suppliers:['id','name','status']};
 
@@ -164,6 +170,10 @@ export function CommunityWorkbench({initialLocale}){
   const [ruleCollisions,setRuleCollisions]=useState([]);
   const [rulePackages,setRulePackages]=useState(null);
   const [rulePackagePayload,setRulePackagePayload]=useState('');
+  const [rulePackageFile,setRulePackageFile]=useState(null);
+  // Rules as the API reports them, for the article shown beside a result; and the register a result link asks for.
+  const [ruleItems,setRuleItems]=useState([]);
+  const [registerFocus,setRegisterFocus]=useState(null);
   const [gaps,setGaps]=useState(null);
   // `/v1/gaps` has reported `hasMore` since pagination was added to it; this screen discarded it.
   const [gapsMore,setGapsMore]=useState(false);
@@ -216,7 +226,14 @@ export function CommunityWorkbench({initialLocale}){
     }
     finally{setBusy(false);}
   };
+  const rawFetch=(path,options={})=>fetchOrNetworkError(path,{...options,headers:{...headers,...options.headers}});
   const api=(path,options={})=>fetchOrNetworkError(path,{...options,headers:{...headers,...options.headers}}).then(parseResponse);
+  const ensureRules=()=>{api('/v1/rules').then((result)=>setRuleItems(result.items||[])).catch(()=>{});};
+  const openRegister=(registerId,packagingId)=>{setRegisterFocus({registerId,packagingId,nonce:Date.now()});};
+  const goStep=(id)=>{document.getElementById(id)?.scrollIntoView?.({block:'start'});};
+  const [exchangeFocus,setExchangeFocus]=useState(null);
+  const openExchange=(tab)=>{setExchangeFocus({tab,nonce:Date.now()});goStep('exchange');};
+  const ruleLookup=useMemo(()=>ruleIndex(ruleItems),[ruleItems]);
   const loadCatalog=()=>act(t('loadCatalog'),async()=>{const result=await api('/v1/catalog/summary');setCatalog(result);return result;});
   const loadCatalogResource=(resource)=>act(t(resource),async()=>{const result=await api(pagePath(`/v1/catalog/${resource}`));setCatalogResource(resource);setCatalogItems(result.items);setCatalogMore(Boolean(result.hasMore));return result;});
   // The offset is the number of rows already held, so pressing this repeatedly walks to the end of the
@@ -242,7 +259,7 @@ export function CommunityWorkbench({initialLocale}){
     setEvidenceMore(Boolean(result.hasMore));
     return result;
   });
-  const loadGaps=()=>act(t('loadGaps'),async()=>{const result=await api(pagePath('/v1/gaps'));setGaps(result.items);setGapsMore(Boolean(result.hasMore));return result;});
+  const loadGaps=()=>act(t('loadGaps'),async()=>{ensureRules();const result=await api(pagePath('/v1/gaps'));setGaps(result.items);setGapsMore(Boolean(result.hasMore));return result;});
   const loadMoreGaps=()=>act(t('loadMore'),async()=>{const result=await api(pagePath('/v1/gaps',{offset:(gaps||[]).length}));setGaps((rows)=>appendPage(rows,result.items));setGapsMore(Boolean(result.hasMore));return result;});
   const loadScanJobs=()=>act(t('loadScanJobs'),async()=>{
     const result=await api('/v1/scan-jobs');
@@ -250,6 +267,14 @@ export function CommunityWorkbench({initialLocale}){
     return result;
   });
   const requeue=(job)=>act(t('requeue'),async()=>{const result=await api(`/v1/scan-jobs/${job.id}/requeue`,{method:'POST'});await loadScanJobs();return result;});
+  // A file chosen from the Downloads page fills the payload box, so a visitor never has to open it elsewhere and copy it. The format
+  // follows the extension and the idempotency key follows the file, so two different files are never mistaken for one.
+  const [importFileState,setImportFileState]=useState(null);
+  const chooseImportFile=async(event)=>{const file=event.target.files?.[0];if(!file){setImportFileState(null);return;}
+    if(file.size>2*1024*1024){setImportFileState({error:'exImportFileTooLarge'});return;}
+    try{const text=await file.text();if(text.trim()===''){setImportFileState({error:'exImportFileEmpty'});return;}
+      setPayload(text);setImportType(/\.csv$/iu.test(file.name)?'text/csv':'application/json');setImportKey(`${file.name.replace(/\.[^.]*$/u,'').replace(/[^A-Za-z0-9._-]/gu,'-')}-${file.size}`);
+      setImportFileState({name:file.name,bytes:file.size});}catch{setImportFileState({error:'exImportFileUnreadable'});}};
   const submitImport=()=>act(t('runImport'),()=>api('/v1/imports',{method:'POST',headers:{'content-type':importType,'idempotency-key':importKey},body:payload}));
   const submitEvidence=()=>act(t('upload'),async()=>{const requirement=(requirements||[]).find((item)=>item.id===requirementId);const form=new FormData();form.set('requirementId',requirement.id);form.set('supplierId',requirement.supplier_id);form.set('evidenceType',requirement.evidence_type);form.set('file',file);const result=await api('/v1/evidence',{method:'POST',body:form});await loadEvidence();return result;});
   const review=(id,decision)=>act(t(decision==='accepted'?'accept':'reject'),async()=>{const result=await api(`/v1/evidence/${id}/review`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision})});await loadEvidence();return result;});
@@ -295,6 +320,14 @@ export function CommunityWorkbench({initialLocale}){
     })));
     return result;
   });
+  // The file picker fills the payload box, so the person sees what will be sent; it never submits by itself.
+  const chooseRulePackageFile=async(event)=>{
+    const chosen=event.target.files?.[0];
+    if(!chosen)return;
+    const read=await readRulePackageFile(chosen);
+    if(read.ok){setRulePackagePayload(read.text);setRulePackageFile({name:chosen.name,bytes:read.bytes});}
+    else setRulePackageFile({error:read.reason==='too-large'?'rulePackFileTooLarge':'rulePackFileFailed'});
+  };
   const submitRulePackage=()=>act(t('loadRulePackage'),async()=>{const result=await api('/v1/rule-packages',{method:'POST',headers:{'content-type':'application/json'},body:rulePackagePayload});await loadRules();await loadRulePackages();return result;});
   const withdrawRule=(row)=>act(t('withdrawRule'),async()=>{const result=await api(`/v1/rules/${encodeURIComponent(row.rule_id)}/versions/${encodeURIComponent(row.version)}/withdraw`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});await loadRules();return result;});
   const assign=(gap)=>act(t('assign'),async()=>{const result=await api(`/v1/gaps/${gap.id}/assign`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ownerId})});await loadGaps();return result;});
@@ -305,7 +338,7 @@ export function CommunityWorkbench({initialLocale}){
   // recycled-content field sends no packaging patch at all, so recording a remediation no longer
   // implies changing the packaging record.
   const remediate=(gap)=>act(t('remediate'),async()=>{
-    const packagingPatch=recycledContent===''?{}:{recycledContentPct:Number(recycledContent)};
+    const packagingPatch=recycledContent===''||!acceptsRecycledPatch(gap.rule_id)?{}:{recycledContentPct:Number(recycledContent)};
     const result=await api(`/v1/gaps/${gap.id}/remediate`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:remediationNotes,packagingPatch})});
     await loadGaps();
     return result;
@@ -395,7 +428,7 @@ export function CommunityWorkbench({initialLocale}){
   const clearWorkspace=()=>{
     setCatalog(null);setCatalogItems(null);setRequirements(null);setRequirementId('');setEvidence(null);
     setAssessment(null);setGaps(null);setOwnerId('');setSnapshot(null);setArtifacts(null);setPayload('');setFile(null);
-    setRemediationNotes('');setRecycledContent('');setScanJobs(null);setOwnerEdited(false);
+    setRemediationNotes('');setRecycledContent('');setRuleItems([]);setRegisterFocus(null);setRulePackageFile(null);setScanJobs(null);setOwnerEdited(false);
     setCatalogMore(false);setGapsMore(false);setRequirementsMore(false);setEvidenceMore(false);
   };
   const signOut=async()=>{
@@ -425,6 +458,8 @@ export function CommunityWorkbench({initialLocale}){
   // The read routes accept either grant, so there is no single permission to name. `read` is the one a
   // workbench role would be missing; a supplier user holds `read-own` and never reaches this.
   const needsRead=canRead?null:permissionLabel(locale,'read');
+  // The recycled-content figure is a remediation input only for gaps of rules that read the stored figure.
+  const recycledApplies=(gaps||[]).some((gap)=>acceptsRecycledPatch(gap.rule_id));
   // Every workflow control carries the same two conditions, so they are supplied once here rather than
   // repeated twenty-three times — which is how twenty-two of them came to have no explanation at all.
   const lock=(options={})=>lockOf({signedOut:!ready,busy,...options});
@@ -507,7 +542,7 @@ export function CommunityWorkbench({initialLocale}){
         {/* Read from the deployment's own permission registry, so what a reader is told a role can do
             and what the server will actually permit cannot diverge. */}
         <section id="roles"><RoleMatrix locale={locale} compact/></section>
-        <section id="import"><SectionHead number="01" title={t('importTitle')} help={t('importHelp')}/><div className="form-grid"><label>{t('format')}<select data-testid="import-format" value={importType} onChange={(event)=>setImportType(event.target.value)}><option value="application/json">JSON</option><option value="text/csv">CSV</option></select></label><label>{t('idempotency')}<input data-testid="import-key" value={importKey} onChange={(event)=>setImportKey(event.target.value)}/></label></div><label>{t('payload')}<textarea data-testid="import-payload" value={payload} onChange={(event)=>setPayload(event.target.value)} rows="8"/></label><Locked t={t} id="run-import" lock={lock({permission:needs('packaging:write'),precondition:!payload&&'lockNeedsPayload'})} onClick={submitImport}>{t('runImport')}</Locked>
+        <section id="import"><SectionHead number="01" title={t('importTitle')} help={t('importHelp')}/><div className="form-grid"><label>{t('format')}<select data-testid="import-format" value={importType} onChange={(event)=>setImportType(event.target.value)}><option value="application/json">JSON</option><option value="text/csv">CSV</option></select></label><label>{t('idempotency')}<input data-testid="import-key" value={importKey} onChange={(event)=>setImportKey(event.target.value)}/></label></div><div className="rule-file-picker"><label>{t('exImportFile')}<input data-testid="import-file" type="file" accept=".json,.csv,application/json,text/csv" onChange={chooseImportFile}/></label>{importFileState&&<small className="field-help" role="status" data-testid="import-file-state">{importFileState.error?t(importFileState.error):t('exImportFileRead').replace('{name}',importFileState.name).replace('{bytes}',String(importFileState.bytes))}</small>}<small className="field-help">{t('exImportFileHelp')}</small></div><label>{t('payload')}<textarea data-testid="import-payload" value={payload} onChange={(event)=>setPayload(event.target.value)} rows="8"/></label><Locked t={t} id="run-import" lock={lock({permission:needs('packaging:write'),precondition:!payload&&'lockNeedsPayload'})} onClick={submitImport}>{t('runImport')}</Locked>
           {/* The step cannot be completed without data, and until now nothing on any reachable page
               said where data comes from: the sample files were offered only on the two marketing
               routes that a mapped deployment redirects away from. They are offered here because here
@@ -537,10 +572,16 @@ export function CommunityWorkbench({initialLocale}){
           {ruleCollisions.length>0&&<p className="table-empty" data-testid="rules-collision" role="status">{t('rulesCollision')} {ruleCollisions.map((item)=>`${item.ruleId}: ${item.selectedVersion}`).join(', ')}</p>}
           <DataTable t={t} locale={locale} name="rules" empty={t('emptyRules')} columns={['rule_id','version','status','in_force','legal_basis','package_id']} rows={rules} actions={(row)=><Locked t={t} id={`withdraw-${row.id}`} className="quiet" lock={lock({permission:needs('rules:manage'),precondition:row.status==='withdrawn'&&'lockNeedsPayload'})} onClick={()=>withdrawRule(row)}>{t('withdrawRule')}</Locked>}/>
           <DataTable t={t} locale={locale} name="rule-packages" empty={t('emptyRulePackages')} columns={['package_id','version','issuer','signature_state','supported_until']} rows={rulePackages} actions={()=>null}/>
-          {(!ready||can('rules:manage'))&&<><label>{t('rulePackagePayload')}<textarea data-testid="rule-package-payload" value={rulePackagePayload} onChange={(event)=>setRulePackagePayload(event.target.value)} rows="6"/></label>
+          <p className="rule-pack-draft" data-testid="rule-pack-draft" role="note">{t('rulePackDraft')}</p>
+          <p><a data-testid="rule-pack-download" href={RULE_PACKAGE_DOWNLOAD.href} download={RULE_PACKAGE_DOWNLOAD.filename}>{t('rulePackDownload')}</a><br/><small className="field-help">{t('rulePackDownloadHelp')}</small></p>
+          <p><a data-testid="rule-pack-demo-download" href={DEMONSTRATION_PACKAGE_DOWNLOAD.href} download={DEMONSTRATION_PACKAGE_DOWNLOAD.filename}>{t('rulePackDemoDownload')}</a><br/><small className="field-help">{t('rulePackDemoDownloadHelp')}</small></p>
+          {(!ready||can('rules:manage'))&&<><div className="rule-file-picker"><label>{t('rulePackFile')}<input data-testid="rule-package-file" type="file" accept=".json,application/json" onChange={chooseRulePackageFile}/></label>
+            {rulePackageFile&&<small className="field-help" role="status" data-testid="rule-package-file-state">{rulePackageFile.error?t(rulePackageFile.error):t('rulePackFileRead').replace('{name}',rulePackageFile.name).replace('{bytes}',String(rulePackageFile.bytes))}</small>}</div>
+          <label>{t('rulePackagePayload')}<textarea data-testid="rule-package-payload" value={rulePackagePayload} onChange={(event)=>setRulePackagePayload(event.target.value)} rows="6"/></label>
           <Locked t={t} id="load-rule-package" lock={lock({permission:needs('rules:manage'),precondition:!rulePackagePayload&&'lockNeedsPayload'})} onClick={submitRulePackage}>{t('loadRulePackage')}</Locked></>}
         </section>
-        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&assessment.status==='NO_RULES_IN_FORCE'&&<p className="table-empty" data-testid="assessment-no-rules" role="status">{t('assessmentNoRules')}</p>}{assessment&&assessment.status!=='NO_RULES_IN_FORCE'&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}</section>
+        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&assessment.status==='NO_RULES_IN_FORCE'&&<p className="table-empty" data-testid="assessment-no-rules" role="status">{t('assessmentNoRules')}</p>}{assessment&&assessment.status!=='NO_RULES_IN_FORCE'&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}
+          <ResultsPanel onOpenExchange={openExchange} key={identity?.actorId||'signed-out'} locale={locale} ready={ready} canRead={canRead} api={api} busy={busy} rules={ruleLookup} ensureRules={ensureRules} onOpenRegister={openRegister} onGoStep={goStep}/></section>
         <section id="gaps"><SectionHead number="05" title={t('gapsTitle')} help={t('gapsHelp')}/>
           <div className="form-grid">
             <label>{t('owner')}<input data-testid="gap-owner" value={ownerId} onChange={(event)=>{setOwnerId(event.target.value);setOwnerEdited(true);}}/></label>
@@ -555,17 +596,23 @@ export function CommunityWorkbench({initialLocale}){
           {(!ready||can('gap:manage'))&&<>
             <div className="form-grid">
               <label>{t('remediationNotes')}<input data-testid="remediation-notes" value={remediationNotes} onChange={(event)=>setRemediationNotes(event.target.value)}/></label>
-              <label>{t('recycledContent')}<input data-testid="remediation-recycled" type="number" min="0" max="100" step="0.1" value={recycledContent} onChange={(event)=>setRecycledContent(event.target.value)}/></label>
+              {recycledApplies&&<label>{t('recycledContent')}<input data-testid="remediation-recycled" type="number" min="0" max="100" step="0.1" value={recycledContent} onChange={(event)=>setRecycledContent(event.target.value)}/></label>}
             </div>
-            <small className="field-help">{t('remediationNotesHelp')} {t('recycledContentHelp')}</small>
+            <small className="field-help">{t('remediationNotesHelp')} {recycledApplies?t('recycledContentHelp'):''}</small>
+            <small className="field-help" data-testid="gaps-fix-path">{t('gapsFixPath')}{recycledApplies?` ${t('gapsRecycledScope')}`:''}</small>
           </>}
-          <DataTable t={t} locale={locale} name="gaps" empty={t('emptyGaps')} columns={['packaging_id','deduplication_key','status','owner_id']} rows={gaps} actions={can('gap:manage')?(row)=><>
+          <DataTable t={t} locale={locale} name="gaps" empty={t('emptyGaps')} columns={['packaging_id','deduplication_key','status','owner_id']} extra={[
+            {key:'gapRule',header:t('gapsColRule'),render:(row)=><RuleCell locale={locale} row={row} rules={ruleLookup}/>},
+            {key:'gapReason',header:t('gapsColReason'),render:(row)=><><ReasonCell locale={locale} row={row}/><MissingCell locale={locale} row={row}/></>},
+            {key:'gapFix',header:t('gapsColFix'),render:(row)=>row.status==='closed'?<span>—</span>:<FixLinks locale={locale} ruleId={row.rule_id} packagingId={row.packaging_id} onOpenRegister={openRegister} onGoStep={goStep} onOpenExchange={openExchange} testId={`gap-fix-${row.id}`}/>},
+          ]} rows={gaps} actions={can('gap:manage')?(row)=><>
             {row.status!=='closed'&&<Locked t={t} id={`assign-${row.id}`} lock={lockOf({precondition:!ownerId&&'lockNeedsOwnerId',busy})} onClick={()=>assign(row)}>{t('assign')}</Locked>}
             {row.status!=='closed'&&<Locked t={t} id={`remediate-${row.id}`} lock={lockOf({precondition:!row.owner_id?'lockNeedsGapOwner':!remediationNotes&&'lockNeedsNote',busy})} onClick={()=>remediate(row)}>{t('remediate')}</Locked>}
             {row.status==='remediated'&&<Locked t={t} id={`reassess-${row.id}`} lock={lockOf({busy})} onClick={()=>reassess(row)}>{t('reassess')}</Locked>}
           </>:()=>null}/>
           <TableFooter t={t} locale={locale} name="gaps" shown={gaps?.length} hasMore={gapsMore} busy={busy} onMore={loadMoreGaps}/></section>
-        <section id="registers"><SectionHead number="" title={t('regTitle')} help={t('regHelp')}/><RegistersPanel locale={locale} identity={identity} api={api} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
+        <section id="registers"><SectionHead number="" title={t('regTitle')} help={t('regHelp')}/><RegistersPanel locale={locale} identity={identity} api={api} rawFetch={rawFetch} focus={registerFocus} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
+        <section id="exchange"><SectionHead number="" title={t('exTitle')} help={t('exHelp')}/><ExchangePanel focus={exchangeFocus} locale={locale} identity={identity} api={api} rawFetch={rawFetch} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
         {/* The documented day-30 operator remedy. `GET /v1/scan-jobs` and the requeue that follows it
             existed, were documented and were reachable only with curl: the interface told the tenant
             administrator they could requeue a stalled scan and then gave them nothing to press. */}
@@ -585,7 +632,7 @@ export function CommunityWorkbench({initialLocale}){
               READY_FOR_REVIEW_BLOCKED while any blocking gap is open. The client cannot know that in
               advance without asking, so the expectation is set here and the refusal itself is now
               explained in the user's language rather than as a generic conflict. */}
-          <small className="field-help">{t('freezeBlockedNote')}</small>{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
+          <small className="field-help">{t('freezeBlockedNote')}</small>{activity?.kind==='error'&&activity.label===t('freeze')&&<ReadinessNotice locale={locale} readiness={readinessOf(activity.result)}/>}{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
           <div className="artifact-meta">
             <strong>{artifactLabel(t,artifact.artifactType)}</strong>
             <small>{artifactFilename(artifact.artifactType)} · {formatBytes(artifact.sizeBytes)}{artifact.sha256?` · SHA-256 ${artifact.sha256.slice(0,12)}…`:''}</small>
@@ -696,15 +743,16 @@ function TableFooter({t,locale,name,shown,total,hasMore,busy,onMore}){
 // load that succeeded and found nothing, which is a result and must be stated: returning null for both
 // left "Load requirements", "Load gaps" and "Load frozen reviews" looking identical to a silent failure
 // on a fresh deployment.
-function DataTable({t,locale,columns,rows,actions,name,empty}){
+function DataTable({t,locale,columns,rows,actions,name,empty,extra=[]}){
   if(!rows)return null;
   if(!rows.length)return <p className="table-empty" data-testid={`${name}-empty`} role="status">{empty}</p>;
-  return <div className="table-wrap"><table><thead><tr>
-    {columns.map((column)=><th key={column}>{columnLabel(locale,column)}</th>)}<th>{t('actions')}</th>
-  </tr></thead><tbody>{rows.map((row)=><tr key={row.id} data-currency={row.currency||undefined}>
+  return <div className="table-wrap" role="region" tabIndex={0} aria-label={`${t('tableScroll')}: ${name}`}><table><thead><tr>
+    {columns.map((column)=><th key={column}>{columnLabel(locale,column)}</th>)}{extra.map((item)=><th key={item.key}>{item.header}</th>)}<th>{t('actions')}</th>
+  </tr></thead><tbody>{rows.map((row)=><tr key={row.id} id={name==='gaps'?gapAnchor(row.id):undefined} data-currency={row.currency||undefined}>
     {columns.map((column)=><td key={column}>{enumColumns.has(column)
       ?<span className={`badge badge-${String(row[column]??'unknown').toLowerCase()}`}>{enumLabel(locale,row[column])}</span>
       :<code>{row[column]??'—'}</code>}</td>)}
+    {extra.map((item)=><td key={item.key}>{item.render(row)}</td>)}
     <td className="row-actions">{actions(row)}</td>
   </tr>)}</tbody></table></div>;
 }

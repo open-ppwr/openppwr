@@ -2,6 +2,7 @@
 // release. Commands, environment variable names, endpoint paths and identifiers stay verbatim —
 // a translated flag is a broken instruction.
 
+import { fourRulesBlocks } from './demo-four-rules-copy.js';
 const p = (text) => ({ kind: 'p', text });
 const ul = (items) => ({ kind: 'ul', items });
 const code = (text) => ({ kind: 'code', text });
@@ -15,10 +16,10 @@ export const DOCS_DE = {
     prerequisites: ['Debian 13 x86_64 oder ein beliebiger Host mit Docker und Docker Compose', 'Root oder sudo', 'Ein Volume für PostgreSQL mit Platz für Nachweisdateien', 'Der entpackte Release-Baum: das Image wird daraus gebaut, nicht gezogen'],
     body: [
       h('Zuerst das Image bauen'),
-      p('Es wurde kein OpenPPWR-Image in irgendeiner Registry veröffentlicht. Die Registry-Referenz in openppwr.env.example zeigt die Form, die dieser Wert nach einer Veröffentlichung annimmt; heute lässt sie sich nicht ziehen, und ein dagegen gestartetes Deployment scheitert am Pull und nicht an Ihnen. Bauen Sie das Image aus dem Release-Baum und setzen Sie OPENPPWR_IMAGE auf den gebauten Tag.'),
+      p('Release-Images werden als ghcr.io/open-ppwr/openppwr veröffentlicht, mit der Version als Tag. Sie können ein Image ziehen oder es aus dem Release-Baum bauen und in OPENPPWR_IMAGE den gebauten Tag nennen.'),
       h('Schritte'),
       p('Bauen Sie das Image, kopieren Sie die Umgebungsvorlage und ersetzen Sie jeden Wert REPLACE_WITH_64_HEX_CHARACTERS durch einen eigenen Zufallswert; derselbe Wert in zwei Variablen gibt zwei verschiedenen Vertrauensgrenzen dasselbe Geheimnis. Setzen Sie OPENPPWR_IMAGE auf den soeben gebauten Tag. OPENPPWR_WORKER_TOKEN bleibt unverändert: das Worker-Credential entsteht erst mit dem Bootstrap.'),
-      code('docker build -t openppwr:1.2.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
+      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # je Geheimnis einmal ausführen'),
       p('Starten Sie alles außer dem Worker. Der Start des gesamten Stacks in einem Befehl startet auch den Worker, und der Worker hat noch kein Credential: die Vorlage liefert REPLACE_AFTER_BOOTSTRAP, einen veröffentlichten Platzhalter, der beim Start abgelehnt und nicht akzeptiert wird. Unter restart: unless-stopped ergibt das eine Neustartschleife und keinen Container auf dem Weg zu healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, dann der Worker'),
@@ -36,7 +37,7 @@ export const DOCS_DE = {
       p('Die Bind-Adresse steht bewusst auf Loopback. Den Port direkt ins Internet zu veröffentlichen stellt eine unauthentifizierte Oberfläche vor die API; setzen Sie zuerst einen Reverse Proxy und eine Zugriffskontrolle davor.'),
       h('Fehlerbehebung'),
       ul([
-        'Ein Pull-Fehler bedeutet, dass OPENPPWR_IMAGE weiterhin eine Registry-Referenz nennt. Es wurde nichts veröffentlicht; bauen Sie das Image lokal und nennen Sie den gebauten Tag.',
+        'Ein Pull-Fehler bedeutet, dass OPENPPWR_IMAGE einen nicht veröffentlichten Tag nennt oder die Registry nicht erreichbar ist. Nennen Sie einen veröffentlichten Release-Tag oder bauen Sie das Image lokal und nennen Sie den gebauten Tag.',
         'clamav lädt beim ersten Start mehrere Minuten Signaturen und meldet solange unhealthy. Die Nachweisprüfung schlägt in diesem Fenster fail-closed fehl — korrektes Verhalten, kein Defekt.',
         'Ein Worker in einer Neustartschleife trägt noch REPLACE_AFTER_BOOTSTRAP oder ein Token, das der Bootstrap nicht ausgegeben hat. Die Ablehnung nennt die Variable und gibt den Wert nie aus.',
         'Der Installer für Debian 13 führt genau diese Abfolge samt Bootstrap und Beispielkatalog als eigene Unterbefehle aus. Auf einem Debian-13-Host ist er der kürzere Weg.',
@@ -104,6 +105,7 @@ export const DOCS_DE = {
       p('Auf den 28 Datensätzen, die bootstrap-acme hinterlässt, ergibt die Bewertung 16 PASS, 1 FAIL, 1 UNKNOWN und 10 NOT APPLICABLE — und 18 PASS, 0 FAIL, 0 UNKNOWN und 10 NOT APPLICABLE, sobald beide Lücken behoben und neu bewertet sind.'),
       p('Auf dem vollständigen Katalog aus 32 Datensätzen, also erst nachdem auch acme-import-supplemental.csv importiert und die Bewertung erneut ausgeführt wurde, lauten dieselben Zahlen 20 PASS, 1 FAIL, 1 UNKNOWN und 10 NOT APPLICABLE und danach 22 PASS, 0 FAIL, 0 UNKNOWN und 10 NOT APPLICABLE. Das sind die veröffentlichten Referenzzahlen.'),
       p('Die Zahl der NOT APPLICABLE-Ergebnisse ändert sich zwischen beiden Zuständen nicht, weil die vom Ergänzungsimport hinzugefügten Datensätze sämtlich im Geltungsbereich der Regel liegen. Das Einfrieren erzeugt in beiden Fällen vier Dossier-Artefakte: JSON, PDF, ZIP und ein SHA-256-Manifest.'),
+      ...fourRulesBlocks('de'),
       h('Zurücksetzen'),
       p('Der Demonstrations-Mandant lässt sich aus dem Arbeitsbereich heraus zurücksetzen. Hochgeladene Dateien verschwinden mit ihm.'),
       p('Das Zurücksetzen leert die Umgebung. Es stellt den von bootstrap-acme hinterlassenen Zustand nicht wieder her, und nichts befüllt sie danach erneut: bootstrap-acme ist ein einmaliger Vorgang für das gesamte Deployment, und die API verweigert ihn, sobald ein Mandant existiert. Nach einem Zurücksetzen wird die Umgebung von Hand aus den Beispieldateien der Downloadseite wieder aufgebaut.'),
@@ -116,6 +118,14 @@ export const DOCS_DE = {
       ]),
       p('Ein realer Fall im Beispielpaket K1: Version 2.0.0 der drei PFAS-Regeln trägt die Bedingung { id: "food-contact-only", input: "substances.foodContact", operator: "eq", value: true }, weil die Grenzwerte aus Artikel 5 Absatz 5 der Verordnung (EU) 2025/40 Verpackungen betreffen, die mit Lebensmitteln in Berührung kommen. Als falsch erfasster Lebensmittelkontakt ergibt NOT_APPLICABLE; nicht erfasster ergibt UNKNOWN mit Nennung von substances.foodContact.'),
       p('Die Ausnahme für Kristallglas in der Schwermetallregel funktioniert anders und ist keine Anwendbarkeitsbedingung. Die Regel liest eine abgeleitete Eingabe, die wahr oder null ist und niemals falsch. Innerhalb der Ausnahme oder wenn nicht erfasst ist, ob die Verpackung aus Kristallglas besteht, lautet die Antwort UNKNOWN mit Nennung dieser Eingabe und nicht NOT_APPLICABLE. Die Ergebnisse unterstützen eine Prüfung durch eine qualifizierte Person; sie sind keine rechtliche Bewertung und ersetzen keine Konformitätserklärung.'),
+      h('Installation des K1-Regelpakets (Entwurf)'),
+      p('Status: Entwurf. Das K1-Regelpaket (docs/examples/ppwr-k1-rule-package.json) hat keine rechtliche Prüfung durchlaufen. Es ist ein starker Ausgangspunkt für ein Compliance-Programm, keine Konformitätsgarantie, und wird nicht standardmäßig installiert.'),
+      ul([
+        'Laden Sie die Datei im Regelbereich des Arbeitsbereichs herunter („K1-Regelpaket herunterladen (Entwurf)“). Der Arbeitsbereich liefert dieselbe Datei wie das Repository; es gibt keine zweite Kopie.',
+        'Melden Sie sich als Mandantenadministrator an, die einzige Rolle mit rules:manage. Wählen Sie im Regelbereich die Datei mit der Dateiauswahl. Der Inhalt erscheint im Feld darunter und kann gelesen werden, bevor etwas gesendet wird.',
+        'Laden Sie das Paket. Laden Sie danach die Regelliste, um zu sehen, welche Regeln gelten, und starten Sie die Bewertung erneut.',
+        'Lesen Sie jedes Ergebnis mit Artikel, Begründung und dem, was fehlt. Ein nicht bestandenes oder ungeklärtes Ergebnis verweist auf das Register oder den Schritt, in dem die fehlenden Daten erfasst werden.',
+      ]),
       h('Sicherheitshinweise'),
       p('Demonstrationskonten teilen ein veröffentlichtes Passwort. Sie dürfen nur auf einem Deployment mit fiktiven Daten existieren.'),
     ],
@@ -253,7 +263,7 @@ export const DOCS_DE = {
       h('Community'),
       p('Community ist selbst gehostete Software unter Apache-2.0. Sie wird ohne Gewährleistung und ohne Service-Level-Zusage bereitgestellt. Es gibt dafür keine Support-Warteschlange, keine Reaktionszeit und keine Verfügbarkeitspflicht.'),
       h('Kommerziell'),
-      p('Assessment, Installation, Migration, Integrationsdesign, Schulung und Design-Partner-Arbeit bietet Attentus kommerziell auf Grundlage einer gesonderten Vereinbarung an. Verwalteter Betrieb ist die Cloud-Edition, in Private Beta mit manuellem Onboarding.'),
+      p('Assessment, Installation, Migration, Integrationsdesign, Schulung und Design-Partner-Arbeit bietet Attentus kommerziell auf Grundlage einer gesonderten Vereinbarung an. Verwalteter Betrieb ist die Cloud-Edition, die geplant ist und noch nicht existiert.'),
       h('Was bei einem Problem zu tun ist'),
       ul([
         'Bei vermuteter Schwachstelle folgen Sie der Seite zur Schwachstellenmeldung. Eröffnen Sie kein öffentliches Issue.',

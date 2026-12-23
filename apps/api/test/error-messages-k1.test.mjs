@@ -84,12 +84,44 @@ test('every K1 explanation key has a pass and a fail sentence in EN, PL and DE',
   }
 });
 
-test('K1 explanation sentences make no claim of compliance', async () => {
-  // The official German name of the document (Article 39) is the EU-Konformitätserklärung; the name is not a claim.
-  const forbidden = /(complian|conform|zgodn|niezgodn|konform|rechtswidrig|illegal|unlawful)/iu;
+// Names of documents and concepts of the Regulation itself (Articles 17 to 19, 39 and 5 to 7), quoted, not asserted. The list is
+// explicit: a word is allowed only inside one of these phrases. Any other use of the words is a claim and fails the test below,
+// in all three languages.
+const REGULATION_TERMS = [
+  // EN
+  /declaration of conformity/giu, /suspected non-(?:compliance|conformity)/giu, /cases of non-compliance/giu, /brought into conformity/giu,
+  /(?:doubted|doubts? (?:as to|about)) conformity/giu, /states that compliance with Article/giu, /manufacturer or importer complied/giu,
+  // PL
+  /deklaracj(?:a|ę|i|ą) zgodności/giu, /podejrzenia niezgodności/giu, /w przypadkach niezgodności/giu, /doprowadz(?:enia go|one) do zgodności/giu,
+  /wątpliwości co do zgodności/giu, /zapisał, że zgodno(?:ść|ści) z art\./giu,
+  // DE
+  /(?:EU-)?Konformitätserklärung/giu, /Verdacht der Nichtkonformität/giu, /Fällen der Nichtkonformität/giu, /Zweifeln an der Konformität/giu,
+  /bis sie konform war/giu, /nachdem sie konform gemacht wurde/giu,
+];
+const CLAIM_WORDS = /(complian|complie|complying|comply|conform|zgodn|niezgodn|konform|rechtswidrig|illegal|unlawful)/iu;
+function claimsCompliance(text) {
+  let rest = text;
+  for (const term of REGULATION_TERMS) rest = rest.replace(term, ' ');
+  return CLAIM_WORDS.test(rest);
+}
+
+test('K1 explanation sentences make no claim of compliance; only named terms of the Regulation may contain the words', async () => {
   for (const key of await k1Keys()) {
-    for (const locale of LOCALES) for (const passed of [true, false]) assert.doesNotMatch(translated(key, locale, passed).replaceAll('EU-Konformitätserklärung', 'EU-Erklärung'), forbidden, `${key} ${locale} ${passed}`);
+    for (const locale of LOCALES) for (const passed of [true, false]) assert.equal(claimsCompliance(translated(key, locale, passed)), false, `${key} ${locale} ${passed}`);
   }
+});
+
+test('negative control: a statement that a packaging is, or is not, compliant is caught in English, Polish and German', () => {
+  const claims = [
+    'The packaging is compliant with Article 5.', 'The packaging complies with the Regulation.', 'This packaging is non-compliant.', 'The packaging is in conformity.',
+    'Opakowanie jest zgodne z rozporządzeniem.', 'Opakowanie jest niezgodne z art. 5.', 'Opakowanie spełnia wymagania zgodności.',
+    'Die Verpackung ist konform.', 'Die Verpackung ist nicht konform mit Artikel 5.', 'Die Verpackung hat Konformität.',
+    // A claim next to an allowed name is still a claim.
+    'The declaration of conformity is valid, so the packaging is compliant.', 'Deklaracja zgodności jest ważna, więc opakowanie jest zgodne.', 'Die Konformitätserklärung liegt vor, die Verpackung ist konform.',
+  ];
+  for (const text of claims) assert.equal(claimsCompliance(text), true, text);
+  // Positive control: the names themselves pass.
+  for (const text of ['A declaration of conformity is recorded.', 'Zapisano deklarację zgodności.', 'Eine EU-Konformitätserklärung ist erfasst.']) assert.equal(claimsCompliance(text), false, text);
 });
 
 test('a key from a package this repository never saw still reaches the dossier verbatim', () => {

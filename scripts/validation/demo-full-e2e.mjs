@@ -334,9 +334,16 @@ let workerPool;
         body: JSON.stringify({ ownerId: identities.compliance_manager.id }),
       });
       assert.equal(assigned.body.status, 'assigned');
+      // Remediation evidence must be accepted, clean and belong to the packaging of the gap: a file uploaded for another
+      // packaging is refused (REMEDIATION_EVIDENCE_INVALID), since the evidence-binding rules of 1.3.0. The script therefore cites
+      // a file of this gap's own packaging when one exists, and none otherwise; it no longer cites one supplier's file for every gap.
+      const ownEvidence = await database.admin.query(
+        `SELECT f.id FROM evidence_files f JOIN evidence_requirements r ON r.tenant_id = f.tenant_id AND r.id = f.requirement_id
+          WHERE f.tenant_id=$1 AND r.packaging_id=$2 AND f.scan_status='clean' AND f.review_status='accepted' ORDER BY f.id LIMIT 1`,
+        [tenantId, gap.packaging_id]);
       const remediated = await call(`/v1/gaps/${gap.id}/remediate`, {
         method: 'POST', headers: bearer('compliance_manager'),
-        body: JSON.stringify({ notes: 'Synthetic remediation', evidenceIds: [supplier2.body.id], packagingPatch: { recycledContentPct: 40 } }),
+        body: JSON.stringify({ notes: 'Synthetic remediation', evidenceIds: ownEvidence.rows.map((row) => row.id), packagingPatch: { recycledContentPct: 40 } }),
       });
       assert.equal(remediated.body.status, 'remediated');
       const reassessed = await call(`/v1/gaps/${gap.id}/reassess`, { method: 'POST', headers: read('compliance_manager') });
@@ -558,7 +565,12 @@ let workerPool;
     // supplier can see another supplier inside the same tenant, and the answer was that it could, on
     // /v1/assessments and /v1/gaps. This is the regression test.
     const supplierScope = await get('/v1/evidence-requirements', 'supplier_user');
-    const ownPackaging = new Set(supplierScope.body.items.map((item) => item.packaging_id));
+    // Since the decision of 2026-12-22 the packaging a supplier owns is the packaging it SUPPLIES (packaging.supplier_id); a supplier
+    // that only supplies components holds requirements but sees no results. "Own" is therefore read from the packaging table and
+    // the supplier from its own requirements, not derived from the requirements' packaging, which is the wider set.
+    const ownSupplierIds = new Set(supplierScope.body.items.map((item) => item.supplier_id));
+    assert.equal(ownSupplierIds.size, 1, 'the supplier account is scoped to exactly one supplier');
+    const ownPackaging = new Set((await database.admin.query('SELECT id FROM packaging WHERE tenant_id=$1 AND supplier_id=$2', [tenantId, [...ownSupplierIds][0]])).rows.map((row) => row.id));
     assert.ok(ownPackaging.size > 0, 'the supplier must own at least one packaging record for this to mean anything');
 
     const managerAssessments = await get('/v1/assessments', 'compliance_manager');

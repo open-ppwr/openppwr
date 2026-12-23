@@ -31,6 +31,7 @@ let identity;
 const storageRoot = resolve('.runtime-test', `k1-duties-${randomUUID()}`);
 const RUN_ONE = '2030-06-01T12:00:00.000Z';
 const RUN_TWO = '2030-06-01T12:05:00.000Z';
+const RUN_THREE = '2030-06-01T12:10:00.000Z';
 const recordedBy = randomUUID();
 
 const R = {
@@ -49,6 +50,8 @@ const R = {
   TECH_DOC: 'PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE',
   REASSESS: 'PPWR-ART15-4-REASSESSMENT-AFTER-CHANGE',
   CUSTODY: 'PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED',
+  CUSTODY_RETENTION: 'PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION',
+  AUTH_COMPLETE: 'PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE',
   SUBSTANCES: 'PPWR-ART5-1-SUBSTANCE-ASSESSMENT-PRESENT',
   REUSE: 'PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED',
   FORMATS: 'PPWR-ART25-PROHIBITED-FORMATS',
@@ -72,13 +75,13 @@ const PLAIN = 'non-sensitive';
 
 const packagingRows = [
   // Article 15(5) and 15(6).
-  row('I-OK', PAPER), row('I-BAD', PAPER), row('MF-OK', PAPER), row('MF-BAD', PAPER),
+  row('I-OK', PAPER), row('I-BAD', PAPER), row('MF-OK', PAPER), row('MF-BAD', PAPER), row('MF-NOPOINT', PAPER),
   // Article 15(8): each packaging gets a failing Article 5(1) finding in the first run.
-  row('CM-PASS', PAPER), row('CM-NONOTIF', PAPER), row('CM-NONE', PAPER), row('CM-EARLY', PAPER), row('CM-HALF', PAPER),
+  row('CM-PASS', PAPER), row('CM-NONOTIF', PAPER), row('CM-NONE', PAPER), row('CM-EARLY', PAPER), row('CM-OLD', PAPER), row('CM-HALF', PAPER),
   // Article 15(10).
   row('AR-PASS', PAPER), row('AR-LATE', PAPER), row('AR-OPEN', PAPER), row('AR-PARTIAL', PAPER),
   // Article 15(4), 15(2) to 15(3).
-  row('RA-PASS', PAPER), row('RA-FAIL', PAPER), row('TD-PASS', PAPER), row('TD-FAIL', PAPER),
+  row('RA-PASS', PAPER), row('RA-FAIL', PAPER), row('RA-OPEN', PAPER), row('TD-PASS', PAPER), row('TD-FAIL', PAPER),
   // Article 16.
   row('SUP-PASS', PAPER), row('SUP-FAIL', ['CMP-PAPER-S2']), row('SUP-NONE', ['CMP-PAPER-S3']),
   // Articles 17 to 19.
@@ -90,7 +93,7 @@ const packagingRows = [
   // Article 22.
   row('C22-PASS', PAPER), row('C22-NORECV', PAPER), row('C22-RETAIN', PAPER, { reusable: true }),
   // Article 5(1).
-  row('S51-PASS', PAPER), row('S51-FAIL', PAPER), row('S51-NONE', PAPER),
+  row('S51-PASS', PAPER), row('S51-FAIL', PAPER), row('S51-NONE', PAPER), row('S51-NOFILE', PAPER),
   // Article 11(1).
   row('R11-PASS', PAPER, { reusable: true }), row('R11-FAIL', PAPER, { reusable: true }), row('R11-NA', PAPER),
   // Article 25 and Annex V.
@@ -197,12 +200,20 @@ async function market(packagingId, countryCode) {
 }
 
 async function evidenceFile(ruleId, ruleVersion, type, anchorPackaging, { supplier = 'SUP-1', review = 'accepted' } = {}) {
-  const requirementId = randomUUID();
   const fileId = randomUUID();
-  await sql(
-    `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$7,$4,$5,$6)`,
-    [tenantId, requirementId, anchorPackaging, type, ruleId, ruleVersion, supplier],
+  // Loading the rule package now raises the requirements itself (1.3.0, review finding U1); the file attaches to the one
+  // that exists, and a requirement is inserted only for a pairing the reconciliation does not raise.
+  const raised = await sql(
+    `SELECT id FROM evidence_requirements WHERE tenant_id=$1 AND packaging_id=$2 AND supplier_id=$3 AND evidence_type=$4 AND rule_id=$5 AND rule_version=$6`,
+    [tenantId, anchorPackaging, supplier, type, ruleId, ruleVersion],
   );
+  const requirementId = raised.rows[0]?.id ?? randomUUID();
+  if (!raised.rowCount) {
+    await sql(
+      `INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$7,$4,$5,$6)`,
+      [tenantId, requirementId, anchorPackaging, type, ruleId, ruleVersion, supplier],
+    );
+  }
   await sql(
     `INSERT INTO evidence_files (tenant_id,id,requirement_id,supplier_id,evidence_type,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,review_status,uploaded_by)
      VALUES ($1,$2,$3,$8,$4,'file.pdf','file.pdf','application/pdf','application/pdf',100,$5,$6,'clean',$9,$7)`,
@@ -243,24 +254,53 @@ async function seedArticle15Identification() {
       [tenantId, randomUUID(), id, medium, recordedBy],
     );
   }
-  for (const [id, location] of [['MF-OK', 'in_code'], ['MF-BAD', null]]) {
+  // MF-BAD: no place for the details stated (B3: UNKNOWN). MF-NOPOINT: the address is stated NOT to be the single point of contact (FAIL).
+  for (const [id, location, point] of [['MF-OK', 'in_code', true], ['MF-BAD', null, true], ['MF-NOPOINT', 'on_packaging', false]]) {
     const operatorId = await operator(`Producer of ${id}`, ['manufacturer']);
     await link(id, operatorId, 'manufacturer', { location });
-    await sql(`INSERT INTO economic_operator_contact_points (tenant_id,id,operator_id,single_point_of_contact,recorded_by) VALUES ($1,$2,$3,true,$4)`, [tenantId, randomUUID(), operatorId, recordedBy]);
+    await sql(`INSERT INTO economic_operator_contact_points (tenant_id,id,operator_id,single_point_of_contact,recorded_by) VALUES ($1,$2,$3,$4,$5)`, [tenantId, randomUUID(), operatorId, point, recordedBy]);
   }
 }
 
 // The Article 5(1) register row that makes the Article 15(8) rules see a failing finding: an outcome of "substances
 // identified" with no substance named is an incomplete record, which the Article 5(1) rule reports as FAIL.
 async function seedFailingFinding(packagingId) {
+  // A file documents one packaging (review finding U3): the Article 5(1) rule only reaches its checks when the packaging
+  // has an accepted file of its own, so every packaging that is to FAIL it gets one.
+  const ownEvidenceId = await evidenceFile(R.SUBSTANCES, await ruleVersionOf(R.SUBSTANCES), 'SUBSTANCES_OF_CONCERN_ASSESSMENT', packagingId);
   await sql(
     `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,measures_description,evidence_id,recorded_by)
      VALUES ($1,$2,$3,'2030-03-01','substances_identified','Reformulation under way.',$4,$5)`,
-    [tenantId, randomUUID(), packagingId, substanceEvidenceId, recordedBy],
+    [tenantId, randomUUID(), packagingId, ownEvidenceId, recordedBy],
+  );
+}
+
+// CM-OLD: a passing substances assessment now, replaced by a failing one between the first and the second run.
+let cmOldPassingId = null;
+let cmOldEvidenceId = null;
+async function seedCmOld() {
+  cmOldEvidenceId = await evidenceFile(R.SUBSTANCES, await ruleVersionOf(R.SUBSTANCES), 'SUBSTANCES_OF_CONCERN_ASSESSMENT', 'CM-OLD');
+  cmOldPassingId = randomUUID();
+  await sql(
+    `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,evidence_id,recorded_by) VALUES ($1,$2,'CM-OLD','2030-02-01','none_identified',$3,$4)`,
+    [tenantId, cmOldPassingId, cmOldEvidenceId, recordedBy],
+  );
+  await sql(
+    `INSERT INTO corrective_measures (tenant_id,id,packaging_id,nonconformity_description,nonconformity_identified_on,measure_kind,measure_taken_on,recorded_by)
+     VALUES ($1,$2,'CM-OLD','An earlier, unrelated non-conformity.','2030-01-15','bring_into_conformity','2030-01-15',$3)`,
+    [tenantId, randomUUID(), recordedBy],
+  );
+}
+async function failCmOldAfterFirstRun() {
+  await sql(
+    `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,measures_description,evidence_id,supersedes_id,recorded_by)
+     VALUES ($1,$2,'CM-OLD','2030-03-01','substances_identified','Reformulation under way.',$3,$4,$5)`,
+    [tenantId, randomUUID(), cmOldEvidenceId, cmOldPassingId, recordedBy],
   );
 }
 
 async function seedCorrectiveMeasures() {
+  await seedCmOld();
   for (const id of ['CM-PASS', 'CM-NONOTIF', 'CM-NONE', 'CM-EARLY', 'CM-HALF']) await seedFailingFinding(id);
   for (const id of ['CM-PASS', 'CM-NONOTIF', 'CM-EARLY', 'CM-HALF']) {
     const day = id === 'CM-EARLY' ? '2030-01-15' : '2030-06-01';
@@ -335,11 +375,14 @@ async function seedTechnicalDocumentation() {
 async function seedReassessment() {
   const assessment = (await sql(`SELECT id FROM assessments WHERE tenant_id = $1 AND packaging_id = 'RA-PASS' ORDER BY evaluated_at LIMIT 1`, [tenantId])).rows[0];
   assert.ok(assessment, 'the first run must have produced an assessment for RA-PASS');
-  for (const [id, linkId] of [['RA-PASS', assessment.id], ['RA-FAIL', null]]) {
+  // RA-FAIL links the run made BEFORE its change (a recorded failure); RA-OPEN has no link yet (E4: UNKNOWN, no period in the text).
+  const early = (await sql(`SELECT id FROM assessments WHERE tenant_id = $1 AND packaging_id = 'RA-FAIL' ORDER BY evaluated_at LIMIT 1`, [tenantId])).rows[0];
+  assert.ok(early, 'the first run must have produced an assessment for RA-FAIL');
+  for (const [id, linkId, changedOn] of [['RA-PASS', assessment.id, '2030-05-20'], ['RA-FAIL', early.id, '2040-01-01'], ['RA-OPEN', null, '2030-05-20']]) {
     await sql(
       `INSERT INTO packaging_change_log (tenant_id,id,packaging_id,changed_at,change_kind,change_description,conformity_may_be_affected,reassessment_required,reassessment_assessment_id,recorded_by)
-       VALUES ($1,$2,$3,'2030-05-20','design','The closure was redesigned.',true,true,$4,$5)`,
-      [tenantId, randomUUID(), id, linkId, recordedBy],
+       VALUES ($1,$2,$3,$6,'design','The closure was redesigned.',true,true,$4,$5)`,
+      [tenantId, randomUUID(), id, linkId, recordedBy, changedOn],
     );
   }
 }
@@ -466,9 +509,15 @@ async function seedSubstances() {
     `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,evidence_id,recorded_by) VALUES ($1,$2,'S51-PASS','2030-02-01','none_identified',$3,$4)`,
     [tenantId, randomUUID(), substanceEvidenceId, recordedBy],
   );
-  // S51-FAIL: an assessment is recorded and no file is linked to it.
+  // S51-FAIL: a file is linked, but the assessment names substances without a named item or a measure.
+  const failEvidenceId = await evidenceFile(R.SUBSTANCES, await ruleVersionOf(R.SUBSTANCES), 'SUBSTANCES_OF_CONCERN_ASSESSMENT', 'S51-FAIL');
   await sql(
-    `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,recorded_by) VALUES ($1,$2,'S51-FAIL','2030-02-01','none_identified',$3)`,
+    `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,evidence_id,recorded_by) VALUES ($1,$2,'S51-FAIL','2030-02-01','substances_identified',$3,$4)`,
+    [tenantId, randomUUID(), failEvidenceId, recordedBy],
+  );
+  // S51-NOFILE (E3): an assessment is recorded and no file is linked to it: missing evidence, unknown, not a failure.
+  await sql(
+    `INSERT INTO substances_of_concern_assessments (tenant_id,id,packaging_id,assessed_on,outcome,recorded_by) VALUES ($1,$2,'S51-NOFILE','2030-02-01','none_identified',$3)`,
     [tenantId, randomUUID(), recordedBy],
   );
 }
@@ -533,8 +582,8 @@ async function seedRecycledContentFacts() {
 const proven = new Map();
 let run;
 
-async function assess(at) {
-  const result = await runAssessments(pool, identity, { packagingIds, at: new Date(at) });
+async function assess(at, ids = packagingIds) {
+  const result = await runAssessments(pool, identity, { packagingIds: ids, at: new Date(at) });
   const byKey = new Map();
   for (const item of result.results) byKey.set(`${item.packagingId}|${item.ruleId}`, item);
   return byKey;
@@ -564,7 +613,12 @@ async function build() {
     await seedRecycledContentFacts();
     await assess(RUN_ONE); // the history the Article 15(8) findings and the Article 15(4) link are read from
     await seedReassessment();
+    await failCmOldAfterFirstRun();
     run = await assess(RUN_TWO);
+    // CM-OLD (B4): the rule passed in the first run and fails in the second; its measure is older than the pass, so the third
+    // run, which reads that finding, must not accept it.
+    const third = await assess(RUN_THREE, ['CM-OLD']);
+    for (const [key, value] of third) run.set(key, value);
   }
 }
 
@@ -587,12 +641,16 @@ test('Article 15(5) and 15(6): identification and manufacturer details', async (
   await expectOutcome('I-OK', R.IDENT, 'PASS');
   await expectOutcome('I-BAD', R.IDENT, 'FAIL');
   await expectOutcome('MF-OK', R.MANUF, 'PASS');
-  await expectOutcome('MF-BAD', R.MANUF, 'FAIL');
+  await expectOutcome('MF-BAD', R.MANUF, 'UNKNOWN');
+  await expectOutcome('MF-NOPOINT', R.MANUF, 'FAIL');
 });
 
 test('Article 15(8): a finding needs a recorded measure, and the authority has to be informed', async () => {
   await expectOutcome('CM-PASS', R.CM_RECORDED, 'PASS', { 'derived.failingFindingCount': 1 });
-  await expectOutcome('CM-EARLY', R.CM_RECORDED, 'FAIL');
+  // B4: identified and acted on before the product first saw the failure, and no earlier PASS: accepted.
+  await expectOutcome('CM-EARLY', R.CM_RECORDED, 'PASS');
+  // B4: a measure older than the last PASS of the rule does not close a later finding.
+  await expectOutcome('CM-OLD', R.CM_RECORDED, 'FAIL');
   await expectOutcome('CM-NONE', R.CM_RECORDED, 'UNKNOWN');
   await expectOutcome('CM-PASS', R.CM_INFORMED, 'PASS');
   await expectOutcome('CM-HALF', R.CM_INFORMED, 'FAIL');
@@ -604,14 +662,20 @@ test('Article 15(10): an authority request is answered in time and completely', 
   await expectOutcome('AR-LATE', R.AUTH_REQ, 'FAIL', { 'derived.authorityRequestsAnsweredInTime': false });
   // No response at all and the due date has passed: that date is the fact that makes it a finding.
   await expectOutcome('AR-OPEN', R.AUTH_REQ, 'FAIL', { 'derived.authorityRequestsAnsweredInTime': false, 'derived.authorityResponsesComplete': false });
-  await expectOutcome('AR-PARTIAL', R.AUTH_REQ, 'FAIL', { 'derived.authorityResponsesComplete': false });
+  await expectOutcome('AR-OPEN', R.AUTH_COMPLETE, 'FAIL');
+  await expectOutcome('AR-PARTIAL', R.AUTH_REQ, 'PASS', { 'derived.authorityResponsesComplete': false });
+  // Review R1b: the completeness is a rule of its own, so the in-time answer and the partial content are told apart.
+  await expectOutcome('AR-PARTIAL', R.AUTH_COMPLETE, 'FAIL', { 'derived.authorityResponsesComplete': false });
+  await expectOutcome('AR-PASS', R.AUTH_COMPLETE, 'PASS');
 });
 
 test('Article 15(2) to 15(4): technical documentation, retention and the re-assessment after a change', async () => {
   await expectOutcome('TD-PASS', R.TECH_DOC, 'PASS', { 'derived.technicalDocumentationComplete': true, 'derived.euDeclarationSigned': true, 'derived.documentationRetentionObserved': true });
-  await expectOutcome('TD-FAIL', R.TECH_DOC, 'FAIL', { 'derived.technicalDocumentationComplete': false });
+  // Review R1 W9: Annex VII asks for its elements "wherever applicable", so an element not recorded is a gap and never a failure.
+  await expectOutcome('TD-FAIL', R.TECH_DOC, 'UNKNOWN', { 'derived.technicalDocumentationComplete': false });
   await expectOutcome('RA-PASS', R.REASSESS, 'PASS', { 'derived.reassessmentLinkedAfterChange': true });
   await expectOutcome('RA-FAIL', R.REASSESS, 'FAIL', { 'derived.reassessmentLinkedAfterChange': false });
+  await expectOutcome('RA-OPEN', R.REASSESS, 'UNKNOWN', { 'derived.reassessmentLinkedAfterChange': null });
 });
 
 test('Article 16: supplier information', async () => {
@@ -635,7 +699,7 @@ test('Article 18 and 19: importer and distributor verifications', async () => {
   await expectOutcome('DIST-FAIL', R.DIST_VERIFY, 'FAIL', { 'derived.distributorVerificationsRecorded': false });
   // The importer's details: a missing trade name is a FAIL, a complete set with its medium is a PASS, and a complete set
   // whose medium nobody stated is UNKNOWN.
-  await expectOutcome('IMP-BARE', R.IMP_DETAILS, 'FAIL', { 'derived.importerDetailsComplete': false });
+  await expectOutcome('IMP-BARE', R.IMP_DETAILS, 'UNKNOWN', { 'derived.importerDetailsComplete': null });
   await expectOutcome('IMP-PASS', R.IMP_DETAILS, 'PASS', { 'derived.importerDetailsComplete': true });
   await expectOutcome('IMP-NOMEDIUM', R.IMP_DETAILS, 'UNKNOWN', { 'derived.importerDetailsComplete': null });
 });
@@ -649,14 +713,17 @@ test('Article 21: PASS, FAIL, UNKNOWN and NOT_APPLICABLE on database data', asyn
 
 test('Article 22: the chain of custody is recorded and kept long enough', async () => {
   await expectOutcome('C22-PASS', R.CUSTODY, 'PASS', { 'derived.chainOfCustodyRecorded': true, 'derived.chainOfCustodyRetentionObserved': true });
-  await expectOutcome('C22-NORECV', R.CUSTODY, 'FAIL', { 'derived.chainOfCustodyRecorded': false });
-  await expectOutcome('C22-RETAIN', R.CUSTODY, 'FAIL', { 'derived.chainOfCustodyRetentionObserved': false });
+  await expectOutcome('C22-PASS', R.CUSTODY_RETENTION, 'PASS');
+  await expectOutcome('C22-NORECV', R.CUSTODY, 'UNKNOWN', { 'derived.chainOfCustodyRecorded': null }); // review R1c C1
+  await expectOutcome('C22-RETAIN', R.CUSTODY, 'PASS', { 'derived.chainOfCustodyRetentionObserved': false });
+  await expectOutcome('C22-RETAIN', R.CUSTODY_RETENTION, 'FAIL', { 'derived.chainOfCustodyRetentionObserved': false });
 });
 
 test('Article 5(1): an assessment of substances of concern is on record', async () => {
   await expectOutcome('S51-PASS', R.SUBSTANCES, 'PASS', { 'derived.substancesAssessmentRecorded': true });
   await expectOutcome('S51-FAIL', R.SUBSTANCES, 'FAIL', { 'derived.substancesAssessmentRecorded': false });
   await expectOutcome('S51-NONE', R.SUBSTANCES, 'UNKNOWN', { 'derived.substancesAssessmentRecorded': null });
+  await expectOutcome('S51-NOFILE', R.SUBSTANCES, 'UNKNOWN', { 'derived.substancesAssessmentRecorded': null });
 });
 
 test('Article 11(1): the conditions of reusable packaging are recorded', async () => {
@@ -695,7 +762,15 @@ test('every rule of Articles 5(1), 7(1), 11, 15 to 22 and 25 gave both PASS and 
   const missing = [];
   for (const rule of Object.values(R)) {
     const seen = proven.get(rule) ?? new Set();
-    for (const outcome of ['PASS', 'FAIL']) if (!seen.has(outcome)) missing.push(`${rule}: ${outcome}`);
+    for (const outcome of ['PASS', 'FAIL']) {
+      // B5: nothing the register holds states that an importer's details were NOT placed, so this rule has no FAIL on data.
+      if (rule === R.IMP_DETAILS && outcome === 'FAIL') continue;
+      // W9: a missing Annex VII element is never a failure on data.
+      if (rule === R.TECH_DOC && outcome === 'FAIL') continue;
+      // R1c C1: a linked importer or distributor with no transfer recorded is a gap in the record, so this rule has no FAIL on data.
+      if (rule === R.CUSTODY && outcome === 'FAIL') continue;
+      if (!seen.has(outcome)) missing.push(`${rule}: ${outcome}`);
+    }
   }
   assert.deepEqual(missing, []);
   for (const [rule, outcomes] of [...proven.entries()].sort()) process.stdout.write(`PROVEN ${rule}: ${[...outcomes].sort().join(',')}\n`);

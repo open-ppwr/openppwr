@@ -24,7 +24,7 @@ const secret = () => randomBytes(32).toString('hex');
 
 // Each case starts from the roles as migration 014 leaves them: present, but unable to log in.
 async function resetPrincipals() {
-  for (const role of ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation']) {
+  for (const role of ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access']) {
     await database.admin.query(`ALTER ROLE ${role} NOLOGIN`);
   }
 }
@@ -94,7 +94,7 @@ test('the request-serving principal is required and the privileged three are opt
   });
   assert.deepEqual(result.configured, ['openppwr_app', 'openppwr_worker']);
 
-  for (const role of ['openppwr_auth', 'openppwr_maintenance', 'openppwr_rotation']) {
+  for (const role of ['openppwr_auth', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access']) {
     const [found] = (await database.admin.query('SELECT rolcanlogin FROM pg_roles WHERE rolname=$1', [role])).rows;
     assert.equal(found.rolcanlogin, false, `${role} must remain unusable until an operator configures it`);
   }
@@ -126,6 +126,42 @@ test('rotation is configurable without the demonstration credentials', async () 
     const [identity] = (await client.query('SELECT current_user AS role')).rows;
     assert.equal(identity.role, 'openppwr_rotation', 'the credential must authenticate as the principal it names');
   } finally { await client.end(); }
+});
+
+// Migration 075. Supplier accounts have a principal of their own so that the rotation principal keeps exactly one
+// function. Configured on its own it logs in; configured with rotation the two passwords must differ; absent it stays
+// retired, which is what makes the supplier account routes answer 404.
+test('supplier access is configurable on its own and shares no password with rotation', async () => {
+  await resetPrincipals();
+  const password = secret();
+  const result = await prepareRuntime({
+    OPENPPWR_MIGRATION_DATABASE_URL: migrationUrl,
+    OPENPPWR_RUNTIME_DATABASE_PASSWORD: secret(),
+    OPENPPWR_WORKER_DATABASE_PASSWORD: secret(),
+    OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD: password,
+  });
+  assert.deepEqual(result.configured, ['openppwr_app', 'openppwr_worker', 'openppwr_supplier_access']);
+  const [rotation] = (await database.admin.query(`SELECT rolcanlogin FROM pg_roles WHERE rolname='openppwr_rotation'`)).rows;
+  assert.equal(rotation.rolcanlogin, false, 'supplier access must not switch rotation on');
+
+  const client = new Client({ connectionString: database.urlFor('openppwr_supplier_access', password) });
+  await client.connect();
+  try {
+    assert.equal((await client.query('SELECT current_user AS role')).rows[0].role, 'openppwr_supplier_access');
+  } finally { await client.end(); }
+
+  await resetPrincipals();
+  const shared = secret();
+  await assert.rejects(
+    () => prepareRuntime({
+      OPENPPWR_MIGRATION_DATABASE_URL: migrationUrl,
+      OPENPPWR_RUNTIME_DATABASE_PASSWORD: secret(),
+      OPENPPWR_WORKER_DATABASE_PASSWORD: secret(),
+      OPENPPWR_ROTATION_DATABASE_PASSWORD: shared,
+      OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD: shared,
+    }),
+    /repeats the password of/u,
+  );
 });
 
 test('each configured principal connects as itself and as nothing else', async () => {

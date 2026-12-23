@@ -83,9 +83,14 @@ test('valid JSON and CSV imports persist once with exact ACME totals', async () 
   // provenance of a declared recycled share; a catalogue that did not show them would leave an operator
   // unable to see the data their assessments are now decided by.
   assert.deepEqual(Object.keys(packaging.body.items[0]), ['id', 'name', 'packaging_type', 'packaging_level', 'country', 'supplier_id', 'mass_g', 'volume_cm3', 'recycled_content_pct', 'recycled_content_basis', 'status']);
-  // The ACME set states none of the new figures, so every one of them reads as absent rather than as zero.
-  assert.equal(packaging.body.items[0].mass_g, null);
-  assert.equal(packaging.body.items[0].volume_cm3, null);
+  // Since generator 1.1.0 the ACME set states the mass of every record but ACME-PKG-007, and the volume of the grouped, transport
+  // and e-commerce records but ACME-PKG-021; a figure it does not state reads as absent rather than as zero.
+  const byId = Object.fromEntries(packaging.body.items.map((item) => [item.id, item]));
+  assert.equal(Number(byId['ACME-PKG-001'].mass_g), 41);
+  assert.equal(byId['ACME-PKG-001'].volume_cm3, null, 'a sales packaging states no volume');
+  assert.equal(byId['ACME-PKG-007'].mass_g, null, 'the record that states no mass');
+  assert.equal(Number(byId['ACME-PKG-013'].volume_cm3), 1600);
+  assert.equal(byId['ACME-PKG-021'].volume_cm3, null, 'the record that states no volume');
   const unknown = await request('/v1/catalog/not-a-resource', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(unknown.response.status, 404);
 });

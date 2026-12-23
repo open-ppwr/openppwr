@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { preview as createVitePreview } from 'vite';
@@ -8,6 +10,8 @@ import { createPool, migrate } from '@openppwr/database';
 import { createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
 import { VerdictStubScanner, processNextScanJob } from '@openppwr/worker';
 import { createApp, createVerifiedContext } from '../../apps/api/src/app.mjs';
+import { ROUTE_MODULES } from '../../apps/api/src/route-modules.mjs';
+import { createSupplierAccessRoutes } from '../../apps/api/src/supplier-access-service.mjs';
 import { startTestDatabase } from '../testing/embedded-postgres.mjs';
 import { endPool } from '../testing/bounded-teardown.mjs';
 // What a populated screen has to show, asserted from the DOM. See the reasoning in that file: the
@@ -16,7 +20,7 @@ import { endPool } from '../testing/bounded-teardown.mjs';
 import {
   assertCountLine, assertDisabledControlExplained, assertEmptyState, assertLocaleOwnsText,
   assertNarrowedView, assertRefusalExplained, assertTable,
-  CATALOG_COLUMNS, CATALOG_RESOURCES, EMPTY_STATES, EVIDENCE_COLUMNS, GAP_COLUMNS, REFUSALS,
+  CATALOG_COLUMNS, CATALOG_RESOURCES, EMPTY_STATES, EVIDENCE_COLUMNS, GAP_COLUMNS, GAP_EXTRA_HEADERS, REFUSALS,
   SCAN_JOB_COLUMNS, waitForTableShape,
 } from './workbench-screens.mjs';
 
@@ -30,6 +34,309 @@ const outputRoot=resolve('artifacts','e2e','browser',locale);
 const storageRoot=resolve(outputRoot,'private-storage');
 const edgePath='C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 await mkdir(outputRoot,{recursive:true});
+// ------------------------------------------------------------------------------------------------------------------------------
+// The visitor's walk of the demonstration: `node scripts/validation/browser-e2e.mjs <en|pl|de> demo-visitor`.
+//
+// Everything is done by clicking and choosing in the browser, as a visitor of the demonstration does: sign in through the cards of
+// the demonstration accounts, reset, load the demonstration rule package from its download, import the sample files from their
+// downloads, upload and accept the evidence, assess, be refused the freeze with a list, close every gap by the way the screen offers,
+// freeze, generate and download the dossier. The figures are the ones `apps/web/src/demo-figures.js` states and the API test
+// `apps/api/test/acme-full-rule-sets.integration.test.mjs` asserts.
+//
+// Locally it starts its own database, API (demonstration sign-in on) and web preview, and runs the scan with the stub scanner.
+// Against a running instance (after the deployment to openppwr.eu): OPENPPWR_DEMO_WALK_URL=https://... in place of the local
+// stack. The walk then starts no database and no API, uses no scanner stub and waits for the instance's own worker to scan.
+// It signs in through the demonstration account cards, so no password is passed. The reset runs only with OPENPPWR_DEMO_WALK_RESET=yes.
+async function runDemoVisitorWalk(){
+  const { FOUR_RULES }=await import('../../apps/web/src/demo-figures.js');
+  const remote=(process.env.OPENPPWR_DEMO_WALK_URL||'').replace(/\/$/u,'');
+  const walkRoot=resolve(outputRoot,'demo-visitor');
+  await mkdir(walkRoot,{recursive:true});
+  const downloadRoot=await mkdtemp(resolve(tmpdir(),'openppwr-walk-'));
+  const steps=[];
+  const step=(name,detail='')=>{steps.push({name,detail});console.log(`DEMO_WALK_STEP ${steps.length} ${name}${detail?` — ${detail}`:''}`);};
+  let db,pool,workerPool,authPool,maintenancePool,apiServer,vite,browser,webUrl;
+  try{
+    let scanNext=null;
+    if(remote){webUrl=remote;}
+    else{
+      process.env.OPENPPWR_DEMO_LOGIN='true';
+      db=await startTestDatabase('browser-demo-walk');
+      await migrate(db.adminUrl);
+      pool=createPool(db.runtimeUrl);authPool=createPool(db.authUrl);maintenancePool=createPool(db.maintenanceUrl);workerPool=createPool(db.workerUrl);
+      await db.declareDemonstrationDeployment();
+      const secret=`walk-bootstrap-${'x'.repeat(28)}`;
+      const storageRoot=resolve(walkRoot,'storage');
+      const app=createApp({pool,authPool,maintenancePool,bootstrapToken:secret,storageRoot,routeModules:[...ROUTE_MODULES,createSupplierAccessRoutes({credentialPool:authPool})]});
+      await new Promise((listening)=>{apiServer=app.listen(0,'127.0.0.1',listening);});
+      const apiUrl=`http://127.0.0.1:${apiServer.address().port}`;
+      const created=await fetch(`${apiUrl}/v1/bootstrap`,{method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':secret},body:'{}'});
+      assert.equal(created.status,201);
+      const {identities}=await created.json();
+      const worker=await createVerifiedContext(pool,identities.worker.token);
+      scanNext=async()=>{
+        // The upload answers before the scan job is visible to the worker; wait for it instead of assuming it is there.
+        for(let attempt=0;attempt<60;attempt+=1){
+          const processed=await processNextScanJob({pool:workerPool,identity:worker,storageRoot,scanner:new VerdictStubScanner({runtime:'test'})});
+          if(processed)return processed;
+          await new Promise((wait)=>setTimeout(wait,500));
+        }
+        throw new Error('no scan job appeared after an upload');
+      };
+      vite=await createVitePreview({root:resolve('apps','web'),configFile:resolve('apps','web','vite.config.js'),preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v1':{target:apiUrl,changeOrigin:true,xfwd:true},'/health':{target:apiUrl,changeOrigin:true,xfwd:true}}}});
+      webUrl=vite.resolvedUrls.local[0];
+    }
+    browser=await chromium.launch({headless:true,executablePath:edgePath});
+    const errors=[];
+    let shot=0;
+    const open=async(role)=>{
+      const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:1000}});
+      const page=await context.newPage();
+      page.on('pageerror',(error)=>errors.push(`${role}: ${error.message}`));
+      await page.goto(`${webUrl}${webUrl.includes('?')?'&':'?'}lang=${locale}`,{waitUntil:'networkidle'});
+      await page.getByTestId(`use-role-${role}`).click();
+      await page.getByTestId('sign-in-password').click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="sign-in-status"]')?.classList.contains('ok'),null,{timeout:20000});
+      return {context,page};
+    };
+    const activity=(page,text,timeout=60000)=>page.waitForFunction((expected)=>document.querySelector('[data-testid="activity"]')?.textContent.includes(expected),text,{timeout});
+    const snap=async(page,name)=>{shot+=1;await page.screenshot({path:resolve(walkRoot,`${String(shot).padStart(2,'0')}-${name}.png`),fullPage:false});};
+    const downloadVia=async(page,click,name)=>{
+      const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),click()]);
+      const path=resolve(downloadRoot,`${name}-${download.suggestedFilename()}`);
+      await download.saveAs(path);
+      return {path,filename:download.suggestedFilename()};
+    };
+
+    // 1. reset, then the demonstration rule package from its download
+    {
+      const {context,page}=await open('tenant_admin');
+      // Against a deployed instance the reset deletes its data and needs the owner's separate consent, so it runs there only when
+      // OPENPPWR_DEMO_WALK_RESET=yes. Without it the walk expects an instance in the state a reset leaves (the figures of step 5 fail otherwise).
+      if(!remote||process.env.OPENPPWR_DEMO_WALK_RESET==='yes'){
+        page.on('dialog',(dialog)=>dialog.accept());
+        await page.getByTestId('reset-environment').click();
+        await activity(page,'"reset"',60000).catch(()=>activity(page,'reset',60000));
+        step('reset','the reset control of the demonstration');
+      }else{
+        assert.equal(await page.getByTestId('reset-environment').count()>=0,true);
+        step('reset skipped','remote walk without OPENPPWR_DEMO_WALK_RESET=yes; the instance must be in the state a reset leaves');
+      }
+      const rules=await downloadVia(page,()=>page.getByTestId('rule-pack-demo-download').click(),'rules');
+      await page.getByTestId('rule-package-file').setInputFiles(rules.path);
+      await page.getByTestId('rule-package-payload').waitFor();
+      assert.ok((await page.getByTestId('rule-package-payload').inputValue()).includes('DEMO-MASS-BALANCE'),'the payload box shows the package before it is sent');
+      await page.getByTestId('load-rule-package').click();
+      await activity(page,'openppwr-demonstration');
+      await page.getByTestId('load-rules').click();
+      await page.waitForFunction(()=>document.querySelectorAll('[data-testid="rules"] tbody tr, #rules tbody tr').length>=4,null,{timeout:20000});
+      step('rule package','four rules loaded from the demonstration download');
+      await snap(page,'rules');
+      await context.close();
+    }
+
+    // 2. import the sample files from their downloads
+    {
+      const {context,page}=await open('packaging_editor');
+      for(const [file,accepted] of [['acme-import-valid.json',28],['acme-import-supplemental.csv',4]]){
+        const saved=await downloadVia(page,()=>page.locator(`#import a[href$="/downloads/${file}"]`).click(),'sample');
+        await page.getByTestId('import-file').setInputFiles(saved.path);
+        await page.getByTestId('import-file-state').waitFor();
+        await page.getByTestId('run-import').click();
+        await activity(page,`"acceptedRows": ${accepted}`);
+      }
+      step('import',`28 + 4 = ${FOUR_RULES.records} packaging records from the downloaded files`);
+      await snap(page,'import');
+      await context.close();
+    }
+
+    // 3. evidence: one declaration per supplier, scanned, then accepted
+    let suppliers;
+    {
+      const {context,page}=await open('evidence_contributor');
+      await page.getByTestId('load-requirements').click();
+      await page.getByTestId('requirement').locator('option').nth(1).waitFor({state:'attached',timeout:20000});
+      const options=await page.getByTestId('requirement').locator('option').evaluateAll((nodes)=>nodes.filter((node)=>node.value).map((node)=>({value:node.value,text:node.textContent.trim()})));
+      const bySupplier=new Map();
+      for(const option of options){const supplier=option.text.split('·')[1]?.trim();if(supplier&&!bySupplier.has(supplier))bySupplier.set(supplier,option);}
+      suppliers=bySupplier.size;
+      assert.equal(suppliers,4,'four suppliers owe a declaration');
+      for(const [supplier,option] of bySupplier){
+        await page.getByTestId('requirement').selectOption(option.value);
+        await page.getByTestId('evidence-file').setInputFiles({name:`declaration-${supplier}.pdf`,mimeType:'application/pdf',buffer:Buffer.from(`%PDF-1.4\nSynthetic declaration ${supplier}\n`)});
+        await page.getByTestId('upload-evidence').click();
+        await activity(page,'"scanStatus"');
+        if(scanNext){const processed=await scanNext();assert.equal(processed.scanStatus,'clean');}
+      }
+      await context.close();
+    }
+    {
+      const {context,page}=await open('evidence_reviewer');
+      await page.getByTestId('refresh-evidence').click();
+      await page.waitForFunction((count)=>document.querySelectorAll('[data-testid^="accept-"]').length>=count,suppliers,{timeout:remote?180000:30000});
+      for(const id of await page.locator('[data-testid^="accept-"]').evaluateAll((nodes)=>nodes.map((node)=>node.getAttribute('data-testid')))){
+        await page.getByTestId(id).click();
+        await activity(page,'"reviewStatus": "accepted"');
+      }
+      step('evidence',`${suppliers} declarations uploaded, scanned and accepted`);
+      await snap(page,'evidence');
+      await context.close();
+    }
+
+    // 4. assess, be refused the freeze, read the way to every gap
+    const manager=await open('compliance_manager');
+    const mp=manager.page;
+    await mp.getByTestId('run-assessment').click();
+    await activity(mp,`"PASS": ${FOUR_RULES.first.PASS}`,300000);
+    for(const key of ['FAIL','UNKNOWN','NOT_APPLICABLE']) assert.ok((await mp.getByTestId('activity').textContent()).includes(`"${key}": ${FOUR_RULES.first[key]}`),`first assessment ${key}`);
+    step('assessment',`${FOUR_RULES.first.PASS} / ${FOUR_RULES.first.FAIL} / ${FOUR_RULES.first.UNKNOWN} / ${FOUR_RULES.first.NOT_APPLICABLE}`);
+    await mp.getByTestId('freeze').click();
+    await mp.getByTestId('readiness').waitFor({timeout:30000});
+    assert.equal(await mp.getByTestId('readiness-gaps').locator('tbody tr').count(),FOUR_RULES.gaps.length,'the refusal lists every open gap');
+    await snap(mp,'freeze-refused');
+    const jumps=mp.getByTestId('readiness-gaps').locator('a');
+    assert.equal(await jumps.count(),FOUR_RULES.gaps.length,'every gap of the refusal has a jump');
+    await mp.getByTestId('load-gaps').click();
+    await mp.waitForFunction((n)=>document.querySelectorAll('#gaps tbody tr').length>=n,FOUR_RULES.gaps.length,{timeout:20000});
+    const gapRows=await mp.locator('#gaps tbody tr').evaluateAll((rows)=>rows.map((row)=>({id:row.id,text:row.textContent})));
+    // Every gap has a link that leads to the place that closes it, and the link of the refusal reaches the gap row.
+    for(const gap of FOUR_RULES.gaps){
+      const row=gapRows.find((item)=>item.text.includes(gap.id)&&item.text.includes(gap.rule));
+      assert.ok(row,`${gap.id} ${gap.rule} is a row of the gaps table`);
+      const fix=await mp.locator(`#${row.id} [data-testid^="gap-fix-"]`).evaluateAll((nodes)=>nodes.map((node)=>node.textContent.trim()));
+      assert.ok(fix.length>0&&fix.join('').length>0,`${gap.id} ${gap.rule} has a way forward on its row`);
+      const expected=gap.way==='masterData'?'-masterdata':'-remediate';
+      assert.ok(await mp.locator(`#${row.id} [data-testid$="${expected}"]`).count()>0,`${gap.id} ${gap.rule}: link ${expected}`);
+    }
+    step('freeze refused',`readiness lists ${FOUR_RULES.gaps.length} gaps, each row links to where it is closed`);
+
+    // 5. the recycled-content gaps: remediate on the gaps step
+    const autoClosed=[];
+    const closeGap=async(page,gap)=>{
+      const row=(await page.locator('#gaps tbody tr').evaluateAll((rows)=>rows.map((r)=>({id:r.id,text:r.textContent})))).find((item)=>item.text.includes(gap.id)&&item.text.includes(gap.rule));
+      assert.ok(row,`${gap.id} ${gap.rule} is a row of the gaps table`);
+      const key=row.id.replace(/^gap-/u,'');
+      // A master data update answered with "reassess" re-evaluates the packaging itself, so a gap the new figures settle is already closed
+      // and its row has no assign button. That is the intended outcome of the decision, not a skipped step; anything else must be closable.
+      if(await page.getByTestId(`assign-${key}`).count()===0){
+        assert.ok(/closed|zamkni|geschlossen/iu.test(row.text),`${gap.id} ${gap.rule} has no assign button and is not closed: ${row.text.slice(0,200)}`);
+        autoClosed.push(`${gap.id} ${gap.rule}`);
+        return;
+      }
+      await page.getByTestId(`assign-${key}`).click();await activity(page,'"status": "assigned"');
+      await page.getByTestId(`remediate-${key}`).click();await activity(page,'"status": "remediated"');
+      await page.getByTestId(`reassess-${key}`).click();await activity(page,'"outcome": "PASS"');
+    };
+    await mp.getByTestId('remediation-notes').fill('Corrected on the screen by the visitor.');
+    await mp.getByTestId('remediation-recycled').fill('40');
+    for(const gap of FOUR_RULES.gaps.filter((item)=>item.way==='remediate')) await closeGap(mp,gap);
+    step('remediate','recycled content stated on the gaps step');
+
+    // 6. mass and volumes: the master data update, with the correction form (no file, no identifier typed).
+    // The decision of Article 15(4) is saved by a role holding gap:manage. The packaging editor is told so before it fills anything in
+    // (negative control); the compliance manager, whom a visitor of the demonstration can pick, does the update.
+    {
+      const {context,page}=await open('packaging_editor');
+      await page.getByTestId('ex-tab-masterdata').click();
+      await page.getByTestId('ex-master-role').waitFor();
+      assert.equal(await page.getByTestId('ex-master-role').getAttribute('data-may-save'),'no','the packaging editor is told it cannot save the decision');
+      await context.close();
+    }
+    {
+      const {context,page}=await open('compliance_manager');
+      await page.getByTestId('ex-tab-masterdata').click();
+      await page.getByTestId('ex-master-role').waitFor();
+      assert.equal(await page.getByTestId('ex-master-role').getAttribute('data-may-save'),'yes','the compliance manager may save the decision');
+      const figures={'ACME-PKG-007':{mass:'50'},'ACME-PKG-009':{mass:'14.5'},'ACME-PKG-015':{content:'1190'},'ACME-PKG-021':{volume:'2000',content:'1400'}};
+      await page.getByTestId('ex-corr-packaging').locator('option').nth(1).waitFor({state:'attached',timeout:20000});
+      for(const [id,value] of Object.entries(figures)){
+        await page.getByTestId('ex-corr-packaging').selectOption({value:id});
+        if(value.mass)await page.getByTestId('ex-corr-mass').fill(value.mass);
+        if(value.volume)await page.getByTestId('ex-corr-volume').fill(value.volume);
+        if(value.content)await page.getByTestId('ex-corr-content').fill(value.content);
+        await page.getByTestId('ex-corr-add').click();
+        await page.getByTestId(`ex-corr-remove-${id}`).waitFor();
+      }
+      await page.getByTestId('ex-master-preview').click();
+      await page.getByTestId('ex-master-preview-result').waitFor({timeout:30000});
+      assert.ok(await page.getByTestId('ex-master-differences').locator('tbody tr').count()>=4,'the preview lists the changes before and after');
+      await snap(page,'master-data-preview');
+      // The decision under Article 15(4) is the person's: both answers for every packaging, then the explicit confirmation.
+      const decisionBlocks=await page.locator('[data-testid^="ex-decision-"]').evaluateAll((nodes)=>nodes.map((node)=>node.getAttribute('data-testid').replace('ex-decision-','')).filter((id)=>id&&id!=='all'&&!id.endsWith('-lock')));
+      for(const id of decisionBlocks){
+        await page.getByTestId(`ex-affected-${id}`).selectOption('yes');
+        await page.getByTestId(`ex-reassess-${id}`).selectOption('yes');
+      }
+      await page.getByTestId('ex-master-confirm').check();
+      await page.getByTestId('ex-master-apply').click();
+      await page.getByTestId('ex-master-done').waitFor({timeout:30000});
+      step('master data',`mass and volumes corrected for ${Object.keys(figures).length} packaging records, ${decisionBlocks.length} decisions`);
+      await snap(page,'master-data-done');
+      await context.close();
+    }
+    // 7. the other gaps: assign, remediate, reassess; then freeze, generate, download
+    await mp.getByTestId('load-gaps').click();
+    await mp.waitForFunction(()=>document.querySelectorAll('#gaps tbody tr').length>0,null,{timeout:20000});
+    await mp.getByTestId('remediation-notes').fill('Corrected in the master data update.');
+    for(const gap of FOUR_RULES.gaps.filter((item)=>item.way==='masterData')) await closeGap(mp,gap);
+    step('reassess',`every remaining gap closed; ${autoClosed.length} already closed by the reassessment the update asked for (${autoClosed.join(', ')})`);
+    await mp.getByTestId('freeze').click();
+    await activity(mp,'"status": "READY_FOR_REVIEW"',60000);
+    step('freeze','accepted once no gap is open');
+    await mp.getByTestId('generate').click();
+    await activity(mp,'"artifactType": "zip"',120000);
+    await mp.getByTestId('load-dossiers').click();
+    const downloaded={};
+    for(const type of ['json','pdf','zip','manifest']){
+      const locator=mp.locator(`[data-testid^="download-${type}"]`).first();
+      if(await locator.count()===0)continue;
+      downloaded[type]=await downloadVia(mp,()=>locator.click(),type);
+    }
+    assert.ok(Object.keys(downloaded).length>=3,'the dossier artifacts are downloadable');
+    const digests=new Map();
+    for(const [type,item] of Object.entries(downloaded)){
+      const bytes=await readFile(item.path);
+      assert.ok(bytes.length>0,`${type} is not empty`);
+      digests.set(type,createHash('sha256').update(bytes).digest('hex'));
+    }
+    const manifestFile=downloaded.manifest;
+    if(manifestFile){
+      const manifest=await readFile(manifestFile.path,'utf8');
+      // The zip contains the manifest, so the manifest cannot hold the zip's own digest; json and pdf are the artifacts it vouches for.
+      for(const type of ['json','pdf']) if(digests.has(type)) assert.ok(manifest.includes(digests.get(type)),`the manifest holds the SHA-256 of the downloaded ${type}`);
+    }
+    step('dossier',`generated and downloaded: ${Object.keys(downloaded).join(', ')}`);
+    await snap(mp,'dossier');
+    // No horizontal scroll at the width of a phone and at the width of a desktop, on the screens this walk used.
+    const widths=[];
+    for(const width of [390,1280]){
+      await mp.setViewportSize({width,height:900});
+      for(const id of ['import','exchange','gaps','registers','dossier']){
+        await mp.evaluate((target)=>document.getElementById(target)?.scrollIntoView(),id);
+        const measured=await mp.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));
+        assert.ok(measured.scroll<=measured.client,`no horizontal scroll in #${id} at ${width} px (scrollWidth ${measured.scroll}, clientWidth ${measured.client})`);
+        widths.push(`${width}:${id}:${measured.scroll}/${measured.client}`);
+      }
+    }
+    step('width',`no horizontal scroll: ${widths.join(' ')}`);
+    await manager.context.close();
+    assert.deepEqual(errors,[],'no page error during the walk');
+    const reportPath=resolve(walkRoot,'demo-visitor-report.json');
+    await writeFile(reportPath,`${JSON.stringify({locale,remote:remote||null,steps,figures:FOUR_RULES},null,2)}\n`,'utf8');
+    console.log(`BROWSER_E2E_DEMO_VISITOR_PASS locale=${locale} steps=${steps.length} report=${reportPath}`);
+  }finally{
+    await browser?.close().catch(()=>{});
+    await vite?.close().catch(()=>{});
+    if(apiServer)await new Promise((done)=>{apiServer.closeAllConnections?.();apiServer.close(done);});
+    for(const [label,target] of [['pool',pool],['authPool',authPool],['maintenancePool',maintenancePool],['workerPool',workerPool]]) if(target)await endPool(target,label,30000);
+    await db?.stop().catch(()=>{});
+    await rm(downloadRoot,{recursive:true,force:true}).catch(()=>{});
+  }
+}
+if(process.argv[3]==='demo-visitor'){
+  try{await runDemoVisitorWalk();process.exit(0);}
+  catch(error){console.error(`BROWSER_E2E_DEMO_VISITOR_FAIL ${error?.stack||error}`);process.exit(1);}
+}
 const database=await startTestDatabase('browser-e2e');
 let pool;
 let workerPool;
@@ -186,9 +493,13 @@ try{
   // corrected recycled content are stated here for the same reason a user has to state them: they are
   // written to the packaging record, to the audit chain and to the dossier.
   await page.getByTestId('remediation-notes').fill('Supplier confirmed the corrected recycled content.');
-  await page.getByTestId('remediation-recycled').fill('40');
   await page.getByTestId('load-gaps').click();
   await waitActivity('"items"');
+  // The recycled-content field is offered only when a loaded gap belongs to a rule that reads the stored percentage
+  // (OPENPPWR-DEMO-RC here), so it exists after the gaps are loaded and not before. Asserting it, then filling it, keeps the
+  // scenario honest: if the field were not offered for this gap the journey would stop here instead of timing out later.
+  await page.getByTestId('remediation-recycled').waitFor({state:'visible'});
+  await page.getByTestId('remediation-recycled').fill('40');
   const gapResponse=await apiJson('/v1/gaps',{headers:{authorization:`Bearer ${identities.compliance_manager.token}`}});
   const blocking=gapResponse.body.items.filter((gap)=>gap.status!=='closed');
   assert.equal(blocking.length,2);
@@ -318,8 +629,8 @@ try{
   await assertTable({page,locale,section:'evidence',columns:EVIDENCE_COLUMNS,where:`step 03 evidence (${locale})`,expectedRows:auditorEvidence});
   await page.getByTestId('load-gaps').click();
   const auditorGaps=(await apiJson('/v1/gaps?limit=100&offset=0',{headers:auditorHeaders})).body;
-  await waitForTableShape(page,'gaps',GAP_COLUMNS,auditorGaps.items.length);
-  await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,where:`step 05 gaps (${locale})`,expectedRows:auditorGaps.items});
+  await waitForTableShape(page,'gaps',GAP_COLUMNS,auditorGaps.items.length,GAP_EXTRA_HEADERS);
+  await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,extraHeaders:GAP_EXTRA_HEADERS,where:`step 05 gaps (${locale})`,expectedRows:auditorGaps.items});
   // No total is known for gaps — the route reports `hasMore` and no count — so the line states what is
   // shown rather than inventing a denominator.
   await assertCountLine({page,locale,name:'gaps',shown:auditorGaps.items.length,total:undefined,hasMore:auditorGaps.hasMore,where:`step 05 gaps (${locale})`});
@@ -424,8 +735,8 @@ try{
     await assertEmptyState({page,locale,...EMPTY_STATES.find((state)=>state.name==='gaps'),where:`supplier user gaps (${locale})`});
     gapScope={shown:0,withheld:foreignGaps.length,statedAs:'empty'};
   }else{
-    await waitForTableShape(page,'gaps',GAP_COLUMNS,ownGaps.length);
-    const supplierGapTable=await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,where:`supplier user gaps (${locale})`,expectedRows:ownGaps});
+    await waitForTableShape(page,'gaps',GAP_COLUMNS,ownGaps.length,GAP_EXTRA_HEADERS);
+    const supplierGapTable=await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,extraHeaders:GAP_EXTRA_HEADERS,where:`supplier user gaps (${locale})`,expectedRows:ownGaps});
     gapScope={...assertNarrowedView({shown:supplierGapTable.rows.map((cells)=>cells[0].text),permitted:[...ownPackaging],
       all:auditorGaps.items.map((gap)=>gap.packaging_id),label:'gap',where:`supplier user (${locale})`}),statedAs:'table'};
   }

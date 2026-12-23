@@ -33,6 +33,8 @@ const { createPool, migrate, tokenHash } = await import('@openppwr/database');
 const { createAcmeValidJsonImport } = await import('@openppwr/testing');
 const { VerdictStubScanner, processNextScanJob } = await import('@openppwr/worker');
 const { createApp, createVerifiedContext } = await import('../../apps/api/src/app.mjs');
+const { ROUTE_MODULES } = await import('../../apps/api/src/route-modules.mjs');
+const { createSupplierAccessRoutes } = await import('../../apps/api/src/supplier-access-service.mjs');
 const { startTestDatabase } = await import('../testing/embedded-postgres.mjs');
 
 const SUPPLIER_A = 'ACME-SUP-001';
@@ -67,6 +69,8 @@ function expectPresent(name, items, identifier, key = 'id') {
 let database;
 let pool;
 let workerPool;
+let authPool;
+let maintenancePool;
 let server;
 let baseUrl;
 // This gate's own try/finally had no catch: an exception thrown anywhere in the matrix — before any
@@ -92,7 +96,13 @@ try {
   const storageRoot = resolve('.runtime-test', `supplier-isolation-${randomUUID()}`);
   // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
   process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
-  const app = createApp({ pool, bootstrapToken, storageRoot });
+  // The route modules are mounted as the product mounts them. This gate built the application without them, so every register added
+  // through a module (bulk, EPR, master data, re-use) was outside the matrix because it was not served at all.
+  authPool = createPool(database.authUrl);
+  maintenancePool = createPool(database.maintenanceUrl);
+  const app = createApp({ pool, authPool, maintenancePool, bootstrapToken, storageRoot, routeModules: [...ROUTE_MODULES, createSupplierAccessRoutes({ credentialPool: authPool })] });
+  const routeTable = [];
+  for (const layer of (app.router || app._router).stack) if (layer.route) for (const method of Object.keys(layer.route.methods)) routeTable.push({ method: method.toUpperCase(), path: layer.route.path });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
@@ -184,9 +194,12 @@ try {
   const assessed = await call('/v1/assessments/run', { method: 'POST', token: identities.compliance_manager.token, body: JSON.stringify({}) });
   assert.equal(assessed.response.status, 201, `assessment run failed: ${JSON.stringify(assessed.body)}`);
 
-  // Which packaging records belong to which supplier — the same definition the API uses for `read-own`.
+  // Which packaging records belong to which supplier — the same definition the API uses for `read-own` since the decision of
+  // 2026-12-22: the packaging a supplier SUPPLIES (`packaging.supplier_id`). A supplier that only provides a component of a
+  // packaging holds requirements and files for it but owns no results or gaps of it. Before the decision this was derived from the
+  // evidence requirements, which is wider, and the leak check below would flag the narrower and correct answer as a failure.
   const packagingOf = async (supplierId) => {
-    const result = await database.admin.query('SELECT DISTINCT packaging_id FROM evidence_requirements WHERE tenant_id=$1 AND supplier_id=$2', [tenantId, supplierId]);
+    const result = await database.admin.query('SELECT id AS packaging_id FROM packaging WHERE tenant_id=$1 AND supplier_id=$2', [tenantId, supplierId]);
     return new Set(result.rows.map((row) => row.packaging_id));
   };
   const packagingA = await packagingOf(SUPPLIER_A);
@@ -357,6 +370,47 @@ try {
     record('supplier B is scoped as well as supplier A', bForeign.length ? `${bForeign.length} foreign rows` : `${supplierBEvidence.length} rows, all ${SUPPLIER_B}`, bForeign.length === 0);
   }
 
+  // 5. route census — every route of the application, asked as supplier A.
+  //
+  // The matrix above names the routes a supplier is known to reach. A route added afterwards is in none of its lists, so the question
+  // "can a supplier reach it" went unasked for every register of the second coverage round. The route table is read from the
+  // application, each route is called with the supplier's credential (own packaging where a packaging is named, an identifier that
+  // exists nowhere otherwise), and the set of answers that are not a refusal is compared with the set the product intends:
+  // a supplier reads its own requirements, evidence, results and gaps, uploads evidence, and holds a session. Anything else that
+  // answers is a finding, and so is an intended route that stops answering (the refusals above would then prove nothing).
+  {
+    const intended = new Set([
+      'GET /v1/session', 'GET /v1/version', 'GET /v1/evidence-requirements', 'GET /v1/evidence', 'GET /v1/assessments', 'GET /v1/gaps',
+      'GET /v1/evidence/:id/download', 'POST /v1/evidence',
+      // The static role-to-permission table, the same for every caller; and the list of exports, which for a supplier names only the
+      // resources scoped to it (asserted below).
+      'GET /v1/permissions', 'GET /v1/bulk/exports',
+    ]);
+    const skipped = (route) => /^\/health/u.test(route.path) || ['/v1/login', '/v1/logout', '/v1/bootstrap'].includes(route.path) || route.path.startsWith('/v1/demo/');
+    const ownPackaging = [...packagingA][0];
+    const guessed = randomUUID();
+    const fillPath = (path) => path.replace(/:id\b/gu, path.startsWith('/v1/packaging/') ? ownPackaging : guessed).replace(/:\w+/gu, guessed);
+    const reachable = [];
+    const probed = [];
+    for (const route of routeTable.filter((candidate) => candidate.path.startsWith('/v1/') && !skipped(candidate))) {
+      await database.admin.query('DELETE FROM rate_limit_buckets');
+      const body = route.method === 'GET' || route.method === 'HEAD' ? undefined : '{}';
+      const result = await call(fillPath(route.path), { method: route.method, token: supplierA.token, body });
+      probed.push(`${route.method} ${route.path}`);
+      if (result.response.status < 300 || result.response.status >= 500) reachable.push(`${route.method} ${route.path} -> ${result.response.status}`);
+    }
+    const unexpected = reachable.filter((entry) => !intended.has(entry.split(' -> ')[0]));
+    record('route census: no route outside the intended set answers a supplier with success or a server error', unexpected.length ? unexpected.join('; ') : `${probed.length} routes asked, ${reachable.length} answered, all intended`, unexpected.length === 0);
+    const silent = [...intended].filter((entry) => !probed.includes(entry));
+    record('route census: every intended supplier route exists in the application', silent.length ? silent.join('; ') : `${intended.size} intended routes found`, silent.length === 0);
+    record('route census: the census covers the application', `${probed.length} of ${routeTable.length} routes asked`, probed.length > 200);
+    const exportList = await call('/v1/bulk/exports', { token: supplierA.token });
+    const unscoped = (exportList.body?.items || []).filter((item) => item.scopedToSupplier !== true);
+    record('route census: the export list a supplier receives names only resources scoped to suppliers', unscoped.length ? unscoped.map((item) => item.resource).join(', ') : `${(exportList.body?.items || []).length} resources, all scoped`, exportList.response.status === 200 && unscoped.length === 0);
+    console.log(`ROUTE_CENSUS asked=${probed.length} answered=${reachable.length}`);
+    for (const entry of reachable) console.log(`  answered: ${entry}`);
+  }
+
   await mkdir(outputRoot, { recursive: true });
   const report = {
     gate: failures.length ? 'SUPPLIER_ISOLATION_SAME_TENANT_FAIL' : 'SUPPLIER_ISOLATION_SAME_TENANT_PASS',
@@ -397,6 +451,8 @@ try {
   await closeServer(server, 'supplier-isolation-server', 15_000);
   await endPool(pool, 'supplier-isolation-pool', 15_000);
   await endPool(workerPool, 'supplier-isolation-worker-pool', 15_000);
+  await endPool(authPool, 'supplier-isolation-auth-pool', 15_000);
+  await endPool(maintenancePool, 'supplier-isolation-maintenance-pool', 15_000);
   await boundedStep('supplier-isolation-database', () => database?.stop(), 60_000);
   if (crashed) {
     console.error(`SUPPLIER_ISOLATION_SAME_TENANT_CRASH ${crashed?.stack || crashed}`);

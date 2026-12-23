@@ -109,7 +109,9 @@ async function executeReferenceRun(runNumber) {
     for(const gap of blocking){
       const assigned=await jsonRequest(`/v1/gaps/${gap.id}/assign`,{method:'POST',headers:auth('compliance_manager'),body:JSON.stringify({ownerId:identities.compliance_manager.id})});
       assert.equal(assigned.body.status,'assigned');
-      const remediated=await jsonRequest(`/v1/gaps/${gap.id}/remediate`,{method:'POST',headers:auth('compliance_manager'),body:JSON.stringify({notes:'Synthetic remediation',evidenceIds:[supplier2.body.id],packagingPatch:{recycledContentPct:40}})});
+      // Remediation evidence must be accepted, clean and belong to the packaging of the gap, so the file is looked up per gap.
+      const ownEvidence=await database.admin.query("SELECT f.id FROM evidence_files f JOIN evidence_requirements r ON r.tenant_id=f.tenant_id AND r.id=f.requirement_id WHERE f.tenant_id=$1 AND r.packaging_id=$2 AND f.scan_status='clean' AND f.review_status='accepted' ORDER BY f.id LIMIT 1",[tenantId,gap.packaging_id]);
+      const remediated=await jsonRequest(`/v1/gaps/${gap.id}/remediate`,{method:'POST',headers:auth('compliance_manager'),body:JSON.stringify({notes:'Synthetic remediation',evidenceIds:ownEvidence.rows.map((row)=>row.id),packagingPatch:{recycledContentPct:40}})});
       assert.equal(remediated.body.status,'remediated');
       const reassessed=await jsonRequest(`/v1/gaps/${gap.id}/reassess`,{method:'POST',headers:{authorization:`Bearer ${identities.compliance_manager.token}`}});
       assert.equal(reassessed.body.results[0].outcome,'PASS');

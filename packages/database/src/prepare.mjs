@@ -12,7 +12,9 @@ const { Client }=pg;
 //
 // `openppwr_app` serves requests. `openppwr_auth` verifies a credential and issues a session.
 // `openppwr_maintenance` resets a demonstration deployment. `openppwr_rotation` replaces one identity's
-// bearer credential and does nothing else (migration 035).
+// bearer credential and does nothing else (migration 035). `openppwr_supplier_access` creates, blocks and renews the
+// accounts of one supplier and does nothing else (migration 075); it is a principal of its own so that the rotation
+// role keeps exactly one function.
 //
 // Auth and maintenance are optional. A deployment holding real data wants neither password sign-in nor a
 // reset, and absent means the capability does not exist rather than that it is available with a default.
@@ -31,6 +33,9 @@ const PRINCIPALS=Object.freeze([
   // would put the retention state machine back in whichever role the worker fell back to.
   {role:'openppwr_worker',variable:'OPENPPWR_WORKER_DATABASE_PASSWORD',required:true},
   {role:'openppwr_rotation',variable:'OPENPPWR_ROTATION_DATABASE_PASSWORD',required:false},
+  // Optional and retired when absent, like rotation: a deployment that sets no password has no supplier accounts
+  // to administer through the product, and the credential cannot log in.
+  {role:'openppwr_supplier_access',variable:'OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD',required:false},
 ]);
 
 const MINIMUM_PASSWORD_LENGTH=32;

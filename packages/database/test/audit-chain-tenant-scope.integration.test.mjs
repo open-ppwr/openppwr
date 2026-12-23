@@ -399,7 +399,7 @@ test('upgrading a database whose chains were already grafted neither repairs nor
 // 4. The seam the fix is built on
 
 test('no runtime principal can ask for a chain head, and no function links without one', async () => {
-  for (const role of ['public', 'openppwr_app', 'openppwr_auth', 'openppwr_worker', 'openppwr_maintenance', 'openppwr_rotation']) {
+  for (const role of ['public', 'openppwr_app', 'openppwr_auth', 'openppwr_worker', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access']) {
     const held = (await database.admin.query(
       `SELECT has_function_privilege($1,'openppwr_audit_chain_head(uuid)','EXECUTE') AS ok`, [role])).rows[0].ok;
     assert.equal(held, false, `${role} can read an arbitrary tenant's chain head`);

@@ -23,6 +23,13 @@ COPY scripts/validation/syntax-check.mjs scripts/validation/syntax-check.mjs
 # The web build generates the downloadable ACME samples from the deterministic generator, so the
 # generator must exist in the build context. Without it `npm run build` fails at the web workspace.
 COPY scripts/acme ./scripts/acme
+# The web build offers the K1 rule package as a download (apps/web/scripts/export-rule-package.mjs copies it from
+# docs/examples). It must be in the build context before the build, and a missing file must stop the build rather
+# than ship a download link that answers 404.
+COPY docs/examples/ppwr-k1-rule-package.json ./docs/examples/ppwr-k1-rule-package.json
+# The demonstration package is offered beside it, under the same rule.
+COPY docs/examples/demonstration-rule-package.json ./docs/examples/demonstration-rule-package.json
+ENV OPENPPWR_REQUIRE_RULE_PACKAGE=1
 RUN npm run build
 RUN npm prune --omit=dev
 RUN mkdir -p /runtime-data/evidence
@@ -60,7 +67,7 @@ COPY --from=nodejs /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
 COPY --from=nodejs /usr/lib/libstdc++.so.6 /usr/lib/libstdc++.so.6
 COPY --from=nodejs /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s.so.1
 COPY --from=nodejs /usr/local/bin/node /nodejs/bin/node
-ARG OPENPPWR_VERSION=1.2.0
+ARG OPENPPWR_VERSION=1.3.0
 ARG OPENPPWR_REVISION=unknown
 ARG OPENPPWR_BUILD_TIMESTAMP=unknown
 ARG OPENPPWR_RELEASE_CHANNEL=private-release-candidate

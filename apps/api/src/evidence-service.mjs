@@ -256,7 +256,24 @@ export async function removeEvidenceStorageKey(storageRoot, tenantId, storageKey
   }
 }
 
-export async function receiveEvidenceUpload(request, { pool, identity, storageRoot }) {
+// `subject` is `{ packagingId }` or `{ operatorId }` for a document delivered straight to a packaging or an operator (migration 087):
+// the multipart fields are then `documentKind` (capitals) and `description` instead of the requirement, and the file has no
+// supplier. A supplier account does not upload this way; it answers as an unknown resource.
+//
+// An expiry is an ISO 8601 date or date-time; anything the database would refuse is refused here, with the field named. A day that
+// the calendar does not have (30 February) is parsed by JavaScript as the next month and refused by the database, so it is checked.
+export function isValidExpiry(value) {
+  const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/u.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = match.slice(1, 4).map(Number);
+  const calendar = new Date(Date.UTC(2000, 0, 1));
+  calendar.setUTCFullYear(year, month - 1, day);
+  if (year < 1 || calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return false;
+  return !Number.isNaN(Date.parse(value.replace(' ', 'T')));
+}
+const DOCUMENT_KIND_PATTERN = /^[A-Z][A-Z0-9_]{2,63}$/u;
+export async function receiveEvidenceUpload(request, { pool, identity, storageRoot, subject = null }) {
+  if (subject && identity.role === 'supplier_user') throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
   if (!request.headers['content-type']?.startsWith('multipart/form-data')) throw uploadError('EVIDENCE_MULTIPART_REQUIRED', 'Multipart upload is required.', 415);
   const root = resolve(storageRoot);
   const temporaryId = randomUUID();
@@ -352,12 +369,42 @@ export async function receiveEvidenceUpload(request, { pool, identity, storageRo
     finalTarget = final.target;
     await chmod(final.target, 0o600).catch(() => {});
     const sha256 = digest.digest('hex');
+    // R2b-05: an expiry that is not a date is the caller's mistake (400 naming the field), not a database error (500).
+    if (fields.expiresAt !== undefined && fields.expiresAt !== '' && !isValidExpiry(fields.expiresAt)) throw uploadError('EVIDENCE_EXPIRES_AT_INVALID', 'Field "expiresAt" is not a date (ISO 8601, for example 2027-06-30 or 2027-06-30T12:00:00Z).', 400);
+    if (subject) {
+      if (typeof fields.documentKind !== 'string' || !DOCUMENT_KIND_PATTERN.test(fields.documentKind)) throw uploadError('DOCUMENT_KIND_INVALID', 'documentKind must be 3 to 64 characters: capital letters, digits and underscore, starting with a letter.');
+      if (fields.description !== undefined && (typeof fields.description !== 'string' || fields.description.length > 200)) throw uploadError('DOCUMENT_DESCRIPTION_INVALID', 'description must be at most 200 characters.');
+    }
     return await withTenantTransaction(pool, identity, async (client) => {
+      if (subject) {
+        const exists = subject.packagingId !== undefined
+          ? await client.query('SELECT 1 FROM packaging WHERE id=$1', [subject.packagingId])
+          : await client.query('SELECT 1 FROM economic_operators WHERE id=$1', [subject.operatorId]);
+        if (!exists.rowCount) throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+        // R2b-06: the next version is read under a lock of its own series, so two uploads at once cannot take the same number.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`evidence-version:${identity.tenantId}:${subject.packagingId ?? subject.operatorId}:${fields.documentKind}`]);
+        const version = subject.packagingId !== undefined
+          ? await client.query('SELECT coalesce(max(version),0)::int + 1 AS next FROM evidence_files WHERE packaging_id=$1 AND document_kind=$2', [subject.packagingId, fields.documentKind])
+          : await client.query('SELECT coalesce(max(version),0)::int + 1 AS next FROM evidence_files WHERE operator_id=$1 AND document_kind=$2', [subject.operatorId, fields.documentKind]);
+        await client.query(
+          `INSERT INTO evidence_files (tenant_id,id,requirement_id,supplier_id,evidence_type,version,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,uploaded_by,expires_at,packaging_id,operator_id,document_kind,document_description)
+           VALUES ($1,$2,NULL,NULL,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending',$12,$13,$14,$15,$3,$16)`,
+          [identity.tenantId,evidenceId,fields.documentKind,version.rows[0].next,fileInfo.filename,filename.normalized,declaredMime,filename.expectedMime,byteCount,sha256,`${identity.tenantId}/quarantine/${finalName}`,identity.actorId,fields.expiresAt || null,subject.packagingId ?? null,subject.operatorId ?? null,fields.description || null],
+        );
+        const jobId = randomUUID();
+        await client.query(`INSERT INTO scan_jobs (tenant_id,id,evidence_id) VALUES ($1,$2,$3)`, [identity.tenantId,jobId,evidenceId]);
+        await appendAudit(client, { tenantId: identity.tenantId, actorId: identity.actorId, action: 'evidence.quarantined', entityType: 'evidence', entityId: evidenceId, payload: { documentKind: fields.documentKind, ...(subject.packagingId !== undefined ? { packagingId: subject.packagingId } : { operatorId: subject.operatorId }), sha256, sizeBytes: byteCount } });
+        return { id: evidenceId, scanStatus: 'pending', reviewStatus: 'pending', sha256, sizeBytes: byteCount, jobId, documentKind: fields.documentKind, version: version.rows[0].next };
+      }
       const requirement = await client.query('SELECT * FROM evidence_requirements WHERE id=$1', [fields.requirementId]);
       if (!requirement.rowCount) throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
       const expected = requirement.rows[0];
+      // A requirement superseded by a master data update (the packaging changed supplier) takes no more files. Answered as an
+      // unknown requirement is, so the old supplier learns nothing about what happened to the packaging.
+      if (expected.status === 'superseded') throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
       if (expected.supplier_id !== fields.supplierId || expected.evidence_type !== fields.evidenceType) throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
       if (identity.role === 'supplier_user' && identity.supplierId !== fields.supplierId) throw uploadError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`evidence-version:${identity.tenantId}:${fields.requirementId}`]);
       const version = await client.query('SELECT coalesce(max(version),0)::int + 1 AS next FROM evidence_files WHERE requirement_id=$1', [fields.requirementId]);
       await client.query(
         `INSERT INTO evidence_files (tenant_id,id,requirement_id,supplier_id,evidence_type,version,original_filename,normalized_filename,declared_mime,detected_mime,size_bytes,sha256,storage_key,scan_status,uploaded_by,expires_at)

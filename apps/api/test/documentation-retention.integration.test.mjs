@@ -289,3 +289,13 @@ test('every new table forces row-level security and grants the runtime role SELE
     assert.equal(publicRead, false, `PUBLIC must not read ${table}`);
   }
 });
+
+test('Articles 15(3) and 18(7): the runtime role cannot delete the documentation or the declaration before the end of the retention period (a control, not a rule)', async () => {
+  const id = await seedDocumentation('PKG-3', { reusability: 'reusable', placedOn: '2026-03-15', version: 3 });
+  await assert.rejects(asTenant((client) => client.query(`DELETE FROM technical_documentation WHERE id = $1`, [id])), refusedWith(INSUFFICIENT_PRIVILEGE));
+  await assert.rejects(asTenant((client) => client.query(`DELETE FROM eu_declarations_of_conformity WHERE tenant_id = $1`, [tenantId])), refusedWith(INSUFFICIENT_PRIVILEGE));
+  await assert.rejects(asTenant((client) => client.query(`TRUNCATE technical_documentation`)), refusedWith(INSUFFICIENT_PRIVILEGE));
+  // Control: the row is still there, so the refusals above are not an empty table answering nothing.
+  assert.equal(await retainUntil(id), '2036-03-15');
+  assert.equal((await database.admin.query(`SELECT has_table_privilege('openppwr_app', 'technical_documentation', 'DELETE') AS d`)).rows[0].d, false);
+});

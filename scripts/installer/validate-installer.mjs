@@ -106,6 +106,7 @@ try{
     // absent, so a missing line would not fail loudly anywhere else — it would simply mean an operator
     // discovers, at the worst possible moment, that recovery is not available.
     assert.ok(keys.includes('OPENPPWR_ROTATION_DATABASE_PASSWORD'),`${profile.name} is missing the credential-rotation principal`);
+    assert.ok(keys.includes('OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD'),`${profile.name} is missing the supplier-access principal`);
     assert.equal(new Set(keys).size,keys.length,`${profile.name} assigns a key twice`);
 
     const privileged=['OPENPPWR_AUTH_DATABASE_PASSWORD','OPENPPWR_MAINTENANCE_DATABASE_PASSWORD'];

@@ -137,7 +137,9 @@ test('an unknown deadline class is refused rather than treated as the default', 
 // The checkout bound, and the reason it ships unset. `max` is 10, so the eleventh caller is not stuck — it
 // is queued. Both halves are asserted because the second is the argument for the default.
 test('the checkout deadline bounds waiting for a connection, and its absence lets a caller queue', async () => {
-  configure({ OPENPPWR_DB_CHECKOUT_TIMEOUT_MS: '200' });
+  // The bound covers opening a connection as well as waiting for one. 200 ms failed on a busy machine while the ten were still being
+  // opened; three seconds leaves room for that, and the eleventh caller is refused all the same.
+  configure({ OPENPPWR_DB_CHECKOUT_TIMEOUT_MS: '3000' });
   const bounded = createPool(database.runtimeUrl);
   const held = [];
   try {

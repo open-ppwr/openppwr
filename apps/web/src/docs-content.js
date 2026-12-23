@@ -19,8 +19,10 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '1.2.0';
+export const DOCS_LAST_VALIDATED = '1.3.0';
 
+import { fourRulesBlocks } from './demo-four-rules-copy.js';
+import { RELEASE } from './release-info.js';
 const p = (text) => ({ kind: 'p', text });
 const ul = (items) => ({ kind: 'ul', items });
 const code = (text) => ({ kind: 'code', text });
@@ -35,10 +37,10 @@ export const DOCS_PAGES = [
     prerequisites: ['Debian 13 x86_64, or any host with Docker and Docker Compose', 'Root or sudo', 'A PostgreSQL-capable volume with room for evidence files', 'The extracted release tree: the image is built from it, not pulled'],
     body: [
       h('Build the image first'),
-      p('No OpenPPWR image has been published to any registry. The registry reference in openppwr.env.example describes the form the value takes once publication happens; it is not something you can pull today, and a deployment started against it fails on the pull rather than on anything you did. Build the image from the release tree and point OPENPPWR_IMAGE at the tag you built.'),
+      p('Release images are published as ghcr.io/open-ppwr/openppwr, with the version as the tag. You can pull one, or build the image from the release tree and point OPENPPWR_IMAGE at the tag you built.'),
       h('Steps'),
       p('Build the image, copy the environment template, and replace every REPLACE_WITH_64_HEX_CHARACTERS value with a distinct random value; reusing one across two variables gives two different trust boundaries the same secret. Set OPENPPWR_IMAGE to the tag you have just built. Leave OPENPPWR_WORKER_TOKEN as it is: the worker credential does not exist until bootstrap has issued it.'),
-      code('docker build -t openppwr:1.2.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
+      code('docker build -t openppwr:1.3.0 .\ncp deploy/community/openppwr.env.example deploy/community/openppwr.env\nchmod 600 deploy/community/openppwr.env\nopenssl rand -hex 32   # run once per secret'),
       p('Start everything except the worker. Starting the whole stack in one command also starts the worker, and the worker has no credential yet: the template ships REPLACE_AFTER_BOOTSTRAP, which is a published placeholder and is refused at startup rather than accepted. Under restart: unless-stopped that is a restart loop, not a container on its way to healthy.'),
       code('docker compose --env-file deploy/community/openppwr.env -f deploy/community/docker-compose.yml up -d postgres clamav migrate api web'),
       h('Bootstrap, then start the worker'),
@@ -56,7 +58,7 @@ export const DOCS_PAGES = [
       p('The bind address defaults to loopback deliberately. Publishing the port directly to the internet places an unauthenticated surface in front of the API; put a reverse proxy and an access control in front of it first.'),
       h('Troubleshooting'),
       ul([
-        'An image pull error means OPENPPWR_IMAGE still names a registry reference. Nothing has been published; build the image locally and name the tag you built.',
+        'An image pull error means OPENPPWR_IMAGE names a tag that is not published, or the registry cannot be reached. Name a published release tag, or build the image locally and name the tag you built.',
         'clamav takes several minutes to load signatures on first start and reports unhealthy until it has. Evidence scanning fails closed during that window, which is correct behaviour, not a defect.',
         'A worker that restarts in a loop still carries REPLACE_AFTER_BOOTSTRAP, or a token bootstrap did not issue. The refusal names the variable and never prints the value.',
         'The Debian 13 installer runs this whole sequence, including bootstrap and the sample catalogue, as its own subcommands. It is the shorter path if the host is Debian 13.',
@@ -155,6 +157,7 @@ export const DOCS_PAGES = [
         'OPENPPWR_AUTH_DATABASE_PASSWORD — the role that verifies a password and issues a session. Demonstration profile only. OPENPPWR_DEMO_LOGIN=true without it is fatal at startup: the API refuses to serve a sign-in it cannot perform.',
         'OPENPPWR_MAINTENANCE_DATABASE_PASSWORD — the role that resets the demonstration environment. Demonstration profile only; a deployment holding real data never loads it.',
         'OPENPPWR_ROTATION_DATABASE_PASSWORD — the one privileged principal a deployment holding real data is meant to set. It holds EXECUTE on the credential-rotation function and nothing else, which is what makes POST /v1/identities/{id}/rotate-credential available in production. Leave it unset and a leaked bearer token can only be replaced from the host.',
+        'OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD — optional. The password of the database role openppwr_supplier_access, which holds the three functions that create, block and renew supplier accounts and nothing else. Leave it unset and the supplier account routes answer 404.',
       ]),
       h('Demonstration sign-in'),
       ul([
@@ -309,6 +312,7 @@ export const DOCS_PAGES = [
       p('On the 28 records bootstrap-acme leaves behind, the assessment reads 16 PASS, 1 FAIL, 1 UNKNOWN and 10 NOT APPLICABLE, and 18 PASS, 0 FAIL, 0 UNKNOWN and 10 NOT APPLICABLE once both gaps are remediated and reassessed.'),
       p('On the complete 32-record catalogue — that is, only after acme-import-supplemental.csv has also been imported and the assessment re-run — the same figures are 20 PASS, 1 FAIL, 1 UNKNOWN and 10 NOT APPLICABLE, then 22 PASS, 0 FAIL, 0 UNKNOWN and 10 NOT APPLICABLE. These are the published reference figures.'),
       p('The count of NOT APPLICABLE results does not move between the two, because the records the supplemental file adds are all within the rule scope. The freeze produces four dossier artifacts either way: JSON, PDF, ZIP and a SHA-256 manifest.'),
+      ...fourRulesBlocks('en'),
       h('Resetting'),
       p('The demonstration tenant can be reset from within the workbench. Uploaded files are removed with it.'),
       p('Reset empties the environment. It does not restore the state bootstrap-acme left, and nothing re-seeds it afterwards: bootstrap-acme is a one-time, whole-deployment operation and the API refuses it once a tenant exists. After a reset the environment is rebuilt by hand from the sample files on the Downloads page.'),
@@ -321,6 +325,14 @@ export const DOCS_PAGES = [
       ]),
       p('A real case in the example K1 package: version 2.0.0 of the three PFAS rules carries the condition { id: "food-contact-only", input: "substances.foodContact", operator: "eq", value: true }, because the limits of Article 5(5) of Regulation (EU) 2025/40 concern food-contact packaging. Food contact recorded as false gives NOT_APPLICABLE; not recorded gives UNKNOWN naming substances.foodContact.'),
       p('The crystal glass derogation in the heavy-metals rule works differently and is not an applicability condition. The rule reads a derived input that is true or null and never false. Inside the derogation, or when it is not recorded whether the packaging is crystal glass, the answer is UNKNOWN naming that input, not NOT_APPLICABLE. These results support a review by a qualified person; they are not a legal assessment and do not replace a declaration of conformity.'),
+      h('Installing the K1 rule package (draft)'),
+      p('Status: draft. The K1 rule package (docs/examples/ppwr-k1-rule-package.json) has had no legal review. It is a strong starting point for a compliance programme, not a guarantee of compliance, and it is not installed by default.'),
+      ul([
+        'Download the file from the rules section of the workbench ("Download the K1 rule package (draft)"). The workbench serves the same file the repository ships; there is no second copy.',
+        'Sign in as tenant administrator, the only role that holds rules:manage. In the rules section choose the file with the file picker. The content appears in the box below it, where it can be read before anything is sent.',
+        'Load the package. Then load the rules list to see which rules are in force, and run the assessment again.',
+        'Read each result with its article, its reason and what is missing. A failed or unknown result links to the register or the step where the missing data is recorded.',
+      ]),
       h('Security notes'),
       p('Demonstration accounts share a published password. They may only exist on a deployment holding fictional data.'),
     ],
@@ -363,6 +375,7 @@ export const DOCS_PAGES = [
         'GET /v1/catalog/summary and GET /v1/catalog/{resource}',
         'GET /v1/evidence-requirements, GET /v1/evidence and POST /v1/evidence, POST /v1/evidence/{id}/review',
         'GET /v1/evidence/{id}/download — the stored document, verified against its recorded checksum. Only a document with a clean scan result is served.',
+        'POST /v1/packaging/{id}/documents and POST /v1/economic-operators/{id}/documents — a document delivered straight to a packaging or to an economic operator, with no evidence requirement. The same upload, scan and review as POST /v1/evidence; not available to a supplier account.',
         'POST /v1/assessments/run and GET /v1/assessments — the run, and the paginated history of runs. The response names every rule the run was decided under; where exactly one rule is in force it also reports it at the top level, as before.',
         'GET /v1/rules — every rule version the deployment holds, which of them are in force, and any collision between two versions of one rule.',
         'POST /v1/rule-packages and GET /v1/rule-packages — loading regulatory content, and the record of what was loaded: issuer, jurisdiction, digest and whether a signature verified. Tenant administrator only.',
@@ -555,16 +568,50 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h(RELEASE.version),
+      p("Two reasons. 1.1.1 and 1.2.0 could not generate a dossier while more than one rule was in force, and several rules of the K1 package reported a wrong result. And the register of obligations behind 1.2.0 was too coarse: it joined several duties into one line and left some out. It is a strong baseline to build on. It is not a guarantee of compliance: no lawyer has reviewed the rules or the Polish and German texts."),
+      p("Previous public release: " + RELEASE.previous + ". Schema: migration " + RELEASE.highestMigration + " (" + String(Number(RELEASE.previousMigration) + 1).padStart(3, '0') + " to " + RELEASE.highestMigration + " are new). Licence Apache-2.0. Self-hosted; Debian 13 x86_64 is the supported host and the image is linux/amd64 only."),
+      h('Corrected in ' + RELEASE.version),
+      ul([
+        "A dossier can be generated with any number of rules in force. Every packaging needs a current result for every rule in force, none of them FAIL or UNKNOWN. A refusal lists what is missing. Results of withdrawn rules stay visible and are marked as historical.",
+        "A review cannot be frozen on results that were calculated from data changed since.",
+        "Loading a rule package after packaging was imported creates the missing evidence requirements.",
+        "A record cites only a usable file of its own packaging or operator. Until 1.2.0 a register accepted any stored file, also one that was not scanned, infected, rejected, expired or belonged to another packaging.",
+        "Rule results. Article 5(4) knows the derogations for glass (Decision 2001/171/EC) and for plastic crates and pallets (Decision 2009/292/EC). The rules of Articles 14, 15(4), 15(6), 15(8), 18(3), Annex VII and 7(5)(b) no longer report a failure that no record supports.",
+      ]),
+      h('New in ' + RELEASE.version),
+      ul([
+        "Duties the product did not record before: quantities per Member State and producer registers (Articles 44 to 47), information for end users (Article 55), re-use systems (Articles 26 and 27), refill and take-away duties of premises (Articles 28, 32 and 33), packaging minimisation (Article 10), empty space in sales packaging (Article 24(4)), sector exemptions, and the duties of importers, distributors and authorised representatives that follow from their own role.",
+        "Results you can act on. The screen shows which rule did not pass, why, and opens the register where the missing entry belongs.",
+        "Documents. The declaration of conformity and the technical documentation can be downloaded as PDF and are part of the dossier.",
+        "Work at scale. CSV import with a preview, export, and an update of existing packaging that shows every change before it is saved.",
+        "Supplier accounts. A tenant administrator can give a supplier access to its own evidence requests. The product sends no e-mail.",
+      ]),
+      p("What the product can record and check: the register has one entry per duty, and a duty counts as covered only when data, API, screen and test exist and a rule checks it, or the register states why the text gives no basis for a rule (docs/regulatory/PPWR_COVERAGE.md). Of the duties that can be checked today, 73 of 73 are covered; including the duties that wait for a Commission act, 73 of 104. These numbers cannot be compared with the table of 1.2.0, which used a coarser unit and was too favourable. They describe the product, not its user. Some covered duties rest on a statement of the operator that the product does not verify."),
+      p("What OpenPPWR does not do: it does not certify, does not carry out a conformity assessment and is not legal advice. It does not register producers, does not file reports and does not produce the labels of Article 12. The annual statement of quantities is a working format: the act of Article 44(14) is not adopted and national registers keep their own formats. No third-party security assessment and no external penetration test has been carried out. See docs/release/KNOWN_LIMITATIONS.md."),
+      h('Upgrade note for ' + RELEASE.version),
+      p("For an operator moving an existing self-hosted deployment from " + RELEASE.previous + " to " + RELEASE.version + "."),
+      ul([
+        'The schema moves from ' + RELEASE.previousMigration + ' to ' + RELEASE.highestMigration + '. The migrations delete no data.',
+        "Run the assessment once after the upgrade. A review can be frozen only on results calculated from the present data.",
+        "Some results will change. That is the purpose of this release. Compare before you act on a result of the K1 package from 1.2.0.",
+        "Evidence recorded with 1.2.0 stays as it is. If a record cites a file that is not scanned clean, not accepted, expired, replaced or belongs to another packaging, the file no longer counts as evidence in an assessment and the result becomes UNKNOWN. Record a correction that cites the right file.",
+        'The K1 package is version ' + RELEASE.k1PackageVersion + ". Rule versions shipped with 1.2.0 are unchanged; corrected rules have new versions. Evidence is bound to the rule version it was accepted against, so a corrected rule asks for its evidence again. The earlier evidence stays.",
+        "Supplier accounts are optional: the routes answer 404 until OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL is set. It uses a database role of its own, openppwr_supplier_access, which holds three functions and no table. See docs/deployment/SELF_HOSTED_INSTALL.md.",
+        "The ACME sample carries new fields. A demonstration installed with 1.2.0 needs a reset, or an update of the packaging through the master data screen, before the four demonstration rules lead to a dossier.",
+        "Take the backup first (openppwr-installer backup). Undo is a restore of that backup with the " + RELEASE.previous + " image. There are no down-migrations.",
+        "Verify: GET /v1/version reports " + RELEASE.version + " and migration level " + RELEASE.highestMigration + "; audit chain verification passes (/v1/audit/verify); after an assessment, freeze a review: the answer is a dossier or a list of what is missing.",
+      ]),
       h('1.1.1'),
-      p('A hotfix. Prepared, not yet published at the time of writing; the repository release notes say when that changes.'),
+      p('A hotfix, published.'),
       ul([
         'A new installation holds no rule. Bootstrap used to install one 30 % recycled-content threshold for every packaging type, which Regulation (EU) 2025/40 does not say (Article 7(1) sets different percentages per plastic part type, from 2030). Assessing without a rule now answers 200 with the status NO_RULES_IN_FORCE instead of 409, and writes nothing.',
         'Migration 044 withdraws that rule where it is still exactly what bootstrap wrote, keeps the previous state in a table, and records an audit event. A rule an operator edited or approved is not touched, and past results are not changed.',
         'The workbench shows, on the assessment and dossier screens, that results are not a legal assessment, and how many rules are in force and of which status. Outcome labels no longer say compliant.',
         'The image carries the licence notices of the runtime libraries it redistributes.',
       ]),
-      h('Unreleased'),
-      p('Not a release. This section describes what the source tree carries beyond 1.0.0, so that an operator reading it can tell the difference between what is published and what is merely written. No image carries it yet.'),
+      h('From 1.0.0 to 1.2.0'),
+      p('Not a release of its own. This section describes what the releases after 1.0.0 carry, up to and including 1.2.0, so that an operator can tell which part of the page belongs to which version.'),
       ul([
         'Rules arrive as a package. The product shipped with exactly one rule, written into the installer, and no way to load a second one: both the assessment pass and the import path read a single rule with `LIMIT 1`. A rule package can now be submitted, validated in full and stored with its provenance — who issued it, when, which article each rule derives from, and the digest of what was loaded.',
         'More than one rule can be in force at once. Different rule identifiers all apply and each produces its own assessment; two versions of the same identifier resolve to exactly one, by explicit precedence, then effective date, then version. Where a deployment has one rule, every response keeps the shape it had.',
@@ -580,11 +627,11 @@ export const DOCS_PAGES = [
       ]),
       p('A packaging now carries a mass, and a bill-of-materials line carries a unit. The unit was accepted and validated by the import contract since 1.0 and then discarded, because there was no column for it: a component supplied by mass — adhesive, lacquer, ink, whose "piece" does not exist — could not be expressed at all. The mass balance that compares a declared mass against the sum of the bill of materials was, until now, a function that returned a variance of zero written into the source: a control that always answered "consistent". It is rewritten with three outcomes — balanced, out of tolerance, and indeterminate — and an unweighed packaging comes out UNKNOWN with a gap, never as balanced. Import accepts schema 1.1, which is 1.0 plus an optional mass and any supported unit; a payload that states 1.0 keeps working unchanged.'),
       p('The schema moves by four steps, to migration 043 (and by one more in 1.1.1, to migration 044). 040 adds the rule package table and four columns on rule versions; 041 adds a mass to packaging and a unit to a bill-of-materials line; 042 adds the composition table, volumes and outer dimensions; 043 adds the polymer, the plastic flag, a component-level recycled share and the provenance of a declared one. Every added column is nullable and carries no default, so neither migration rewrites an existing row and neither invents a figure for data an operator has never supplied. It does not backfill an article reference for the rule the installer wrote: that reference is a fact about a document, and a migration inventing one would be inventing provenance.'),
-      h('Unreleased'),
-      p('The schema continues to migration 063, which no released version has ever run: a deployment on 1.1.1 is at 044. 045 adds the economic operators, their roles and the written mandate between a manufacturer and an authorised representative; 046 repairs the demonstration reset, which could not delete a tenant whose packaging had a composition hierarchy; 047 adds the substance measurements, the claim register and five facts about a packaging including whether it has food contact; 048 adds the write paths and the single point of contact of Article 15(6); 049 adds the technical documentation of Annex VII and the declaration of conformity of Annex VIII, with every column commented with the annex point that requires it; 050 makes an environmental claim correctable and withdrawable without deleting anything; 051 registers the audit actions for the annex documents; 052 adds the corrective measures of Article 15(8) and the authority requests of Article 15(10), whose ten-day response deadline is a generated column rather than a figure anybody can type; 053 adds the retention period of the technical documentation and the declaration, five years or ten; 054 adds the verifications an importer or a distributor makes before placing packaging on the market or making it available (Articles 18(2) and 19(2)); 055 adds the change log of Article 15(4) with the manufacturer\'s own finding on whether a re-assessment follows; 056 lets one packaging be made available in several Member States, and its register is readable and writable through /v1/packaging/{id}/markets; 057 adds the facts that make an importer or a distributor be considered a manufacturer, and the micro-enterprise status of an operator; 058 adds how long an operator must be able to name who supplied it and whom it supplied; 059 adds the facts behind reusable packaging, the reference to an extended producer responsibility registration and a single-use beverage bottle fact; 060 adds the statement on the minimisation of substances of concern; 061 adds the class of a packaging format, the features that decide it and the derogations a Member State sets for it; 062 adds where the details of an importer are given (importerDetailsLocation on the packaging role); 063 adds the statement whether a mandate leaves out the tasks Article 17(2) reserves for the manufacturer (excludesReservedTasks on the mandate). A mandate is not rewritten: to add or correct the statement, record a mandate with a later start date. Each of 057 to 061 is readable and writable through the API (see the registers of operator facts, reuse, substances and formats), and the chain of custody carries reusability and retainUntil.'),
+      h('Migrations 045 to 063'),
+      p('The schema continues to migration 063, which release 1.2.0 runs: a deployment on 1.1.1 is at 044. 045 adds the economic operators, their roles and the written mandate between a manufacturer and an authorised representative; 046 repairs the demonstration reset, which could not delete a tenant whose packaging had a composition hierarchy; 047 adds the substance measurements, the claim register and five facts about a packaging including whether it has food contact; 048 adds the write paths and the single point of contact of Article 15(6); 049 adds the technical documentation of Annex VII and the declaration of conformity of Annex VIII, with every column commented with the annex point that requires it; 050 makes an environmental claim correctable and withdrawable without deleting anything; 051 registers the audit actions for the annex documents; 052 adds the corrective measures of Article 15(8) and the authority requests of Article 15(10), whose ten-day response deadline is a generated column rather than a figure anybody can type; 053 adds the retention period of the technical documentation and the declaration, five years or ten; 054 adds the verifications an importer or a distributor makes before placing packaging on the market or making it available (Articles 18(2) and 19(2)); 055 adds the change log of Article 15(4) with the manufacturer\'s own finding on whether a re-assessment follows; 056 lets one packaging be made available in several Member States, and its register is readable and writable through /v1/packaging/{id}/markets; 057 adds the facts that make an importer or a distributor be considered a manufacturer, and the micro-enterprise status of an operator; 058 adds how long an operator must be able to name who supplied it and whom it supplied; 059 adds the facts behind reusable packaging, the reference to an extended producer responsibility registration and a single-use beverage bottle fact; 060 adds the statement on the minimisation of substances of concern; 061 adds the class of a packaging format, the features that decide it and the derogations a Member State sets for it; 062 adds where the details of an importer are given (importerDetailsLocation on the packaging role); 063 adds the statement whether a mandate leaves out the tasks Article 17(2) reserves for the manufacturer (excludesReservedTasks on the mandate). A mandate is not rewritten: to add or correct the statement, record a mandate with a later start date. Each of 057 to 061 is readable and writable through the API (see the registers of operator facts, reuse, substances and formats), and the chain of custody carries reusability and retainUntil.'),
       p('Every table added by these migrations is append-only for the role that serves requests, which holds INSERT and neither UPDATE nor DELETE, and each migration asserts that for itself and refuses to apply if it is not so. Every added column is nullable and carries no default, so nothing is rewritten and nothing is invented for data an operator has never supplied.'),
       h('1.0.0'),
-      p('A statement about stability rather than a list of features. What 1.0 adds is a written contract that says what this software promises across the 1.x line, what it refuses to promise, and, for each promise, the file that enforces it. It does not mean the product is finished, audited or certified. This is a release candidate: it has not been published, no image has been pushed to any registry, and it is held for an owner decision that has not been made.'),
+      p('A statement about stability rather than a list of features. What 1.0 adds is a written contract that says what this software promises across the 1.x line, what it refuses to promise, and, for each promise, the file that enforces it. It does not mean the product is finished, audited or certified. It was published on 2 August 2026.'),
       ul([
         'Self-hosting on your own domain works. The web tier reported a fabricated protocol to the API, so any deployment terminating TLS at its own reverse proxy had its own front end treated as a foreign origin and every request refused.',
         'The demonstration contains a demonstration: the catalogue is loaded, evidence is collected and reviewed and the assessment is run, leaving exactly the two gaps no evidence upload can close.',
@@ -625,7 +672,7 @@ export const DOCS_PAGES = [
       h('Community'),
       p('Community is self-hosted software under Apache-2.0. It is provided without warranty and without a service level commitment. There is no support queue, no response time and no uptime obligation attached to it.'),
       h('Commercial'),
-      p('Assessment, installation, migration, integration design, training and Design Partner work are offered commercially by Attentus under a separate agreement. Managed operation is the Cloud edition, which is in Private Beta with manual onboarding.'),
+      p('Assessment, installation, migration, integration design, training and Design Partner work are offered commercially by Attentus under a separate agreement. Managed operation is the Cloud edition, which is planned and does not exist yet.'),
       h('What to do with a problem'),
       ul([
         'For a suspected security vulnerability, follow the vulnerability reporting page. Do not open a public issue.',

@@ -1,15 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createGaps, evaluateAssessment } from '@openppwr/assessment';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { COMPONENT_SUPPLIER_EVIDENCE_TYPES, reconcileEvidenceRequirements } from './evidence-requirements-service.mjs';
 import { evaluateInputConditions, selectApplicableRules } from '@openppwr/rule-packages';
+import { loadEprInputsForRun, loadPackagingEvidenceIds, loadMinimisationInputsForRun, loadReuseSystemInputsForRun, loadDocumentationInputsForRun, loadObligationRecordInputsForRun, loadReuseTargetInputsForRun } from './assessment-bulk-inputs.mjs';
+import { computeEprRuleInputs } from '../../../packages/packaging-master/src/epr.mjs';
+import { exemptionInputs } from './assessment-exemption-inputs.mjs';
 import {
-  computeEnvironmentalClaims, computeHeavyMetals, computeHeavyMetalsLimitEnforceable, computeIdentification,
+  computeDeclarationAfterChange, computeDocumentationWithExclusions, computeInnovativeNotification, computeDistributorResponses, computeOrderedMeasures, computeStatementInputs,
+} from '../../../packages/packaging-master/src/statements.mjs';
+import {
+  computeEnvironmentalClaims, computeHeavyMetals, computeHeavyMetalsLimitEnforceable, computeHeavyMetalsDerogation, computeHeavyMetalsLimitSatisfied, computeIdentification,
   computeManufacturerDetails, computeMassBalance, computeRecycledShare, computeVolumeRelation, computePfas,
   computeAuthorisedRepresentative, computeAuthorityRequests, computeChangeReassessment, computeCorrectiveMeasures, computeDeemedManufacturer,
   computeDocumentationRetention, computeFailingFindings, computeOperatorVerifications, computeSupplierInformation,
   computeTechnicalDocumentationCompleteness, SUPPLIER_INFORMATION_EVIDENCE_TYPE,
-  computeChainOfCustody, computeSubstancesAssessment, computeReuseConditions, computeRecycledContentCategory, computePlasticPresence,
-  computeProhibitedFormats,
+  computeChainOfCustody, computeContactSensitivePackaging, computeSubstancesAssessment, computeReuseConditions, computeRecycledContentCategory, computePlasticPresence,
+  computeProhibitedFormats, SUPPLIER_WIDE_EVIDENCE_TYPES,
 } from '@openppwr/packaging-domain';
 
 // Rules that read the corrective-measure inputs. Their own earlier failures are not a finding the measure is a
@@ -165,15 +172,53 @@ function dayOf(value) {
   return String(value).slice(0, 10);
 }
 
+// Work that waits for the review lock waits with a database connection in hand. Without a bound, a dozen simultaneous runs and
+// freezes of one tenant take the whole pool and every other request times out (review R2c-01). The bound is taken before a
+// connection is: one unit works, two may wait, the next is told to come back. Gap decisions have places of their own, so a long
+// run does not turn them away.
+export const REVIEW_WORK_PER_TENANT = 3;
+const reviewWork = new Map();
+export async function withReviewSlot(identity, kind, operation) {
+  const key = `${kind}:${identity.tenantId}`;
+  const taken = reviewWork.get(key) ?? 0;
+  if (taken >= REVIEW_WORK_PER_TENANT) {
+    throw Object.assign(serviceError('REVIEW_WORK_BUSY', 'An assessment or a review of this tenant is still running; retry shortly.', 429), { retryAfterSeconds: 10 });
+  }
+  reviewWork.set(key, taken + 1);
+  try { return await operation(); } finally {
+    const left = (reviewWork.get(key) ?? 1) - 1;
+    if (left <= 0) reviewWork.delete(key); else reviewWork.set(key, left);
+  }
+}
+
 export async function runAssessments(pool, identity, { packagingIds = null, at = new Date() } = {}) {
-  return withTenantTransaction(pool, identity, async (client) => {
+  return withReviewSlot(identity, 'review', () => withTenantTransaction(pool, identity, (client) => evaluateTenant(client, identity, { packagingIds, at, persist: true }), { deadline: 'extended' }));
+}
+
+// R2b-02: the freeze does not trust the time stamps of the change log alone. It recomputes every packaging x rule in force with the
+// very function a run uses (below), at the date of the freeze, inside the freeze's transaction and under the same lock, WITHOUT
+// writing anything, and compares the result with the assessment on record. Whatever changed since the run - a transaction that
+// committed after it, an update from an earlier version, a parent packaging, time passing (a mandate, a file, a document delivered
+// straight to a packaging), a rule that came into force - shows as a difference in the inputs or the outcome.
+// `onResult` receives one result at a time and nothing is kept: the inputs of every rule for every packaging at once took 400 MB
+// for 200 packagings with the whole K1 package (review R2c-02).
+export async function recomputeAssessments(client, identity, { packagingIds = null, at = new Date(), onResult } = {}) {
+  return evaluateTenant(client, identity, { packagingIds, at, persist: false, onResult });
+}
+
+// The one evaluation. `persist` false reads and computes only: no requirement is reconciled, no assessment, gap or audit event is written.
+async function evaluateTenant(client, identity, { packagingIds = null, at = new Date(), persist = true, onResult = null } = {}) {
+  {
     // Taken before any read, and in the same order as the freeze takes it, so the pair cannot deadlock:
     // both acquire this key first and the audit chain's key second.
     //
     // Without it the freeze's readiness check and its gap read saw two different committed states under
     // READ COMMITTED, and a gap created in between passed the check and then appeared inside the frozen
     // review — an artifact stating the review was complete while containing an open gap.
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [reviewSerializationKey(identity.tenantId)]);
+    if (persist) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [reviewSerializationKey(identity.tenantId)]);
+    // Requirements first: a rule loaded after the packaging, or a new version of a rule, has asked for documents that no
+    // requirement exists for, and the run below would answer UNKNOWN for ever. Idempotent; creates only what is missing.
+    if (persist) await reconcileEvidenceRequirements(client, { tenantId: identity.tenantId, at, packagingIds: Array.isArray(packagingIds) && packagingIds.length ? packagingIds : null });
     // Every rule in force, not the newest one.
     //
     // This read carried `LIMIT 1` until migration 040 gave the product a way to hold a second rule. The
@@ -274,22 +319,31 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
     // This was a query per (packaging, rule): with five rules over a thousand packaging records that is
     // five thousand round trips inside one transaction, and it dominated the run — measured at 41 s for
     // that shape before this hoist. The winner per group is unchanged: `DISTINCT ON` still takes the
-    // highest version, then the newest row, for each evidence type; the grouping simply names the
-    // supplier and the rule instead of having them pinned by the parameters.
+    // highest version, then the newest row, for each evidence type.
+    //
+    // The group names WHAT the file speaks for (review finding U3, 1.3.0). A file is bound to a requirement, and the
+    // requirement to one packaging, so a file documents that packaging only — except for the types of
+    // `SUPPLIER_WIDE_EVIDENCE_TYPES`, which are statements about the supplier and count for each of its packagings.
+    // Before this, every type was grouped by supplier alone, so a test report accepted for packaging A satisfied the
+    // requirement of packaging B of the same supplier.
     const evidenceResult = await client.query(
-      `SELECT DISTINCT ON (e.supplier_id, r.rule_id, r.rule_version, e.evidence_type)
-              e.supplier_id, r.rule_id, r.rule_version,
+      `SELECT DISTINCT ON (scope_key, r.rule_id, r.rule_version, e.evidence_type)
+              CASE WHEN e.evidence_type = ANY($1::text[]) THEN 'supplier' ELSE 'packaging' END AS scope_kind,
+              CASE WHEN e.evidence_type = ANY($1::text[]) THEN e.supplier_id ELSE r.packaging_id END AS scope_key,
+              e.supplier_id, r.packaging_id, r.rule_id, r.rule_version,
               e.id, e.evidence_type, e.version, e.sha256, e.scan_status, e.review_status, e.expires_at
        FROM evidence_files e JOIN evidence_requirements r ON r.tenant_id=e.tenant_id AND r.id=e.requirement_id
        WHERE e.scan_status='clean' AND e.review_status='accepted'
-       ORDER BY e.supplier_id, r.rule_id, r.rule_version, e.evidence_type, e.version DESC, e.created_at DESC`,
+         AND r.status <> 'superseded'
+       ORDER BY scope_key, r.rule_id, r.rule_version, e.evidence_type, e.version DESC, e.created_at DESC`,
+      [SUPPLIER_WIDE_EVIDENCE_TYPES],
     );
-    const evidenceKey = (supplierId, ruleId, ruleVersion) => [supplierId, ruleId, ruleVersion].join(String.fromCharCode(31));
-    const evidenceBySupplierAndRule = new Map();
+    const evidenceKey = (scopeKind, scopeKey, ruleId, ruleVersion) => [scopeKind, scopeKey, ruleId, ruleVersion].join(String.fromCharCode(31));
+    const evidenceByScopeAndRule = new Map();
     for (const row of evidenceResult.rows) {
-      const key = evidenceKey(row.supplier_id, row.rule_id, row.rule_version);
-      if (!evidenceBySupplierAndRule.has(key)) evidenceBySupplierAndRule.set(key, []);
-      evidenceBySupplierAndRule.get(key).push(row);
+      const key = evidenceKey(row.scope_kind, row.scope_key, row.rule_id, row.rule_version);
+      if (!evidenceByScopeAndRule.has(key)) evidenceByScopeAndRule.set(key, []);
+      evidenceByScopeAndRule.get(key).push(row);
     }
     // The source data behind the K1 inputs (substances, claims, identification, manufacturer), one query per
     // table for the whole run rather than one per packaging, for the same reason as the lines above. Row-level
@@ -410,6 +464,21 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       id: row.id, supersedesId: row.supersedes_id, operatorId: row.operator_id, isMicroEnterprise: row.is_micro_enterprise,
       validFrom: row.valid_from, validTo: row.valid_to,
     }));
+    const derogationFactsByPackaging = groupBy((await client.query(`SELECT * FROM heavy_metal_derogation_facts_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    const exemptionFactsByPackaging = groupBy((await client.query(`SELECT * FROM exemption_facts_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    // Migrations 077 and 078: statements, Annex VII exclusions and the Article 6(10) notification, one read per table for the run.
+    const statementsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_statements_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    const annexExclusionsByPackaging = groupBy((await client.query(`SELECT * FROM annex_vii_element_exclusions_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    const innovativeByPackaging = groupBy((await client.query(`SELECT * FROM innovative_packaging_notifications_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    // The inputs of the EPR, re-use system and minimisation rules: one read per table for the whole run (the same calculations
+    // the registers' own routes use; see `assessment-bulk-inputs.mjs`).
+    const eprInputsByPackaging = await loadEprInputsForRun(client, identity.tenantId, scoped ? packagingIds : null, { at });
+    const reuseSystemInputsByPackaging = await loadReuseSystemInputsForRun(client, identity.tenantId, packages.rows, { at });
+    const minimisationInputsByPackaging = await loadMinimisationInputsForRun(client, identity.tenantId, packages.rows, { at });
+    const documentationInputsByPackaging = await loadDocumentationInputsForRun(client, identity.tenantId, packages.rows, { at });
+    const obligationRecordInputsByPackaging = await loadObligationRecordInputsForRun(client, identity.tenantId, packages.rows, { at });
+    const reuseTargetInputsByPackaging = await loadReuseTargetInputsForRun(client, identity.tenantId, packages.rows, { at });
+    const emptyEprInputs = { 'derived.eprAuthorisationChangeCount': 0, 'derived.eprAuthorisationChangesNotified': null, 'derived.eprRegistrationChangeCount': 0, 'derived.eprRegistrationChangesNotified': null, ...computeEprRuleInputs({ at }).inputs };
     const reuseConditionsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_reuse_conditions_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const substanceAssessmentsByPackaging = groupBy((await client.query(`SELECT * FROM substances_of_concern_assessments_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const substanceItemsByPackaging = groupBy((await client.query(`SELECT * FROM substances_of_concern_assessment_items_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
@@ -419,6 +488,7 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
         id: row.id, type: row.evidence_type, status: row.review_status, scanStatus: row.scan_status, expiresAt: row.expires_at?.toISOString() ?? null,
       }))
       : [];
+    const substanceEvidenceBound = await loadPackagingEvidenceIds(client, identity.tenantId, packages.rows.map((row) => row.id), { at, anyStatus: true });
     const formatClassificationsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_format_classifications_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const formatDerogationsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_format_derogations_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     // The supplier of an importer or distributor is whoever handed the packaging over; the country is that party's.
@@ -430,18 +500,26 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       scopeArgs,
     )).rows);
     const supplierInformationEvidence = (await client.query(
-      `SELECT supplier_id, evidence_type, review_status, scan_status, expires_at FROM evidence_files WHERE evidence_type = $1`,
+      // A file under a requirement of a supplier that no longer supplies (status superseded, migration 076) is not evidence of today.
+      `SELECT f.supplier_id, f.evidence_type, f.review_status, f.scan_status, f.expires_at FROM evidence_files f
+         LEFT JOIN evidence_requirements r ON r.tenant_id = f.tenant_id AND r.id = f.requirement_id
+        WHERE f.evidence_type = $1 AND (r.id IS NULL OR r.status <> 'superseded')`,
       [SUPPLIER_INFORMATION_EVIDENCE_TYPE],
     )).rows.map((row) => ({
       supplierId: row.supplier_id, type: row.evidence_type, status: row.review_status, scanStatus: row.scan_status, expiresAt: row.expires_at?.toISOString() ?? null,
     }));
+    // (R2b-02) A recomputation leaves out the packaging's latest run - the assessments being checked, which that run never read as history,
+    // whatever has become of their rule since - and keeps every earlier one, so that it sees what the run saw.
     // The history of results, for the date a finding began: a corrective measure is judged against the first
     // failure of the run that is still going on, not against the latest re-assessment of it.
     const resultHistoryByPackaging = groupBy((await client.query(
       `SELECT a.packaging_id, a.rule_id, a.evaluated_at, r.outcome, v.legal_basis->>'article' AS legal_article
        FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
        JOIN rule_versions v ON v.tenant_id = a.tenant_id AND v.rule_id = a.rule_id AND v.version = a.rule_version
+       ${persist ? '' : `LEFT JOIN (SELECT tenant_id, packaging_id, max(evaluated_at) AS evaluated_at FROM assessments WHERE status = 'completed' GROUP BY tenant_id, packaging_id) latest
+         ON latest.tenant_id = a.tenant_id AND latest.packaging_id = a.packaging_id`}
        WHERE a.evaluated_at <= $${dateIndex}::timestamptz ${scoped ? 'AND a.packaging_id = ANY($1::text[])' : ''}
+         ${persist ? '' : "AND (a.status <> 'completed' OR a.evaluated_at IS DISTINCT FROM latest.evaluated_at)"}
        ORDER BY a.evaluated_at, a.id`,
       [...scopeArgs, at.toISOString()],
     )).rows);
@@ -506,7 +584,8 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
         // than replacing it. The methodology for calculating this share is the subject of an implementing
         // act that does not exist, so neither number can be called the right one — what the pair supports
         // is a data-quality question: do the components agree with what was declared about them?
-        'derived.recycledSharePlasticFromBom': recycled.recycledSharePlastic,
+        // B6: the figure Article 7(1) is compared with leaves out plastic parts below 5 % of the unit weight (Article 7(5)(b)).
+        'derived.recycledSharePlasticFromBom': recycled.recycledSharePlasticExcludingMinorParts ?? null,
         // Two figures, as with the mass balance: the signed difference says which way the declaration leans
         // — too generous or too modest — and the absolute deviation is what a rule compares against a
         // tolerance. A rule written against the signed figure alone would pass a declaration that
@@ -575,17 +654,23 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       const country = typeof item.country === 'string' ? item.country.trim().toUpperCase() : null;
       const madeAvailableIn = [...new Set([...(country ? [country] : []), ...registeredMarkets])];
       const markets = madeAvailableIn.length ? madeAvailableIn : null;
-      const corrective = computeCorrectiveMeasures({
-        measures: (measuresByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, measureTakenOn: row.measure_taken_on })),
+      // The role in which an operator acted (migration 066): a measure or request with no role is read as the manufacturer's,
+      // which is how every record made before the column existed was written; the other three roles have rules of their own.
+      const roleOf = (row) => row.acting_role ?? 'manufacturer';
+      const measureRowsOf = (role) => (measuresByPackaging.get(item.id) || []).filter((row) => roleOf(row) === role);
+      const correctiveFor = (role, withFindings) => computeCorrectiveMeasures({
+        measures: measureRowsOf(role).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, measureTakenOn: row.measure_taken_on, nonconformityIdentifiedOn: row.nonconformity_identified_on })),
         notifications: (notificationsByPackaging.get(item.id) || []).map((row) => ({
           id: row.id, measureId: row.measure_id, supersedesId: row.supersedes_id, authorityMemberState: row.authority_member_state,
           informedOfNonCompliance: row.informed_of_non_compliance, informedOfMeasures: row.informed_of_measures,
         })),
-        findings: failingFindings,
+        findings: withFindings ? failingFindings : null,
         markets,
+        at,
       });
-      const authorityRequests = computeAuthorityRequests({
-        requests: (requestsByPackaging.get(item.id) || []).map((row) => ({
+      const corrective = correctiveFor('manufacturer', true);
+      const authorityRequestsFor = (role) => computeAuthorityRequests({
+        requests: (requestsByPackaging.get(item.id) || []).filter((row) => roleOf(row) === role).map((row) => ({
           id: row.id, supersedesId: row.supersedes_id, receivedOn: row.received_on, responseDueOn: row.response_due_on, responsePeriodDays: row.response_period_days,
         })),
         responses: (requestResponsesByPackaging.get(item.id) || []).map((row) => ({
@@ -593,6 +678,7 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
         })),
         at,
       });
+      const authorityRequests = authorityRequestsFor('manufacturer');
       const supplierInformation = computeSupplierInformation({
         componentSupplierIds: (linesByPackaging.get(item.id) || []).map((line) => line.supplierId),
         evidence: supplierInformationEvidence,
@@ -646,7 +732,9 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       const substancesAssessment = computeSubstancesAssessment({
         assessments: (substanceAssessmentsByPackaging.get(item.id) || []).map((row) => ({
           id: row.id, seq: Number(row.seq), supersedesId: row.supersedes_id, assessedOn: row.assessed_on, outcome: row.outcome,
-          measuresDescription: row.measures_description, evidenceId: row.evidence_id,
+          measuresDescription: row.measures_description,
+          // A file of another packaging is no evidence here: it is read as no file named (UNKNOWN), not as a failed file.
+          evidenceId: row.evidence_id && substanceEvidenceBound.get(item.id)?.has(row.evidence_id) ? row.evidence_id : null,
         })),
         items: (substanceItemsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, assessmentId: row.assessment_id })),
         evidence: substanceEvidence,
@@ -699,6 +787,75 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
         microStatements,
         at,
       });
+      const annexExclusions = computeDocumentationWithExclusions({
+        base: technicalDocumentation,
+        exclusions: (annexExclusionsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, element: row.element, justification: row.justification, statedOn: row.stated_on })),
+        at,
+      });
+      const innovative = computeInnovativeNotification({
+        notifications: (innovativeByPackaging.get(item.id) || []).map((row) => ({
+          id: row.id, supersedesId: row.supersedes_id, placedOnMarketOn: row.placed_on_market_on, notifiedOn: row.notified_on,
+          timelineIncluded: row.timeline_included, statedOn: row.stated_on,
+        })),
+        at,
+      });
+      const orderedMeasureRows = (measuresByPackaging.get(item.id) || []).map((row) => ({
+        id: row.id, supersedesId: row.supersedes_id, authorityOrderBasis: row.authority_order_basis ?? null,
+        authorityDeadlineOn: row.authority_deadline_on, measureTakenOn: row.measure_taken_on,
+      }));
+      const ordered58 = computeOrderedMeasures({ measures: orderedMeasureRows, basis: 'article_58_non_compliance', at });
+      const ordered60 = computeOrderedMeasures({ measures: orderedMeasureRows, basis: 'article_60_risk_although_compliant', at });
+      const roleMeasures = { importer: correctiveFor('importer', false), distributor: correctiveFor('distributor', false) };
+      const distributorRequests = computeDistributorResponses({
+        requests: (requestsByPackaging.get(item.id) || []).filter((row) => roleOf(row) === 'distributor').map((row) => ({ id: row.id, supersedesId: row.supersedes_id })),
+        responses: (requestResponsesByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, requestId: row.request_id, completeness: row.completeness })),
+      });
+      const roleRequests = { importer: authorityRequestsFor('importer'), distributor: authorityRequestsFor('distributor'), representative: authorityRequestsFor('authorised_representative') };
+      Object.assign(input, {
+        ...computeStatementInputs({
+          facts: (statementsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, statementKind: row.statement_kind, statementValue: row.statement_value, statedOn: row.stated_on })),
+          at,
+        }),
+        ...exemptionInputs(exemptionFactsByPackaging.get(item.id) || [], at),
+        'derived.technicalDocumentationCompleteWithExclusions': annexExclusions.complete,
+        'derived.technicalDocumentationExcludedElementCount': annexExclusions.excluded.length,
+        'derived.innovativeNotificationCount': innovative.count,
+        'derived.innovativeNotifiedBeforePlacing': innovative.notifiedBeforePlacing,
+        'derived.innovativeTimelineIncluded': innovative.timelineIncluded,
+        'derived.innovativeWithinFiveYearPeriod': innovative.withinPeriod,
+        'derived.declarationDatedAfterLatestRequiredChange': computeDeclarationAfterChange({
+          changes: (changesByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, changedAt: row.changed_at, reassessmentRequired: row.reassessment_required })),
+          issuedOn: declarationRows.flatMap((row) => signaturesByDeclaration.get(row.id) || []).map((row) => row.date_of_issue),
+        }),
+        'derived.article58OrderedMeasureCount': ordered58.count,
+        'derived.article58OrderedMeasuresInTime': ordered58.inTime,
+        'derived.article60OrderedMeasureCount': ordered60.count,
+        'derived.article60OrderedMeasuresInTime': ordered60.inTime,
+        'derived.recycledContentDutyApplies': recycledCategory.category === null || recycledCategory.category === undefined ? null
+          : ['contact_sensitive_pet', 'contact_sensitive_other_plastic', 'single_use_plastic_beverage_bottle', 'other_plastic'].includes(recycledCategory.category),
+        'derived.importerCorrectiveMeasureCount': roleMeasures.importer.count,
+        'derived.importerCorrectiveMeasureAuthoritiesInformed': roleMeasures.importer.informed,
+        'derived.importerCorrectiveMeasureTaken': roleMeasures.importer.taken,
+        // Articles 18(6) and 19(5): days since the oldest open non-conformity was identified. Shown to the reader, read by no check, no threshold.
+        'derived.importerCorrectiveMeasureDaysSinceIdentified': roleMeasures.importer.daysSinceIdentified,
+        'derived.distributorCorrectiveMeasureCount': roleMeasures.distributor.count,
+        'derived.distributorCorrectiveMeasureAuthoritiesInformed': roleMeasures.distributor.informed,
+        'derived.distributorCorrectiveMeasureTaken': roleMeasures.distributor.taken,
+        'derived.distributorCorrectiveMeasureDaysSinceIdentified': roleMeasures.distributor.daysSinceIdentified,
+        'derived.importerAuthorityRequestCount': roleRequests.importer.count,
+        'derived.importerAuthorityRequestsAnsweredInTime': roleRequests.importer.inTime,
+        'derived.importerAuthorityResponsesComplete': roleRequests.importer.complete,
+        'derived.representativeAuthorityRequestCount': roleRequests.representative.count,
+        'derived.representativeAuthorityRequestsAnsweredInTime': roleRequests.representative.inTime,
+        'derived.representativeAuthorityResponsesComplete': roleRequests.representative.complete,
+        // Article 19(6) sets no period for a distributor: only the completeness of the answer is read, never the 10 days.
+        'derived.distributorAuthorityRequestCount': distributorRequests.count,
+        // Article 19(6) sets no period: no answer, late or partial, is a failure; the input is true or null (computeDistributorResponses).
+        'derived.distributorAuthorityResponsesComplete': distributorRequests.complete,
+      });
+      // A recorded trigger decides whether a duty applies at all (Article 4(4) showing, Article 5(5)(c) request, Article 19(3) doubt): no statement
+      // means no trigger (the rule is NOT_APPLICABLE), not an unknown one, so these three read true only when stated true.
+      for (const trigger of ['derived.shownAtTradeFairStated', 'derived.fluorineProofRequestedStated', 'derived.distributorDoubtsConformityStated', 'derived.importerDoubtsConformityStated', 'derived.depositSystemPackagingStated', 'derived.depositSystemArt501Stated', 'derived.manufacturerActsContraryStated']) input[trigger] = input[trigger] === true;
       Object.assign(input, {
         'derived.documentationRetentionObserved': retention.observed,
         'derived.technicalDocumentationComplete': technicalDocumentation.complete,
@@ -733,10 +890,18 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
         'derived.substancesAssessmentRecorded': substancesAssessment,
         'derived.reusableConditionsComplete': reuseConditions.allMet,
         'derived.recycledContentCategory': recycledCategory.category,
+        'derived.contactSensitivePackaging': computeContactSensitivePackaging({ foodContact: item.food_contact ?? null, contactSensitivity: item.contact_sensitivity ?? null }),
         'derived.prohibitedFormatUnexemptedMarketCount': prohibitedFormats.unexemptedMarketCount,
         // Named, so that the snapshot and the explanation say WHICH States are uncovered, not only how many.
         'derived.prohibitedFormatUnexemptedMarkets': prohibitedFormats.unexemptedMarkets,
       });
+      // A doubt (Article 18(2), 19(3)) is recorded but no importer or distributor is linked: the duty is not known to be absent, the operator is
+      // missing. Reading "designated" as false would make the rule NOT_APPLICABLE and the recorded doubt would vanish; read it as unknown instead
+      // (UNKNOWN with a gap that names the missing operator).
+      for (const [doubt, designated] of [["derived.importerDoubtsConformityStated", "derived.importerDesignated"], ["derived.distributorDoubtsConformityStated", "derived.distributorDesignated"]]) {
+        if (input[doubt] === true && input[designated] === false) input[designated] = null;
+      }
+      Object.assign(input, eprInputsByPackaging.get(item.id) ?? emptyEprInputs, reuseSystemInputsByPackaging.get(item.id), minimisationInputsByPackaging.get(item.id), documentationInputsByPackaging.get(item.id), obligationRecordInputsByPackaging.get(item.id), reuseTargetInputsByPackaging.get(item.id));
       Object.assign(input, {
         'substances.foodContact': foodContact,
         'derived.heavyMetalsSumMgPerKg': metals.sumMgPerKg,
@@ -746,17 +911,41 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
           manufacturedOn: item.crystal_glass_manufactured_on ?? null,
           at,
         }),
+        'derived.heavyMetalsSumExceedsLimit': metals.exceedsLimit ?? null,
+        'derived.heavyMetalsLimitSatisfied': computeHeavyMetalsLimitSatisfied({
+          sumMgPerKg: metals.sumMgPerKg, exceedsLimit: metals.exceedsLimit ?? null,
+          crystalEnforceable: computeHeavyMetalsLimitEnforceable({
+            crystalGlass: item.crystal_glass ?? null, conditionsMet: item.crystal_glass_conditions_met ?? null,
+            manufacturedOn: item.crystal_glass_manufactured_on ?? null, at,
+          }),
+          derogation: computeHeavyMetalsDerogation({
+            facts: (derogationFactsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, factKind: row.fact_kind, factValue: row.fact_value, statedOn: row.stated_on })),
+            sumMgPerKg: metals.sumMgPerKg, at,
+          }),
+        }),
         'derived.pfasSingleMaxPpb': pfas.singleMaxPpb,
         'derived.pfasTargetedSumPpb': pfas.targetedSumPpb,
         'derived.pfasTotalPpm': pfas.totalPpm,
+        'derived.totalFluorinePpm': pfas.totalFluorinePpm ?? null,
         'claims.environmental.reviewed': claimFigures.reviewed,
+        'derived.environmentalClaimCount': claimFigures.claimCount,
         'derived.environmentalClaimsNotBeyondMinimumCount': claimFigures.notBeyondMinimumCount,
         'derived.environmentalClaimsMissingScopeCount': claimFigures.missingScopeCount,
         'derived.identificationElementDeclared': identification.declared,
         'derived.manufacturerDetailsComplete': manufacturer.complete,
       });
       for (const rule of rules) {
-      const evidence = (evidenceBySupplierAndRule.get(evidenceKey(item.supplier_id, rule.id, rule.version)) || []).map((row) => ({
+      const evidence = [
+        ...(evidenceByScopeAndRule.get(evidenceKey('packaging', item.id, rule.id, rule.version)) || []),
+        ...(evidenceByScopeAndRule.get(evidenceKey('supplier', item.supplier_id, rule.id, rule.version)) || []),
+        // Article 16: the files of the suppliers of the components are evidence for the packaging too. The rule's derived input
+        // still demands one from EACH of them; this only keeps the engine's own presence check from asking the packaging's
+        // supplier for a file when every component comes from somebody else (review finding U2).
+        ...(rule.requiredEvidence.some((type) => COMPONENT_SUPPLIER_EVIDENCE_TYPES.includes(type))
+          ? [...new Set((linesByPackaging.get(item.id) || []).map((line) => line.supplierId).filter((id) => id && id !== item.supplier_id))]
+            .flatMap((supplierId) => (evidenceByScopeAndRule.get(evidenceKey('supplier', supplierId, rule.id, rule.version)) || []).filter((row) => COMPONENT_SUPPLIER_EVIDENCE_TYPES.includes(row.evidence_type)))
+          : []),
+      ].map((row) => ({
         id: row.id,
         type: row.evidence_type,
         version: row.version,
@@ -768,7 +957,9 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       }));
       const assessmentId = randomUUID();
       const result = evaluateRuleForPackaging({ assessmentId, rule, input, evidence, at });
-      const prior = await client.query(`SELECT id FROM assessments WHERE packaging_id=$1 AND rule_id=$2 AND status='completed' ORDER BY evaluated_at DESC,id DESC LIMIT 1 FOR UPDATE`, [item.id,rule.id]);
+      let prior = { rows: [], rowCount: 0 };
+      if (persist) {
+      prior = await client.query(`SELECT id FROM assessments WHERE packaging_id=$1 AND rule_id=$2 AND status='completed' ORDER BY evaluated_at DESC,id DESC LIMIT 1 FOR UPDATE`, [item.id,rule.id]);
       if (prior.rowCount) await client.query(`UPDATE assessments SET status='superseded' WHERE id=$1`, [prior.rows[0].id]);
       await client.query(
         `INSERT INTO assessments (tenant_id,id,packaging_id,rule_id,rule_version,supersedes_id,input_snapshot,evidence_snapshot,evaluated_by,evaluated_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10)`,
@@ -780,7 +971,13 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       );
       await synchronizeGaps(client, identity, item.id, assessmentId, result, at.toISOString());
       await appendAudit(client, { tenantId: identity.tenantId, actorId: identity.actorId, action: 'assessment.completed', entityType: 'assessment', entityId: assessmentId, payload: { packagingId:item.id,ruleId:rule.id,ruleVersion:rule.version,outcome:result.outcome,evidenceIds:result.evidenceIds }, occurredAt:at.toISOString() });
-      responses.push({ assessmentId, packagingId:item.id, outcome:result.outcome, ruleId:rule.id, ruleVersion:rule.version, supersedesId:prior.rows[0]?.id || null, evidenceIds:result.evidenceIds, trace:result.trace });
+      }
+      if (onResult) {
+        await onResult({ packagingId: item.id, ruleId: rule.id, ruleVersion: rule.version, outcome: result.outcome,
+          recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } });
+        continue;
+      }
+      responses.push({ ...(persist ? {} : { recomputed: { input: JSON.parse(JSON.stringify(input)), evidence: JSON.parse(JSON.stringify(evidence)), missingInputs: result.missingInputs, missingEvidence: result.missingEvidence } }), assessmentId, packagingId:item.id, outcome:result.outcome, ruleId:rule.id, ruleVersion:rule.version, supersedesId:prior.rows[0]?.id || null, evidenceIds:result.evidenceIds, trace:result.trace });
       }
     }
     // `ruleId` and `ruleVersion` at the top level are the 1.0 shape and are kept for the deployment that
@@ -800,12 +997,12 @@ export async function runAssessments(pool, identity, { packagingIds = null, at =
       results: responses,
       outcomes: Object.fromEntries(['PASS','FAIL','UNKNOWN','NOT_APPLICABLE'].map((outcome) => [outcome,responses.filter((item) => item.outcome === outcome).length])),
     };
-  }, { deadline: 'extended' });
+  }
 }
 
 export async function assignGap(pool, identity, { gapId, ownerId, at = new Date() }) {
   if (!ownerId) throw serviceError('GAP_OWNER_REQUIRED', 'Gap owner is required.');
-  return withTenantTransaction(pool, identity, async (client) => {
+  return withReviewSlot(identity, 'gap', () => withTenantTransaction(pool, identity, async (client) => {
     // Every writer of `gaps` takes the review lock, not only the ones that create them.
     //
     // The first version of this fix put the lock in `runAssessments` and `freezeReviewSnapshot` and stopped
@@ -824,11 +1021,11 @@ export async function assignGap(pool, identity, { gapId, ownerId, at = new Date(
     await client.query(`UPDATE gaps SET owner_id=$1,status='assigned',history=$2::jsonb,updated_at=$3 WHERE id=$4`, [ownerId,JSON.stringify(history),at.toISOString(),gapId]);
     await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'gap.assigned',entityType:'gap',entityId:gapId,payload:{ownerId},occurredAt:at.toISOString() });
     return { id:gapId,status:'assigned',ownerId };
-  });
+  }));
 }
 
 export async function remediateGap(pool, identity, { gapId, notes, evidenceIds = [], packagingPatch = {}, at = new Date() }) {
-  return withTenantTransaction(pool, identity, async (client) => {
+  return withReviewSlot(identity, 'gap', () => withTenantTransaction(pool, identity, async (client) => {
     // Every writer of `gaps` takes the review lock, not only the ones that create them.
     //
     // The first version of this fix put the lock in `runAssessments` and `freezeReviewSnapshot` and stopped
@@ -843,8 +1040,8 @@ export async function remediateGap(pool, identity, { gapId, notes, evidenceIds =
     const gap = selected.rows[0];
     if (!gap.owner_id) throw serviceError('GAP_OWNER_REQUIRED', 'Assign the gap before remediation.', 409);
     if (evidenceIds.length) {
-      const evidence = await client.query(`SELECT id FROM evidence_files WHERE id=ANY($1::uuid[]) AND scan_status='clean' AND review_status='accepted'`, [evidenceIds]);
-      if (evidence.rowCount !== evidenceIds.length) throw serviceError('REMEDIATION_EVIDENCE_INVALID', 'Remediation evidence must be clean and accepted.', 422);
+      const evidence = await client.query(`SELECT f.id FROM evidence_files f JOIN evidence_requirements r ON r.tenant_id = f.tenant_id AND r.id = f.requirement_id WHERE f.id=ANY($1::uuid[]) AND f.scan_status='clean' AND f.review_status='accepted' AND r.packaging_id = $2`, [evidenceIds, gap.packaging_id]);
+      if (evidence.rowCount !== new Set(evidenceIds).size) throw serviceError('REMEDIATION_EVIDENCE_INVALID', 'Remediation evidence must be clean, accepted and belong to the packaging of the gap.', 422);
     }
     if (Object.hasOwn(packagingPatch,'recycledContentPct')) {
       const value = packagingPatch.recycledContentPct;
@@ -856,7 +1053,7 @@ export async function remediateGap(pool, identity, { gapId, notes, evidenceIds =
     await client.query(`UPDATE gaps SET status='remediated',remediation_notes=$1,remediation_evidence_ids=$2::jsonb,history=$3::jsonb,updated_at=$4 WHERE id=$5`, [notes || null,JSON.stringify(mergedEvidence),JSON.stringify(history),at.toISOString(),gapId]);
     await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'gap.remediated',entityType:'gap',entityId:gapId,payload:{evidenceIds:mergedEvidence,packagingPatch},occurredAt:at.toISOString() });
     return { id:gapId,status:'remediated',packagingId:gap.packaging_id,evidenceIds:mergedEvidence };
-  });
+  }));
 }
 
 export function assessmentDomainGapPreview(result) { return createGaps(result); }

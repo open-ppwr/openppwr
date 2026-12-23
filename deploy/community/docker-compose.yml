@@ -127,6 +127,10 @@ services:
       # leaked bearer token can be replaced; leave it unset and prepare.mjs retires the role, so the only
       # recovery from a leaked credential is the migration credential on the host.
       OPENPPWR_ROTATION_DATABASE_PASSWORD: ${OPENPPWR_ROTATION_DATABASE_PASSWORD:-}
+      # Migration 075 creates openppwr_supplier_access the same way: the three functions that create, block and
+      # renew supplier accounts and nothing else. A principal of its own so that openppwr_rotation keeps exactly one
+      # function. Optional; unset, prepare.mjs retires the role and the supplier account routes answer 404.
+      OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD: ${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD:-}
       OPENPPWR_WORKER_DATABASE_PASSWORD: ${OPENPPWR_WORKER_DATABASE_PASSWORD:?Set worker database password}
       # How long this step may spend establishing its database connection, not how long a migration may
       # take. It defaults to 30 seconds in the code and is exposed here so a deployment whose database is
@@ -170,6 +174,10 @@ services:
       # load here: the rotation function, no session issuance, no password verifier, no table grant. The API
       # verifies at startup that this URL connects as openppwr_rotation and not as something wider.
       OPENPPWR_ROTATION_DATABASE_URL: ${OPENPPWR_ROTATION_DATABASE_PASSWORD:+postgres://openppwr_rotation:${OPENPPWR_ROTATION_DATABASE_PASSWORD}@postgres/openppwr}
+      # Supplier accounts (migration 075), the second principal permitted in production for the same reason as the one
+      # above: EXECUTE on its functions is not authority by itself. The API verifies at startup that this URL
+      # connects as openppwr_supplier_access.
+      OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL: ${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD:+postgres://openppwr_supplier_access:${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD}@postgres/openppwr}
       OPENPPWR_IMAGE_DIGEST: ${OPENPPWR_IMAGE_DIGEST:-}
       # The browser origins the API will answer. Absent means the built-in list, which names this project's
       # own hostnames and therefore no self-hoster's.

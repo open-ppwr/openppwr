@@ -33,6 +33,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { assertEvidenceBelongs } from './evidence-scope.mjs';
 import { CONCENTRATION_UNITS, HEAVY_METALS, convertConcentration } from '@openppwr/packaging-domain';
 
 export const VALUE_QUALIFIERS = Object.freeze(['measured', 'below_detection_limit', 'declared']);
@@ -380,10 +381,12 @@ async function requireComponentOfPackaging(client, tenantId, packagingId, compon
   }
 }
 
-async function requireEvidence(client, tenantId, evidenceId) {
+// The file must exist in the tenant (404, as an unknown file always reads) and belong to THIS packaging (evidence-scope.mjs).
+async function requireEvidence(client, tenantId, evidenceId, packagingId) {
   if (evidenceId === null) return;
   const found = await client.query('SELECT 1 FROM evidence_files WHERE tenant_id = $1 AND id = $2', [tenantId, evidenceId]);
   if (!found.rowCount) throw notFound();
+  await assertEvidenceBelongs(client, tenantId, evidenceId, { packagingId });
 }
 
 const rowDate = (value) => (value === null || value === undefined ? null : value);
@@ -412,7 +415,7 @@ export async function recordHeavyMetalResult(pool, identity, packagingId, body, 
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
     await requireComponentOfPackaging(client, identity.tenantId, packagingId, input.componentId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     if (input.supersedesId !== null) {
       const replaced = await client.query(
         `SELECT 1 FROM packaging_heavy_metal_results WHERE tenant_id = $1 AND id = $2 AND packaging_id = $3 AND component_id = $4 AND metal = $5`,
@@ -482,7 +485,7 @@ export async function recordPfasResult(pool, identity, packagingId, body, { now 
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
     if (input.componentId !== null) await requireComponentOfPackaging(client, identity.tenantId, packagingId, input.componentId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     if (input.supersedesId !== null) {
       const replaced = await client.query(
         `SELECT 1 FROM packaging_pfas_results WHERE tenant_id = $1 AND id = $2 AND packaging_id = $3 AND sample_id = $4 AND analysis_type = $5`,
@@ -557,7 +560,7 @@ export async function recordEnvironmentalClaim(pool, identity, packagingId, body
   const input = parseClaim(body);
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     if (input.supersedesId !== null) {
       // The claim being corrected must belong to this packaging, must still stand, and must not already have
       // been corrected. The database enforces the first and the third as well; this exists so the caller is

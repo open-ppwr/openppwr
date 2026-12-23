@@ -93,7 +93,8 @@ test('legacy quirks are preserved: trailing cells ignored, empty segments droppe
 test('the published supplemental sample still writes one piece per component', () => {
   // The generator is what the exporter writes to the sample file an operator downloads.
   const parsed = parse(createAcmeSupplementalCsv());
-  assert.equal(parsed.schemaVersion, '1.0');
+  // 1.1: the sample carries the mass columns of the demonstration data (generator 1.1.0); the bill of materials is as before.
+  assert.equal(parsed.schemaVersion, '1.1');
   assert.ok(parsed.packaging.length > 0);
   for (const row of parsed.packaging) {
     assert.ok(row.bom.lines.length > 0);

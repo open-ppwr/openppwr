@@ -376,7 +376,7 @@ verify_archive(){
 # The validator checked only syntax and checksums, so nobody noticed. The validator now
 # generates the file and checks that every line is a comment or a KEY=value assignment.
 write_env_file(){
-  target="$1"; image="$2"; db="$3"; runtime="$4"; bootstrap="$5"; auth="$6"; maintenance="$7"; worker_db="$8"; worker_token="${9:-UNCONFIGURED}"; host_map="${10:-}"; compose_project="${11:-openppwr-community}"; demo_password="${12:-}"; demo_email_domain="${13:-}"; rotation="${14:-}"
+  target="$1"; image="$2"; db="$3"; runtime="$4"; bootstrap="$5"; auth="$6"; maintenance="$7"; worker_db="$8"; worker_token="${9:-UNCONFIGURED}"; host_map="${10:-}"; compose_project="${11:-openppwr-community}"; demo_password="${12:-}"; demo_email_domain="${13:-}"; rotation="${14:-}"; supplier_access="${15:-}"
   {
     printf '# For this OpenPPWR deployment only. Do not share it and do not commit it.\n'
     printf 'OPENPPWR_COMPOSE_PROJECT=%s\n' "$compose_project"
@@ -393,6 +393,9 @@ write_env_file(){
     # no session issuance. That is why a production API process may load it where it must not load the
     # session-issuing credential, which is authority by itself.
     printf '# Replaces one identity credential. Holds EXECUTE on that one function and nothing else.\nOPENPPWR_ROTATION_DATABASE_PASSWORD=%s\n' "$rotation"
+    # Supplier accounts (migration 075): a principal of its own, so that the rotation principal keeps exactly one
+    # function. Written unconditionally for the same reason as rotation; EXECUTE is not authority by itself.
+    printf '# Creates, blocks and renews supplier accounts. Holds EXECUTE on those three functions and nothing else.\nOPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=%s\n' "$supplier_access"
     if [ -n "$auth" ]; then
       # The demonstration profile has to switch itself on. Without this line the installer wrote the
       # privileged passwords and the API then refused to start with the URLs it had just been given.
@@ -536,7 +539,7 @@ configure(){
     # re-exporting the same override could silently resolve to a *different* deployment's containers.
     compose_project="${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}"
   fi
-  runtime=$(secret); bootstrap=$(secret); worker_db=$(secret); rotation=$(secret)
+  runtime=$(secret); bootstrap=$(secret); worker_db=$(secret); rotation=$(secret); supplier_access=$(secret)
   # The privileged credentials exist only for the demonstration profile. A deployment holding real data
   # neither generates nor loads them: separated grants in the database achieve nothing if both credentials
   # sit in the long-running API process.
@@ -551,7 +554,7 @@ configure(){
   fi
   pending="$ENV_FILE.pending.$$"
   trap 'rm -f "$pending"' 0 1 2 15
-  write_env_file "$pending" "$image" "$db" "$runtime" "$bootstrap" "$auth" "$maintenance" "$worker_db" "$worker_token" "$host_map" "$compose_project" "$demo_password" "$demo_email_domain" "$rotation"
+  write_env_file "$pending" "$image" "$db" "$runtime" "$bootstrap" "$auth" "$maintenance" "$worker_db" "$worker_token" "$host_map" "$compose_project" "$demo_password" "$demo_email_domain" "$rotation" "$supplier_access"
   chmod 0600 "$pending"; chown root:root "$pending"
 
   transitioning=false
@@ -1276,6 +1279,11 @@ upgrade(){
   # deployments that have been running longest.
   if ! grep -q '^OPENPPWR_ROTATION_DATABASE_PASSWORD=' "$ENV_FILE"; then
     printf '# Rola wymiany pojedynczego poswiadczenia; brakowalo jej w konfiguracji sprzed migracji 035.\nOPENPPWR_ROTATION_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
+  fi
+  # Supplier access (migration 075) is back-filled the same way, for the same reason: absent means the deployment is older
+  # than the variable, and a missing password retires the role and closes the supplier account routes.
+  if ! grep -q '^OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=' "$ENV_FILE"; then
+    printf '# Rola kont dostawcow; brakowalo jej w konfiguracji sprzed migracji 075.\nOPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
   fi
   # The PATH copy belongs to the release being installed, exactly as the compose file a few lines below
   # does, and upgrade refreshed neither until each was found missing on a real deployment.

@@ -72,9 +72,9 @@ const STARTUP_LIMIT_MS = 120_000;
 
 export const SHARED_CLUSTER_VARIABLE = 'OPENPPWR_TEST_CLUSTER_URL';
 
-// The five principals migrations 014, 022 and 035 separate. openppwr_security_owner is created by
+// The six principals migrations 014, 022, 035 and 075 separate. openppwr_security_owner is created by
 // migration 017 and normalised by it on every run, so it is listed only where memberships are cleared.
-const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation'];
+const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access'];
 const OWNED_ROLES = [...PRINCIPALS, 'openppwr_security_owner'];
 
 // Resolved from this module, not from the working directory. npm runs a workspace script with the workspace
@@ -365,6 +365,9 @@ async function attachDatabase({ port, adminPassword, database, clusterUrl, relea
     // the whole distinction: the request-serving process must be able to rotate without also being able to
     // mint a session for an identity it holds no credential for.
     rotationUrl: urlFor('openppwr_rotation', passwords.get('openppwr_rotation')),
+    // Supplier access (migration 075): create, block and renew supplier accounts. A principal of its own, so that
+    // the rotation principal keeps exactly one EXECUTE.
+    supplierAccessUrl: urlFor('openppwr_supplier_access', passwords.get('openppwr_supplier_access')),
     // The database name is generated, so a test that needs a connection string for a credential it has just
     // provisioned itself must build it from here rather than assume a name.
     urlFor,

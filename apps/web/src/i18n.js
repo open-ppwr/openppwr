@@ -1,4 +1,8 @@
+import { exchangeCopy } from './exchange-copy.js';
+import { factsCopy } from './facts-copy.js';
+import { readinessCopy } from './readiness-copy.js';
 import { registerCopy } from './registers-copy.js';
+import { resultsCopy } from './results-copy.js';
 export const DEFAULT_LOCALE='en';
 export const SUPPORTED_LOCALES=['en','pl','de'];
 
@@ -168,6 +172,9 @@ const ERROR_MESSAGE_KEYS={
   // step that closes them. The product owner met exactly this and could not tell it from a fault.
   READY_FOR_REVIEW_BLOCKED:'errReviewBlocked',
   READY_FOR_REVIEW_INCOMPLETE:'errReviewIncomplete',
+  READY_FOR_REVIEW_STALE:'errReviewStale',
+  BULK_EXPORT_BUSY:'errExportBusy',
+  BULK_EXPORT_CLIENT_TOO_SLOW:'errExportTooSlow',
 };
 
 export function errorMessageKey(code,status){
@@ -645,6 +652,10 @@ const navLabels={
 };
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],navLabels[locale]);
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],registerCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],resultsCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],exchangeCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],factsCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],readinessCopy[locale]);
 
 // Localizes a column name or enum value, falling back to the raw value only when no translation
 // exists — which the i18n gate treats as a defect rather than an acceptable outcome.

@@ -38,6 +38,8 @@ export const CATALOG_COLUMNS = Object.freeze({
 });
 export const EVIDENCE_COLUMNS = Object.freeze(['supplier_id', 'evidence_type', 'version', 'currency', 'scan_status', 'review_status']);
 export const GAP_COLUMNS = Object.freeze(['packaging_id', 'deduplication_key', 'status', 'owner_id']);
+// What the gap table says beside the stored columns: the rule, the reason and where the gap is closed. Each entry is the key of its header.
+export const GAP_EXTRA_HEADERS = Object.freeze(['gapsColRule', 'gapsColReason', 'gapsColFix']);
 export const SCAN_JOB_COLUMNS = Object.freeze(['evidence_id', 'status', 'attempts', 'last_error_code']);
 
 // Every value the schema's CHECK constraints permit in a column whose contents are a closed set
@@ -106,6 +108,7 @@ export function checkedKeys() {
   const columns = [...Object.values(CATALOG_COLUMNS).flat(), ...EVIDENCE_COLUMNS, ...GAP_COLUMNS, ...SCAN_JOB_COLUMNS];
   for (const column of columns) keys.add(`col_${column}`);
   for (const values of Object.values(ENUM_VALUES)) for (const value of values) keys.add(`val_${value}`);
+  for (const key of GAP_EXTRA_HEADERS) keys.add(key);
   for (const state of EMPTY_STATES) keys.add(state.key);
   for (const refusal of REFUSALS) keys.add(refusal.key);
   return keys;
@@ -193,13 +196,13 @@ export async function readTable(page, section) {
 
 // The table has settled on the shape this step expects. Waiting on the shape rather than on the header
 // text matters: a locale defect must reach an assertion with a message, not expire as a timeout.
-export function waitForTableShape(page, section, columns, rows) {
+export function waitForTableShape(page, section, columns, rows, extraHeaders = []) {
   return page.waitForFunction(([id, headerCount, rowCount]) => {
     const table = document.querySelector(`#${id} table`);
     if (!table) return false;
     return table.querySelectorAll('thead th').length === headerCount
       && table.querySelectorAll('tbody tr').length === rowCount;
-  }, [section, columns.length + 1, rows], { timeout: 20000 });
+  }, [section, columns.length + extraHeaders.length + 1, rows], { timeout: 20000 });
 }
 
 // The activity panel has reported *this* operation, and it returned no records. Both halves matter: the
@@ -214,22 +217,32 @@ export function waitForEmptyResult(page, locale, operationKey) {
   }, [translate(locale, operationKey)], { timeout: 20000 });
 }
 
-export async function assertTable({ page, locale, section, columns, where, expectedRows = null }) {
+export async function assertTable({ page, locale, section, columns, where, expectedRows = null, extraHeaders = [] }) {
+  const width = columns.length + extraHeaders.length + 1;
   const snapshot = await readTable(page, section);
-  assert.equal(snapshot.headers.length, columns.length + 1,
-    `${where}: expected ${columns.length} data columns and an actions column, found ${snapshot.headers.length} headers`);
+  assert.equal(snapshot.headers.length, width,
+    `${where}: expected ${width - 1} data columns and an actions column, found ${snapshot.headers.length} headers`);
   columns.forEach((column, index) => assertHeader({ locale, column, text: snapshot.headers[index], where: `${where} column ${index + 1}` }));
+  extraHeaders.forEach((key, index) => {
+    const text = snapshot.headers[columns.length + index];
+    assert.equal(text, translate(locale, key), `${where}: the header is not the ${locale} label for "${key}"`);
+    assertLocaleOwnsText({ locale, key, text, where: `${where} ${key} header` });
+  });
   assertLocaleOwnsText({ locale, key: 'actions', text: snapshot.headers.at(-1), where: `${where} actions header` });
   assert.ok(snapshot.rows.length > 0, `${where}: a populated step must actually render rows`);
   snapshot.rows.forEach((cells, rowIndex) => {
-    assert.equal(cells.length, columns.length + 1, `${where} row ${rowIndex + 1}: expected ${columns.length + 1} cells, found ${cells.length}`);
+    extraHeaders.forEach((key, index) => assert.ok(cells[columns.length + index]?.text.length > 0, `${where} row ${rowIndex + 1} "${key}": the cell is empty`));
+    assert.equal(cells.length, width, `${where} row ${rowIndex + 1}: expected ${width} cells, found ${cells.length}`);
     columns.forEach((column, index) => {
       const at = `${where} row ${rowIndex + 1} column "${column}"`;
       const cell = cells[index];
       if (ENUM_VALUES[column]) { assertEnumCell({ locale, column, cell, where: at, expected: expectedRows ? expectedRows[rowIndex][column] : undefined }); return; }
       assert.ok(cell.text.length > 0, `${at}: the cell is empty; an absent value is stated as "—"`);
       if (expectedRows) {
-        assert.equal(cell.text, String(expectedRows[rowIndex][column] ?? '—'),
+        // A yes-or-no value is written in the language of the screen, not as the database writes it.
+        const stored = expectedRows[rowIndex][column];
+        const shown = typeof stored === 'boolean' ? enumLabel(locale, String(stored)) : String(stored ?? '—');
+        assert.equal(cell.text, shown,
           `${at}: the table does not show the stored value`);
       }
     });

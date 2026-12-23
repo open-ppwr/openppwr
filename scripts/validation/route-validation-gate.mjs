@@ -68,6 +68,9 @@ const INVENTORY = [
   { route: '/v1/packaging/:id/substances-assessments/:assessmentId/items', param: 'assessmentId', table: 'substances_of_concern_assessments', type: 'uuid', validator: 'requireUuid' },
   { route: '/v1/economic-operators/:id/micro-enterprise-statements', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
   { route: '/v1/economic-operators/:id/roles', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
+  // Migration 087: a document delivered straight to a packaging or to an economic operator, the same upload as /v1/evidence.
+  { route: '/v1/packaging/:id/documents', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
+  { route: '/v1/economic-operators/:id/documents', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
   { route: '/v1/economic-operators/:id/mandates', param: 'id', table: 'economic_operators', type: 'uuid', validator: 'requireUuid' },
   { route: '/v1/packaging/:id/operators', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },
   { route: '/v1/packaging/:id/chain-of-custody', param: 'id', table: 'packaging', type: 'text-format', validator: 'requirePkgId' },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRateLimiter } from '../src/rate-limit.mjs';
+import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '../src/rate-limit.mjs';
 
 function fakePool() {
   const rows = new Map();
@@ -192,4 +192,22 @@ test('a missing, non-string or oversized email is skipped rather than colliding 
   let calledOversized = false;
   await middleware(req({ body: { email: `${'a'.repeat(300)}@example.test` } }), res().value, () => { calledOversized = true; });
   assert.equal(calledOversized, true, 'an address longer than any real address must not be blocked by this dimension');
+});
+
+// Bulk export reads a whole page of a register per request, so it has a rule of its own, tighter than `read`.
+test('bulk export has its own, tighter rule: the 21st export of a minute is refused while reads are not', async () => {
+  const rule = DEFAULT_RATE_LIMIT_RULES.bulkExport;
+  assert.ok(rule, 'bulkExport has no rule: the route would be unlimited or fail to start');
+  assert.ok(rule.find((entry) => entry.dimension === 'subject').max < DEFAULT_RATE_LIMIT_RULES.read[0].max);
+  const limiter = createRateLimiter({ pool: fakePool(), rules: DEFAULT_RATE_LIMIT_RULES, now: () => 0 });
+  const identity = { actorId: 'actor-1', tenantId: 'tenant-1' };
+  const exportMiddleware = limiter('bulkExport');
+  const readMiddleware = limiter('read');
+  const subjectMax = rule.find((entry) => entry.dimension === 'subject').max;
+  for (let i = 0; i < subjectMax; i += 1) assert.equal((await run(exportMiddleware, req({ identity }), res().value)).passed, true, `export ${i + 1}`);
+  const refused = await run(exportMiddleware, req({ identity }), res().value);
+  assert.equal(refused.passed, false);
+  assert.equal(refused.raised.code, 'RATE_LIMITED');
+  // The positive twin: the same subject still reads, because the budgets are counted apart.
+  assert.equal((await run(readMiddleware, req({ identity }), res().value)).passed, true);
 });

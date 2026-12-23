@@ -221,6 +221,9 @@ export function targetFor(register, selection) {
   if (needs === 'packaging') {
     return { ready: Boolean(selection.packagingId), params: { id: selection.packagingId }, key: `packaging:${selection.packagingId || ''}` };
   }
+  if (needs === 'reuseSystem') {
+    return { ready: Boolean(selection.systemId), params: { systemId: selection.systemId }, key: `system:${selection.systemId || ''}` };
+  }
   const parent = register.parent;
   return {
     ready: Boolean(selection.packagingId && selection.parentId),
@@ -264,6 +267,12 @@ export function fieldOfRefusal(message) {
 export function refusalKey({ code, status } = {}) {
   const value = String(code || '');
   if (value === 'CLIENT_NETWORK_ERROR') return 'regErrNetwork';
+  if (value === 'BULK_EXPORT_BUSY') return 'errExportBusy';
+  if (value === 'BULK_EXPORT_CLIENT_TOO_SLOW') return 'errExportTooSlow';
+  if (/_PARTIES_NOT_DISTINCT$/u.test(value)) return 'regErrPartiesDistinct';
+  if (/_DATES_DO_NOT_MATCH_STATUS$|_DATE_DOES_NOT_MATCH_STATE$/u.test(value)) return 'regErrDatesStatus';
+  if (/_KEPT_UNTIL_BEFORE_PERIOD_END$/u.test(value)) return 'regErrKeptUntil';
+  if (/^IMPORTER_RETENTION_ROLE_NOT_HELD$/u.test(value)) return 'regErrRoleNotHeld';
   if (/_FIELD_REQUIRED$/u.test(value)) return 'regErrRequired';
   if (/_FIELD_UNKNOWN$/u.test(value)) return 'regErrUnknownField';
   if (/_DATE_IN_FUTURE$/u.test(value)) return 'regErrFuture';
@@ -331,4 +340,52 @@ export async function loadAllPages(api, pathFor, { maxPages = CHOOSER_MAX_PAGES,
     if (!isActive()) return { items, hasMore, truncated: false, pages, aborted: true };
   } while (hasMore && pages < maxPages);
   return { items, hasMore, truncated: hasMore, pages, aborted: false };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Choosers that replace a typed identifier. A person is never asked to paste a UUID: the value is chosen from what the
+// API holds, and the identifier stays visible, shortened, in the label so two similar entries can be told apart.
+
+// Whether any field of a register's form (at any depth) uses the chooser `type`.
+export function registerUsesChooser(register, type) {
+  const walk = (fields = []) => fields.some((item) => item.type === type || (item.fields ? walk(item.fields) : false));
+  return walk(register?.write?.fields);
+}
+
+const day = (value) => (value ? String(value).slice(0, 10) : '');
+
+// The packaging's recent assessments, newest first, for the change-log's "assessment made after the change".
+export function assessmentChoices(items, fillText, labels) {
+  return (items || []).map((item) => ({
+    id: item.id,
+    label: fillText(labels.option, {
+      rule: item.rule_id,
+      outcome: labels.outcome(item.outcome),
+      date: day(item.evaluated_at || item.created_at),
+      id: shortId(item.id),
+    }),
+  }));
+}
+
+export function evidenceChoices(items, fillText, labels) {
+  return (items || []).map((item) => ({
+    id: item.id,
+    label: fillText(labels.option, { type: item.evidence_type ?? '', version: item.version ?? '', file: item.normalized_filename ?? '', id: shortId(item.id) }),
+  }));
+}
+
+// Mandates are part of the operator list. Only mandates that are not ended are offered; the register that holds them
+// states the dates.
+export function mandateChoices(operatorItems, fillText, labels, { representedOperatorId = '' } = {}) {
+  const seen = new Map();
+  for (const operatorRow of operatorItems || []) {
+    for (const mandate of operatorRow.mandates || []) {
+      if (representedOperatorId && mandate.representedOperatorId !== representedOperatorId) continue;
+      seen.set(mandate.id, {
+        id: mandate.id,
+        label: fillText(labels.option, { reference: mandate.writtenMandateReference, represented: mandate.representedOperatorName, id: shortId(mandate.id) }),
+      });
+    }
+  }
+  return [...seen.values()];
 }

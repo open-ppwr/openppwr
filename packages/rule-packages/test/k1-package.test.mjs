@@ -22,14 +22,30 @@ import test from 'node:test';
 import { evaluateRuleForPackaging } from '../../../apps/api/src/assessment-service.mjs';
 import { computePfas } from '../../packaging-master/src/index.mjs';
 import { createGaps, evaluateAssessment } from '../../assessment/src/index.mjs';
-import { describeRuleCollisions, rulePackageDigest, selectApplicableRules, validateRulePackage } from '../src/index.mjs';
+import { describeRuleCollisions, evaluateInputConditions, rulePackageDigest, selectApplicableRules, validateRulePackage } from '../src/index.mjs';
 
 const path = fileURLToPath(new URL('../../../docs/examples/ppwr-k1-rule-package.json', import.meta.url));
 const document = JSON.parse(readFileSync(path, 'utf8'));
-const validated = validateRulePackage(document);
+const everything = validateRulePackage(document);
+// Package 2026.12.8 merged the EPR, re-use system and minimisation rules into this package and added the rules of the second
+// coverage round; those are tested in `rules2-package.test.mjs`. This file keeps the reading of package 2026.12.7: `validated` is
+// the package without them, so the counts and the selections below describe that set exactly as before.
+// 2026.12.9 adds the rules of the second coverage round and new versions of five existing rules; `rules2-package.test.mjs` covers them.
+const ADDED_VERSIONS = new Set([
+  'PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET@1.1.0', 'PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER@1.1.0',
+  'PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE@1.1.0', 'PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC@1.1.0',
+  'PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED@1.1.0', 'PPWR-K1-A24-1-EMPTY-SPACE@2.0.0', 'PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE@2.0.0',
+  // Versions added after 1.2.0 for review R1b (a missing input must not hide a recorded violation; see no-hiding.test.mjs).
+  'PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME@1.1.0', 'PPWR-ART21-DEEMED-PRODUCER@1.2.0', 'PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED@1.1.0', 'PPWR-ART25-PROHIBITED-FORMATS@1.1.0', 'PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION@1.0.0',
+]);
+const ADDED_RULE_IDS = /^PPWR-(EPR|ART26|ART27|ART10|ART24-4|ART15-7|ART18-4|ART12-8|ART35|ART39-2|ART6-10|ART18-6|ART19-5|ART18-8|ART17-2D|ART17-2-REPRESENTATIVE|ART11-3|ART14-2|ART17-2B|ART17-2C|ART17-2E|ART15-2-EU|ART15-12|ART29-2|ART29-3|ART18-7|ART22-1B|ART15-10-AUTHORITY-RESPONSES|ART12-1-DEPOSIT|ART18-2-IMPORTER|ART55-2|ART19-6|ART4-4|ART5-6|ART7-6|ART16-2|ART19-3|ART58-4|ART60-3|K1-A5-5C-FLUORINE)-/u;
+const isAddedLater = (rule) => ADDED_RULE_IDS.test(rule.ruleId) || ADDED_VERSIONS.has(`${rule.ruleId}@${rule.version}`);
+const validated = { ...everything, rules: everything.rules.filter((rule) => !isAddedLater(rule)), packageVersion: '2026.12.7' };
 // Rules are listed in ascending version order per rule id, so the map holds the latest version of each rule
 // (the one in force today); byVersion reaches the earlier ones, which stay in the package on purpose.
-const byId = new Map(validated.rules.map((rule) => [rule.ruleId, rule]));
+// Versions added by package 2026.12.7 are tested in their own tests below; `byId` keeps the 2026.12.6 reading of each rule.
+const ADDED_2026_12_7 = new Set(['PPWR-K1-A5-4-HEAVY-METALS@3.0.0', 'PPWR-K1-A14-CLAIM-BEYOND-MINIMUM@2.1.0', 'PPWR-K1-A14-CLAIM-SCOPE-STATED@2.1.0', 'PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.1.0']);
+const byId = new Map(validated.rules.filter((rule) => !ADDED_2026_12_7.has(`${rule.ruleId}@${rule.version}`)).map((rule) => [rule.ruleId, rule]));
 const byVersion = new Map(validated.rules.map((rule) => [`${rule.ruleId}@${rule.version}`, rule]));
 const HEAVY = 'PPWR-K1-A5-4-HEAVY-METALS';
 const ENFORCEABLE = 'derived.heavyMetalsLimitEnforceable';
@@ -87,8 +103,8 @@ function evaluate(ruleId, input, { at = new Date('2030-06-01T00:00:00.000Z'), ev
 
 test('the K1 package validates with the function the API applies on submission', () => {
   assert.equal(validated.packageId, 'openppwr-ppwr-k1');
-  assert.equal(validated.rules.length, 35, 'fifteen K1 rule versions (nine rules; heavy metals, the three PFAS rules and the two Article 14 rules each in 1.0.0 and 2.0.0), twelve operator-duty rules, and eight rules of Articles 5(1), 7(1), 11, 22 and 25');
-  assert.equal(validated.packageVersion, '2026.12.6');
+  assert.equal(validated.rules.length, 39, 'four rule versions added in 2026.12.7 (heavy metals 3.0.0, the two Article 14 rules 2.1.0, Article 11(1) 1.1.0); before: fifteen K1 rule versions (nine rules; heavy metals, the three PFAS rules and the two Article 14 rules each in 1.0.0 and 2.0.0), twelve operator-duty rules, and eight rules of Articles 5(1), 7(1), 11, 22 and 25');
+  assert.equal(validated.packageVersion, '2026.12.7');
   assert.equal(rulePackageDigest(validated).length, 64);
   assert.equal(validated.signature, null, 'a package in a repository carries no issuer signature');
   assert.deepEqual([...byId.keys()].sort(), [
@@ -137,7 +153,7 @@ test('every rule names act, article and an EUR-Lex URL, and is a draft awaiting 
     assert.equal(rule.reviewerStatus, 'requires_human_regulatory_review', rule.ruleId);
     assert.match(rule.sourceReference, /no legal review has taken place \(decision D-AI-76\)/u, rule.ruleId);
     // Version 2.0.0 of the heavy-metals rule also rests on Delegated Decision (EU) 2026/1948, published 2026-10-28.
-    const expectedPublication = rule.ruleId === HEAVY && rule.version === '2.0.0' ? '2026-10-28' : '2025-01-22';
+    const expectedPublication = rule.ruleId === HEAVY && rule.version !== '1.0.0' ? '2026-10-28' : '2025-01-22';
     assert.equal(rule.publicationDate, expectedPublication, `${rule.ruleId}@${rule.version}: publication date of the newest source the rule rests on`);
   }
   assert.match(document.issuer, /draft, no legal review/u);
@@ -189,7 +205,7 @@ test('Articles 5, 11, 14, 15 to 19, 21 and 22 apply from 12 August 2026; Article
     if (rule.ruleId === 'PPWR-K1-A24-1-EMPTY-SPACE' || DATED_2030.includes(rule.ruleId)) continue;
     // The one exception is heavy metals 2.0.0: it exists because of the derogation, which is in force only
     // from 29 October 2026 (the day after Decision 2026/1948 was published).
-    const expected = rule.ruleId === HEAVY && rule.version === '2.0.0' ? '2026-10-29' : REGULATION_APPLIES_FROM;
+    const expected = rule.ruleId === HEAVY && rule.version !== '1.0.0' ? '2026-10-29' : REGULATION_APPLIES_FROM;
     assert.equal(rule.effectiveFrom, expected, `${rule.ruleId}@${rule.version}`);
   }
   // Article 24(1): 1 January 2030 or three years after the act of Article 24(2), whichever is later. The
@@ -208,21 +224,22 @@ test('on 2026-12-21 eight K1 rules and fifteen operator-duty rules are in force;
   assert.equal(selectApplicableRules(validated.rules, { at: new Date('2030-01-01T00:00:00.000Z') }).length, 29);
 });
 
-test('the derogation is a new rule version selected by date: 1.0.0 until 2026-10-28, 2.0.0 from 2026-10-29', () => {
+test('the derogation is a new rule version selected by date: 1.0.0 until 2026-10-28, 2.0.0 from 2026-10-29, 3.0.0 from 2026-10-29 (package 2026.12.7)', () => {
   const winner = (day) => selectApplicableRules(validated.rules, { at: new Date(`${day}T12:00:00.000Z`) }).find((rule) => rule.ruleId === HEAVY)?.version;
   assert.equal(winner('2026-08-12'), '1.0.0');
   assert.equal(winner('2026-10-28'), '1.0.0', 'the day before the Decision enters into force');
-  assert.equal(winner('2026-10-29'), '2.0.0');
-  assert.equal(winner('2030-06-01'), '2.0.0');
+  assert.equal(winner('2026-10-29'), '3.0.0', 'package 2026.12.7 selects 3.0.0; 2.0.0 stays in the package');
+  assert.equal(winner('2030-06-01'), '3.0.0');
   // The earlier version is kept, not edited: it still has exactly its single check and its single input.
   const v1 = byVersion.get(`${HEAVY}@1.0.0`);
   assert.deepEqual(v1.requiredInputs, ['derived.heavyMetalsSumMgPerKg']);
   assert.equal(v1.checks.length, 1);
   assert.equal(v1.effectiveTo, null, 'superseded by date precedence, not by editing the earlier version');
   assert.deepEqual(describeRuleCollisions(validated.rules, { at: new Date('2026-12-21T00:00:00.000Z') }), [
-    { ruleId: 'PPWR-K1-A14-CLAIM-BEYOND-MINIMUM', selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
-    { ruleId: 'PPWR-K1-A14-CLAIM-SCOPE-STATED', selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
-    { ruleId: HEAVY, selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
+    { ruleId: 'PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED', selectedVersion: '1.1.0', supersededVersions: ['1.0.0'] },
+    { ruleId: 'PPWR-K1-A14-CLAIM-BEYOND-MINIMUM', selectedVersion: '2.1.0', supersededVersions: ['1.0.0', '2.0.0'] },
+    { ruleId: 'PPWR-K1-A14-CLAIM-SCOPE-STATED', selectedVersion: '2.1.0', supersededVersions: ['1.0.0', '2.0.0'] },
+    { ruleId: HEAVY, selectedVersion: '3.0.0', supersededVersions: ['1.0.0', '2.0.0'] },
     { ruleId: 'PPWR-K1-A5-5A-PFAS-SINGLE', selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
     { ruleId: 'PPWR-K1-A5-5B-PFAS-SUM', selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
     { ruleId: 'PPWR-K1-A5-5C-PFAS-TOTAL', selectedVersion: '2.0.0', supersededVersions: ['1.0.0'] },
@@ -497,11 +514,13 @@ test('the inputs the rules read are exactly the ones the data layer is asked to 
     'derived.distributorVerificationsRecorded',
     'derived.documentationRetentionObserved',
     'derived.emptySpaceRatio',
+    'derived.environmentalClaimCount',
     'derived.environmentalClaimsMissingScopeCount',
     'derived.environmentalClaimsNotBeyondMinimumCount',
     'derived.euDeclarationSigned',
     'derived.failingFindingCount',
     'derived.heavyMetalsLimitEnforceable',
+    'derived.heavyMetalsLimitSatisfied',
     'derived.heavyMetalsSumMgPerKg',
     'derived.identificationElementDeclared',
     'derived.importerDesignated',
@@ -528,7 +547,7 @@ test('the inputs the rules read are exactly the ones the data layer is asked to 
   // computed from the bill of materials, and the packaging's own `reusable` flag); the other forty-two are new to the package
   // (eleven of K1, eighteen of the operator duties, five of Article 15(2) to (4), and eight of Articles 5(1), 7(1), 11, 21, 22 and 25).
   const existing = new Set(['derived.emptySpaceRatio', 'derived.recycledSharePlasticFromBom', 'reusable']);
-  assert.equal([...inputs].filter((name) => !existing.has(name)).length, 42);
+  assert.equal([...inputs].filter((name) => !existing.has(name)).length, 44);
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -674,7 +693,7 @@ test('Art. 14 2.0.0 requires substantiation evidence; 1.0.0 is kept unchanged an
     // Every date from the day the Regulation applies selects 2.0.0, so no assessment is made under the version without evidence.
     for (const day of ['2026-08-12', '2026-12-21', '2030-06-01']) {
       const winner = selectApplicableRules(validated.rules, { at: new Date(`${day}T12:00:00.000Z`) }).find((rule) => rule.ruleId === ruleId);
-      assert.equal(winner.version, '2.0.0', `${ruleId} on ${day}`);
+      assert.equal(winner.version, '2.1.0', `${ruleId} on ${day}: 2.1.0 (package 2026.12.7) supersedes 2.0.0 by selection`);
     }
     assert.match(v2.sourceReference, /ENVIRONMENTAL_CLAIM_SUBSTANTIATION/u, ruleId);
   }
@@ -1121,4 +1140,63 @@ test('Article 7(1): the missing methodology is stated like the empty-space rule,
   }
   // Article 12 has no rule: the gate rejects a threshold written for a duty whose act does not exist.
   assert.ok(![...byId.values()].some((rule) => rule.legalBasis.article === 'Article 12'));
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Package 2026.12.7: heavy metals 3.0.0 (Article 70(3) derogations), Article 14 2.1.0 (claims present), Article 11(1) 1.1.0
+
+test('2026.12.7 adds versions and keeps every earlier version unchanged', () => {
+  for (const key of ADDED_2026_12_7) assert.ok(byVersion.has(key), key);
+  for (const key of ['PPWR-K1-A5-4-HEAVY-METALS@1.0.0', 'PPWR-K1-A5-4-HEAVY-METALS@2.0.0', 'PPWR-K1-A14-CLAIM-BEYOND-MINIMUM@2.0.0', 'PPWR-K1-A14-CLAIM-SCOPE-STATED@2.0.0', 'PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.0.0']) {
+    assert.ok(byVersion.has(key), `${key} stays`);
+  }
+  assert.deepEqual(byVersion.get('PPWR-K1-A5-4-HEAVY-METALS@2.0.0').requiredInputs, ['derived.heavyMetalsSumMgPerKg', 'derived.heavyMetalsLimitEnforceable']);
+});
+
+test('B1: heavy metals 3.0.0 reads one input; true passes, false fails, null is UNKNOWN', () => {
+  const rule = engineRule(byVersion.get(`${HEAVY}@3.0.0`));
+  const run = (value) => evaluateAssessment({ assessmentId: 'a', rule, input: { 'derived.heavyMetalsLimitSatisfied': value }, evidence: [{ id: 'e', type: 'HEAVY_METALS_DECLARATION', status: 'accepted', scanStatus: 'clean', expired: false }], at: new Date('2027-01-01T12:00:00Z') }).outcome;
+  assert.equal(run(true), 'PASS');
+  assert.equal(run(false), 'FAIL');
+  assert.equal(run(null), 'UNKNOWN');
+  assert.match(byVersion.get(`${HEAVY}@3.0.0`).sourceReference, /Decision 2001\/171\/EC/u);
+  assert.match(byVersion.get(`${HEAVY}@3.0.0`).sourceReference, /2009\/292\/EC/u);
+});
+
+test('B2: Article 14 2.1.0 applies only where a claim is recorded', () => {
+  for (const [ruleId, check] of CLAIM_RULES) {
+    const v21 = byVersion.get(`${ruleId}@2.1.0`);
+    const v20 = byVersion.get(`${ruleId}@2.0.0`);
+    assert.deepEqual(v21.checks, v20.checks, ruleId);
+    assert.deepEqual(v21.requiredEvidence, v20.requiredEvidence, ruleId);
+    assert.deepEqual(v21.applicability.inputConditions, [{ id: 'environmental-claim-present', input: 'derived.environmentalClaimCount', operator: 'gt', value: 0 }]);
+    assert.ok(v21.requiredInputs.includes('derived.environmentalClaimCount'));
+  }
+});
+
+test('B2: no claims recorded is NOT_APPLICABLE, unreviewed is UNKNOWN, a claim without evidence is UNKNOWN', () => {
+  const [ruleId, check] = CLAIM_RULES[0];
+  const rule = engineRule(byVersion.get(`${ruleId}@2.1.0`));
+  const countKey = check.input ?? byVersion.get(`${ruleId}@2.1.0`).checks[0].input;
+  const base = { 'claims.environmental.reviewed': true, [countKey]: 0 };
+  const run = (extra, evidence = []) => {
+    const input = { ...base, ...extra };
+    const gate = evaluateInputConditions(byVersion.get(`${ruleId}@2.1.0`).applicability, input);
+    if (gate.status === 'NOT_MET') return 'NOT_APPLICABLE';
+    if (gate.status === 'UNRESOLVED') return 'UNKNOWN';
+    return evaluateAssessment({ assessmentId: 'a', rule, input, evidence, at: new Date('2027-01-01T12:00:00Z') }).outcome;
+  };
+  assert.equal(run({ 'derived.environmentalClaimCount': 0 }), 'NOT_APPLICABLE');
+  assert.equal(run({ 'derived.environmentalClaimCount': null }), 'UNKNOWN');
+  assert.equal(run({ 'derived.environmentalClaimCount': 2 }), 'UNKNOWN', 'claims present, no substantiation file');
+  assert.equal(run({ 'derived.environmentalClaimCount': 2 }, [{ id: 'e', type: 'ENVIRONMENTAL_CLAIM_SUBSTANTIATION', status: 'accepted', scanStatus: 'clean', expired: false }]), 'PASS');
+});
+
+test('Article 11(1) 1.1.0 quotes points (b) and (g) as the text has them and keeps 1.0.0', () => {
+  const v11 = byVersion.get('PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.1.0');
+  assert.match(v11.sourceReference, /as many rotations as possible under normally predictable conditions of use/u);
+  assert.match(v11.sourceReference, /allows for affixing of labels and the provision of information/u);
+  assert.doesNotMatch(v11.sourceReference, /it is labelled and supplied with the information needed/u);
+  assert.match(byVersion.get('PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.0.0').sourceReference, /it is labelled and supplied with the information needed/u);
+  assert.deepEqual(v11.checks, byVersion.get('PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED@1.0.0').checks);
 });

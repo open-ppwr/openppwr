@@ -118,7 +118,12 @@ function proxy(request,response){
     const passthrough=Object.fromEntries(Object.entries(result.headers).filter(([name])=>!hopHeaders.has(name.toLowerCase())));
     response.writeHead(result.statusCode||502,withSecurityHeaders(passthrough));
     result.pipe(response);
+    // A browser that goes away must not leave the upstream response open: the API holds a database transaction (and, for an
+    // export, the audit chain lock) for as long as it believes someone is reading. `pipe` does not propagate the close.
+    response.once('close',()=>{if(!result.complete)result.destroy();upstream.destroy();});
   });
+  response.once('close',()=>{if(!response.writableEnded)upstream.destroy();});
+  request.once('aborted',()=>upstream.destroy());
   upstream.on('error',()=>{if(!response.headersSent)response.writeHead(502,withSecurityHeaders({'content-type':'application/json'}));response.end('{"error":{"code":"UPSTREAM_UNAVAILABLE"}}');});
   request.pipe(upstream);
 }

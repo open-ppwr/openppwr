@@ -20,6 +20,9 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import { insertLegacyBootstrapRule } from '../../apps/api/src/bootstrap-rule.mjs';
+import { createApp } from '../../apps/api/src/app.mjs';
+import { ROUTE_MODULES } from '../../apps/api/src/route-modules.mjs';
+import { createSupplierAccessRoutes } from '../../apps/api/src/supplier-access-service.mjs';
 
 const { Client } = pg;
 
@@ -267,6 +270,107 @@ async function apiMatrix(direction, actors, foreign, own) {
   }
 }
 
+// ---- route census ---------------------------------------------------------------------------------
+// The routes of the product are read from the application itself, not from a list kept here: a hard-coded list was three routes
+// long when the API had two hundred and seventy, and every register added since was outside the matrix. The application is built
+// without a database only to read its route table; nothing is served from it.
+//
+// Both tenants import the same ACME records, so a packaging identifier such as ACME-PKG-001 exists in both and proves nothing as a
+// "foreign" identifier. Each tenant therefore gets a probe packaging whose identifier exists only there. For every route that takes
+// a packaging identifier the check is the property the file's header states: the answer for another tenant's real identifier is
+// the same as the answer for an identifier that exists nowhere, and it is a refusal. The positive control is the owner asking for
+// its own probe: the route must answer 200 for it, or the refusal above could be a route that refuses everything.
+const readRoutes = () => {
+  const application = createApp({ pool: {}, authPool: {}, maintenancePool: {}, bootstrapToken: 'x'.repeat(40), storageRoot: 'unused', routeModules: [...ROUTE_MODULES, createSupplierAccessRoutes({ credentialPool: {} })] });
+  const found = [];
+  for (const layer of (application.router || application._router).stack) {
+    if (!layer.route) continue;
+    if (typeof layer.route.path !== 'string') throw new Error('a route with a non-string path cannot be censused');
+    for (const method of Object.keys(layer.route.methods)) found.push({ method: method.toUpperCase(), path: layer.route.path });
+  }
+  return found;
+};
+
+async function ensureProbe(tenant) {
+  const owner = new Client({ connectionString: DATABASE_URL });
+  await owner.connect();
+  try {
+    const id = `ISOLATION-PROBE-${tenant.slug.toUpperCase().replace(/[^A-Z0-9]+/gu, '-')}`.slice(0, 60);
+    const present = await owner.query('SELECT 1 FROM packaging WHERE tenant_id=$1 AND id=$2', [tenant.tenantId, id]);
+    if (present.rowCount === 0) {
+      await owner.query('CREATE TEMP TABLE probe_copy AS SELECT * FROM packaging WHERE tenant_id=$1 LIMIT 1', [tenant.tenantId]);
+      await owner.query('UPDATE probe_copy SET id=$1', [id]);
+      await owner.query('INSERT INTO packaging SELECT * FROM probe_copy');
+    }
+    return id;
+  } finally {
+    await owner.end();
+  }
+}
+
+async function clearRateBuckets() {
+  const owner = new Client({ connectionString: DATABASE_URL });
+  await owner.connect();
+  try { await owner.query('DELETE FROM rate_limit_buckets'); } finally { await owner.end(); }
+}
+
+const censusTotals = { readRoutes: 0, readChecks: 0, readControlsOk: 0, readControlsInconclusive: [], writeRoutes: 0, writeChecks: 0, writeInconclusive: 0, uuidKeyedGuessedOnly: [] };
+
+async function routeCensus(direction, actors, ownerToken, foreign, own, routes) {
+  const guessedPackaging = `ISOLATION-NONE-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const guessedUuid = randomUUID();
+  const packagingRoutes = routes.filter((route) => route.path.startsWith('/v1/packaging/:id'));
+  const fill = (path, packagingId) => path.replace(/:id\b/gu, packagingId).replace(/:\w+/gu, guessedUuid);
+  const reads = routes.filter((route) => route.method === 'GET' && route.path.startsWith('/v1/') && route.path.includes(':'));
+  for (const route of reads) {
+    const isPackaging = route.path.startsWith('/v1/packaging/:id');
+    const onlyPackagingParam = (route.path.match(/:\w+/gu) || []).length === 1;
+    if (!isPackaging) {
+      // Uuid- or text-keyed by something this matrix has no real foreign row for. The refusal of an identifier that belongs to
+      // nobody is still asserted; the report says that this is all that is asserted for these routes.
+      if (!censusTotals.uuidKeyedGuessedOnly.includes(route.path)) censusTotals.uuidKeyedGuessedOnly.push(route.path);
+    }
+    censusTotals.readRoutes += 1;
+    await clearRateBuckets();
+    const foreignPath = fill(route.path, isPackaging ? foreign.probePackaging : guessedPackaging);
+    const guessedPath = fill(route.path, guessedPackaging);
+    for (const [actor, token] of Object.entries(actors)) {
+      const guessed = await call(guessedPath, { token });
+      const status = await call(foreignPath, { token });
+      censusTotals.readChecks += 1;
+      record({ direction, resource: route.path, operation: 'read with a real foreign identifier, same refusal as a guessed one', actor, expected: [guessed], status, detail: `guessed identifier answered ${guessed}` });
+      record({ direction, resource: route.path, operation: 'read with a foreign identifier is refused', actor, expected: [403, 404], status });
+    }
+    if (isPackaging && onlyPackagingParam) {
+      const own200 = await call(fill(route.path, own.probePackaging), { token: ownerToken });
+      if (own200 === 200) censusTotals.readControlsOk += 1;
+      else censusTotals.readControlsInconclusive.push(`${route.path} (${own200})`);
+      // 5xx on the owner's own record is a broken route, not an inconclusive control.
+      record({ direction, resource: route.path, operation: 'positive control: the owner reads its own probe', actor: 'owner', expected: [200, 404, 403], status: own200, detail: 'not a 5xx' });
+    }
+  }
+  // Writes: only the foreign actor writes, so nothing is ever written to either tenant. A body that fails validation first answers
+  // 422 for the foreign and the guessed identifier alike, which proves no existence difference but not a refusal by tenant; those
+  // are counted as inconclusive in the report and are covered by the database matrix, which has no route in front of it.
+  const writes = packagingRoutes.filter((route) => route.method !== 'GET');
+  for (const route of writes) {
+    censusTotals.writeRoutes += 1;
+    await clearRateBuckets();
+    const send = async (path, token) => {
+      try { return (await fetch(`${BASE}${path}`, { method: route.method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' })).status; } catch (error) { return `ERR:${error.message}`; }
+    };
+    for (const [actor, token] of Object.entries(actors)) {
+      if (/auditor/u.test(actor)) continue;
+      const guessed = await send(fill(route.path, guessedPackaging), token);
+      const status = await send(fill(route.path, foreign.probePackaging), token);
+      censusTotals.writeChecks += 1;
+      if (status === 404) { /* refused by tenant */ } else censusTotals.writeInconclusive += 1;
+      record({ direction, resource: route.path, operation: `${route.method} with a foreign identifier changes nothing and answers as for a guessed one`, actor, expected: [guessed], status, detail: `guessed identifier answered ${guessed}` });
+      record({ direction, resource: route.path, operation: `${route.method} with a foreign identifier is not accepted`, actor, expected: [400, 403, 404, 405, 409, 415, 422], status });
+    }
+  }
+}
+
 // ---- database matrix ------------------------------------------------------------------------------
 // The same question asked of PostgreSQL directly: does the database refuse, or is the API the only thing
 // standing between tenants?
@@ -366,10 +470,16 @@ const actorsC = {
   'compliance manager C': await signIn('compliance_manager', SUFFIX_C),
 };
 
+a.probePackaging = await ensureProbe(a);
+c.probePackaging = await ensureProbe(c);
+const censusRoutes = readRoutes();
+assert.ok(censusRoutes.length > 200, `the route census found only ${censusRoutes.length} routes`);
 console.log(`== ${a.slug} → ${c.slug} ==`);
 await apiMatrix(`${a.slug} → ${c.slug}`, actorsA, c, a);
+await routeCensus(`${a.slug} → ${c.slug}`, actorsA, actorsA['compliance manager A'], c, a, censusRoutes);
 console.log(`== ${c.slug} → ${a.slug} ==`);
 await apiMatrix(`${c.slug} → ${a.slug}`, actorsC, a, c);
+await routeCensus(`${c.slug} → ${a.slug}`, actorsC, actorsC['compliance manager C'], a, c, censusRoutes);
 console.log('== database, both directions ==');
 const db = await databaseMatrix(a, c);
 
@@ -389,6 +499,7 @@ const report = {
   loginBucketsCleared,
   tenants: { a: { slug: a.slug, id: a.tenantId }, c: { slug: c.slug, id: c.tenantId } },
   databaseMatrix: db.skipped ? 'skipped' : 'executed',
+  routeCensus: { routesInApplication: censusRoutes.length, ...censusTotals },
   total: results.length,
   failures,
   results,
@@ -402,4 +513,5 @@ assert.equal(failures, 0, `${failures} isolation checks failed`);
 // The database half is skippable by omitting one environment variable, and the verdict line said nothing
 // about it — a run that asked PostgreSQL nothing printed the same PASS as one that asked it everything.
 // The skip is already recorded in the report; it now also appears where the verdict is read.
-console.log(`TENANT_ISOLATION_TWO_TENANT_PASS checks=${results.length} failures=0 database_matrix=${db.skipped ? 'SKIPPED' : 'executed'}`);
+console.log(`TENANT_ISOLATION_TWO_TENANT_PASS checks=${results.length} failures=0 database_matrix=${db.skipped ? 'SKIPPED' : 'executed'} routes=${censusRoutes.length} census_read_routes=${censusTotals.readRoutes} census_write_routes=${censusTotals.writeRoutes} write_refused_by_tenant=${censusTotals.writeChecks - censusTotals.writeInconclusive}/${censusTotals.writeChecks}`);
+if (censusTotals.readControlsInconclusive.length) console.log(`positive control inconclusive (own record not readable yet): ${censusTotals.readControlsInconclusive.join(', ')}`);

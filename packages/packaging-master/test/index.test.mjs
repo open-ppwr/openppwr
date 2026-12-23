@@ -4,7 +4,7 @@ import { FORMAT_CLASS_ROWS,
   computeMassBalance, computeRecycledShare, computeVolumeRelation, convert, canApprove, compareVersions, massBalanceTolerance, normaliseQuantity,
   computeDocumentationRetention, computeTechnicalDocumentationCompleteness, computeFailingFindings, computeCorrectiveMeasures,
   computeAuthorityRequests, computeSupplierInformation, computeAuthorisedRepresentative, mandateScopeLawful, computeOperatorVerifications,
-  computeDeemedManufacturer, resolveMicroEnterpriseStatus, computeChainOfCustody, computeSubstancesAssessment, computeReuseConditions,
+  computeDeemedManufacturer, resolveMicroEnterpriseStatus, computeChainOfCustody, computeSubstancesAssessment, computeManufacturerDetails, computeReuseConditions,
   computeRecycledContentCategory, computePlasticPresence, computeProhibitedFormats, REUSE_CONDITION_KINDS, computeChangeReassessment, ANNEX_VII_ELEMENTS, IMPORTER_VERIFICATION_KINDS, DISTRIBUTOR_VERIFICATION_KINDS,
 } from '../src/index.mjs';
 
@@ -325,7 +325,7 @@ test('failing findings start at the first FAIL of the unbroken run, and a rule t
     { ruleId: 'R2', outcome: 'PASS', evaluatedAt: '2026-02-05T10:00:00Z' },
     { ruleId: 'RX', outcome: 'FAIL', evaluatedAt: '2026-03-02T10:00:00Z' },
   ];
-  assert.deepEqual(computeFailingFindings({ results, excludeRuleIds: ['RX'] }), [{ ruleId: 'R1', failingSince: '2026-02-01' }]);
+  assert.deepEqual(computeFailingFindings({ results, excludeRuleIds: ['RX'] }), [{ ruleId: 'R1', failingSince: '2026-02-01', lastPassBefore: '2026-01-01' }]);
   assert.deepEqual(computeFailingFindings({ results: results.filter((row) => row.ruleId === 'R2') }), []);
   assert.equal(computeFailingFindings({ results: [] }), null);
 });
@@ -350,6 +350,39 @@ test('Article 15(8): a measure taken on or after the finding began is recorded; 
   assert.equal(computeCorrectiveMeasures({ measures: [measure({ measureTakenOn: '2026-02-01' })], findings }).recorded, true);
   assert.equal(computeCorrectiveMeasures({ measures: [measure({ measureTakenOn: '2026-01-31' })], findings }).recorded, false);
   assert.equal(computeCorrectiveMeasures({ measures: [], findings }).recorded, null, 'an absent record is not a finding');
+});
+
+test('Article 7(5)(b) (B6): a plastic part below 5 % of the unit weight is left out of the recycled share', () => {
+  // 50 g HDPE bottle at 35 % recycled, 2 g PP label at 0 %: the label is 3.8 % of 52 g.
+  const lines = [
+    { componentId: 'BOTTLE', quantityKind: 'mass', quantityBase: 50, isPlastic: true, recycledContentPct: 35 },
+    { componentId: 'LABEL', quantityKind: 'mass', quantityBase: 2, isPlastic: true, recycledContentPct: 0 },
+  ];
+  const result = computeRecycledShare({ lines });
+  assert.equal(result.recycledSharePlasticExcludingMinorParts, 35);
+  assert.equal(Math.round(result.recycledSharePlastic * 100) / 100, 33.65, 'the whole-plastic figure is unchanged for the other inputs');
+  // Control: a 3 g label is 5.66 % and counts.
+  const heavier = computeRecycledShare({ lines: [lines[0], { ...lines[1], quantityBase: 3 }] });
+  assert.ok(heavier.recycledSharePlasticExcludingMinorParts < 35);
+  // Paper in the unit counts in the weight against which 5 % is measured.
+  const withPaper = computeRecycledShare({ lines: [...lines, { componentId: 'BOX', quantityKind: 'mass', quantityBase: 100, isPlastic: false }] });
+  assert.equal(withPaper.recycledSharePlasticExcludingMinorParts, 35);
+});
+
+test('Article 15(8) (B4): the measure is compared with the date of non-conformity of its own entry; an old measure does not close a later finding', () => {
+  // Identified 1 December, measure 2 December, the product first evaluated a FAIL on 10 December: acted at once.
+  const first = [{ ruleId: 'R1', failingSince: '2026-12-10', lastPassBefore: null }];
+  const early = measure({ nonconformityIdentifiedOn: '2026-12-01', measureTakenOn: '2026-12-02' });
+  assert.equal(computeCorrectiveMeasures({ measures: [early], findings: first }).recorded, true);
+  // Control: without the entry's own date the measure still precedes the finding and is not accepted.
+  assert.equal(computeCorrectiveMeasures({ measures: [{ ...early, nonconformityIdentifiedOn: undefined }], findings: first }).recorded, false);
+  // An identification AFTER the finding began, with a measure before it, is impossible by the schema and is not accepted.
+  assert.equal(computeCorrectiveMeasures({ measures: [{ ...early, nonconformityIdentifiedOn: '2026-12-11' }], findings: first }).recorded, false);
+  // The rule passed on 1 February, failed again on 1 June: the January measure belongs to the earlier episode.
+  const later = [{ ruleId: 'R1', failingSince: '2026-06-01', lastPassBefore: '2026-02-01' }];
+  const old = measure({ nonconformityIdentifiedOn: '2026-01-01', measureTakenOn: '2026-01-05' });
+  assert.equal(computeCorrectiveMeasures({ measures: [old], findings: later }).recorded, false);
+  assert.equal(computeCorrectiveMeasures({ measures: [old, measure({ id: 'm2', nonconformityIdentifiedOn: '2026-05-30', measureTakenOn: '2026-06-02' })], findings: later }).recorded, true);
 });
 
 test('Article 15(8): no assessment, nothing failing, or an undated measure is null, never false', () => {
@@ -421,12 +454,16 @@ test('Article 15(4): every required re-assessment linked to a run dated on or af
 });
 
 test('Article 15(4): NEGATIVE CONTROL - no link, or a run dated before the change, is false, and one bad entry outweighs good ones', () => {
-  assert.equal(computeChangeReassessment({ changes: [changeEntry({ reassessmentAssessmentId: null })], assessments: [] }).linked, false);
+  assert.equal(computeChangeReassessment({ changes: [changeEntry({ reassessmentAssessmentId: null })], assessments: [] }).linked, null, 'E4: no link yet is UNKNOWN, not a failure');
   assert.equal(computeChangeReassessment({ changes: [changeEntry()], assessments: [reassessmentRun({ evaluatedAt: '2026-05-09T23:59:59Z' })] }).linked, false);
   const mixed = computeChangeReassessment({
     changes: [changeEntry(), changeEntry({ id: 'c2', reassessmentAssessmentId: null })], assessments: [reassessmentRun()],
   });
-  assert.deepEqual(mixed, { count: 2, linked: false });
+  assert.deepEqual(mixed, { count: 2, linked: null }, 'one linked in time and one still to come');
+  const bad = computeChangeReassessment({
+    changes: [changeEntry({ reassessmentAssessmentId: 'old' }), changeEntry({ id: 'c2', reassessmentAssessmentId: null })], assessments: [reassessmentRun({ id: 'old', evaluatedAt: '2026-05-09T23:59:59Z' })],
+  });
+  assert.deepEqual(bad, { count: 2, linked: false }, 'one recorded failure outweighs one still to come');
 });
 
 test('Article 15(4): an empty log is a count of 0 and no answer; entries needing no re-assessment do not count; a corrected entry counts once', () => {
@@ -443,7 +480,7 @@ test('Article 15(4): a linked run whose date is unknown, or a change without a d
   assert.equal(computeChangeReassessment({ changes: [changeEntry()], assessments: [reassessmentRun({ evaluatedAt: null })] }).linked, null);
   assert.equal(computeChangeReassessment({ changes: [changeEntry({ changedAt: null })], assessments: [reassessmentRun()] }).linked, null);
   // A definite false still wins over an unknown.
-  assert.equal(computeChangeReassessment({ changes: [changeEntry(), changeEntry({ id: 'c2', reassessmentAssessmentId: null })], assessments: [] }).linked, false);
+  assert.equal(computeChangeReassessment({ changes: [changeEntry(), changeEntry({ id: 'c2', reassessmentAssessmentId: null })], assessments: [] }).linked, null);
 });
 
 test('Article 16(1): every supplier needs accepted, clean, unexpired evidence of the Article 16 type', () => {
@@ -575,12 +612,13 @@ test('Article 18(2): an importer with no verification record is null, not false'
   assert.equal(computeOperatorVerifications({ operators: [importerLink()], verifications: distributorRows }).importerVerificationsRecorded, null);
 });
 
-test('Article 18(3): name, trade name or trademark, address and medium give true; missing parts give false; no medium gives null', () => {
+test('Article 18(3): name, trade name or trademark, address and medium give true; missing parts give null (B5: not recorded is not a failure); no medium gives null', () => {
   const details = (over) => computeOperatorVerifications({ operators: [importerLink(over)] }).importerDetailsComplete;
   assert.equal(details({}), true);
   assert.equal(details({ registeredTradeName: null, trademark: 'IMP(R)' }), true);
-  assert.equal(details({ registeredTradeName: null }), false);
-  assert.equal(details({ addressLine: null }), false);
+  assert.equal(details({ registeredTradeName: null }), null);
+  assert.equal(details({ addressLine: null }), null);
+  assert.equal(details({ legalName: null }), null);
   assert.equal(details({ detailsLocation: null }), null);
   assert.equal(details({ legalName: null, registeredTradeName: null, addressLine: null, city: null, countryCode: null, detailsLocation: null }), null);
   // Links are append-only: a second link of the same importer adds the missing statement. Another importer's does not.
@@ -724,10 +762,10 @@ test('micro-enterprise status: the covering statement decides; a missing end dat
 
 const transfer = (over = {}) => ({ id: 't1', fromOperatorId: 'M', toOperatorId: 'I', transferredOn: '2027-02-01', reusability: 'single_use', retainUntil: '2032-02-01', ...over });
 
-test('Article 22: no transfer is null; a transfer to every importer is recorded; a missing one is false', () => {
+test('Article 22: no transfer is null; a transfer to every importer is recorded; a missing one is null (a gap, not a finding)', () => {
   assert.deepEqual(computeChainOfCustody({ transfers: [], operators: [resellerLink], at: AT }), { recorded: null, retentionObserved: null, transferCount: 0 });
   assert.equal(computeChainOfCustody({ transfers: [transfer()], operators: [resellerLink], reusable: false, at: AT }).recorded, true);
-  assert.equal(computeChainOfCustody({ transfers: [transfer({ toOperatorId: 'X' })], operators: [resellerLink], reusable: false, at: AT }).recorded, false);
+  assert.equal(computeChainOfCustody({ transfers: [transfer({ toOperatorId: 'X' })], operators: [resellerLink], reusable: false, at: AT }).recorded, null);
   assert.equal(computeChainOfCustody({ transfers: [transfer({ transferredOn: '2028-02-01' })], operators: [resellerLink], at: AT }).transferCount, 0);
 });
 
@@ -748,6 +786,16 @@ test('Article 22: retention is observed at 5 / 10 years, false when the packagin
 const assessment = (over = {}) => ({ id: 'a1', seq: 1, assessedOn: '2027-03-01', outcome: 'none_identified', measuresDescription: null, evidenceId: 'e1', ...over });
 const evidenceFile = (over = {}) => ({ id: 'e1', type: 'SUBSTANCES_OF_CONCERN_ASSESSMENT', status: 'accepted', scanStatus: 'clean', expiresAt: null, ...over });
 
+test('Article 15(6) (B3): no stated place is UNKNOWN, a document accompanying the product is a place, an incomplete address is false', () => {
+  const link = { legalName: 'M', addressLine: 'x', city: 'c', countryCode: 'DE', detailsLocation: null, singlePointOfContact: true };
+  const run = (over) => computeManufacturerDetails({ links: [{ ...link, ...over }] }).complete;
+  assert.equal(run({}), null);
+  assert.equal(run({ detailsLocation: 'accompanying_document' }), true);
+  assert.equal(run({ detailsLocation: 'on_packaging' }), true);
+  assert.equal(run({ addressLine: null }), false);
+  assert.equal(run({ detailsLocation: 'on_the_moon' }), false);
+});
+
 test('Article 5(1): no assessment is null; an accepted file is true; a rejected, missing or wrong-typed file is false; a pending one is null', () => {
   const run = (over) => computeSubstancesAssessment({ assessments: over.assessments ?? [assessment()], items: over.items ?? [], evidence: over.evidence ?? [evidenceFile()], at: AT });
   assert.equal(run({ assessments: [] }), null);
@@ -755,7 +803,7 @@ test('Article 5(1): no assessment is null; an accepted file is true; a rejected,
   assert.equal(run({ evidence: [evidenceFile({ status: 'rejected' })] }), false);
   assert.equal(run({ evidence: [] }), false);
   assert.equal(run({ evidence: [evidenceFile({ type: 'OTHER' })] }), false);
-  assert.equal(run({ assessments: [assessment({ evidenceId: null })] }), false);
+  assert.equal(run({ assessments: [assessment({ evidenceId: null })] }), null);
   assert.equal(run({ evidence: [evidenceFile({ status: 'pending' })] }), null);
   assert.equal(run({ evidence: [evidenceFile({ expiresAt: '2027-01-01T00:00:00Z' })] }), false);
   assert.equal(run({ assessments: [assessment({ assessedOn: '2027-09-01' })] }), null);
@@ -873,4 +921,18 @@ test('Article 25(4): the micro-enterprise allowance needs the status and one inf
   assert.equal(run(allowance({ technicallyInfeasibleToAvoid: false, technicallyInfeasibleToAccessReuseInfrastructure: false }), statement), 1);
   assert.equal(run(allowance(), []), null);
   assert.equal(run(allowance(), [microStatement({ isMicroEnterprise: false, validFrom: '2030-01-01', validTo: '2030-12-31' })]), 1);
+  // E8: the allowance reaches point 3 of Annex V only; the same record on row 4 covers nothing.
+  const row4 = { id: 'c4', formatClass: 'annex_v_4_horeca_individual_portions' };
+  const onRow4 = formats({ classifications: [row4], derogations: [allowance({ annexVRow: 4 })], markets: ['DE'], microStatements: statement });
+  const withoutAllowance = formats({ classifications: [row4], derogations: [], markets: ['DE'], microStatements: statement });
+  assert.equal(onRow4.unexemptedMarketCount, withoutAllowance.unexemptedMarketCount, 'a row-4 allowance is no derogation');
+});
+
+test('Articles 18(6) and 19(5): the days since the non-conformity was identified are shown for a measure not yet taken, with no verdict', () => {
+  const at = new Date('2030-06-11T12:00:00Z');
+  const open = computeCorrectiveMeasures({ measures: [{ id: 'm', nonconformityIdentifiedOn: '2030-06-01' }, { id: 'n', nonconformityIdentifiedOn: '2030-06-05' }], at });
+  assert.equal(open.daysSinceIdentified, 10, 'the oldest open one');
+  assert.equal(open.taken, null, 'no verdict: a measure with no day is a gap');
+  assert.equal(computeCorrectiveMeasures({ measures: [{ id: 'm', nonconformityIdentifiedOn: '2030-06-01', measureTakenOn: '2030-06-02' }], at }).daysSinceIdentified, null, 'a measure taken needs no count');
+  assert.equal(computeCorrectiveMeasures({ measures: [{ id: 'm', nonconformityIdentifiedOn: '2030-06-01' }] }).daysSinceIdentified, null, 'no day given');
 });

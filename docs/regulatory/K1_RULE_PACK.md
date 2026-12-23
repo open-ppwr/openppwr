@@ -2,7 +2,7 @@
 
 Status: engineering draft, `REQUIRES HUMAN REGULATORY REVIEW`. Every rule is `draft` and carries the annotation "no legal review has taken place (decision D-AI-76)". This pack supports readiness workflows; it does not certify compliance with Regulation (EU) 2025/40 and is not legal advice.
 
-Package file: `docs/examples/ppwr-k1-rule-package.json` (package `openppwr-ppwr-k1`, version `2026.12.6`, unsigned, 35 rule versions: nine K1 rules, of which heavy metals, the three PFAS rules and the two Article 14 rules exist in two versions each, twelve operator-duty rules of Articles 15(2) to (4), 15(8), 15(10), 16, 17, 18, 19 and 21 (Article 21 in version 1.1.0, the rest 1.0.0), and eight rules of package 2026.12.6 for Articles 5(1), 7(1) in four categories, 11(1), 22 and 25 - see the tables). Test: `packages/rule-packages/test/k1-package.test.mjs`. Loaded through `POST /v1/rule-packages` like any other package; it is not installed by bootstrap.
+Package file: `docs/examples/ppwr-k1-rule-package.json` (package `openppwr-ppwr-k1`, version `2026.12.12`, unsigned, 109 rule versions (35 of them described in this paragraph as of 2026.12.6; the later ones are in "Second coverage round" below): nine K1 rules, of which heavy metals, the three PFAS rules and the two Article 14 rules exist in two versions each, twelve operator-duty rules of Articles 15(2) to (4), 15(8), 15(10), 16, 17, 18, 19 and 21 (Article 21 in version 1.1.0, the rest 1.0.0), and eight rules of package 2026.12.6 for Articles 5(1), 7(1) in four categories, 11(1), 22 and 25 - see the tables). Test: `packages/rule-packages/test/k1-package.test.mjs`. Loaded through `POST /v1/rule-packages` like any other package; it is not installed by bootstrap.
 
 ## What K1 is
 
@@ -119,6 +119,68 @@ Eight new rules and one new version (Article 21, 1.1.0), all `draft`, `requires_
 8. Article 18(3) allows the digital data carrier or an accompanying document only "where it is not possible" to indicate the details on the packaging. The product records the medium (migration 062) and does not ask why the packaging was not used. Should it?
 
 9. Article 7(5)(b) exempts "any plastic part" below 5 % of the packaging unit. The product adds the plastic parts together, so two parts of 4 % each are not exempt. Is the limit per part or in total?
+
+## Second coverage round (packages 2026.12.7 to 2026.12.10)
+
+Package 2026.12.10 holds **78 rule versions (61 rule ids)**. The round did four things: it merged the EPR, re-use system and minimisation rules into this package, made the exemption grounds readable by the rules, added the role of the acting operator, and added the obligations listed below. Every rule is a `draft` with `reviewerStatus` `requires_human_regulatory_review`; old versions stay as they were, and a changed rule is a new version.
+
+### Merged from the fragments (2026.12.8)
+
+Ten rules from the former fragments `ppwr-epr.json`, `ppwr-reuse.json` and `ppwr-minimisation.json`: `PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED`, `PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED`, `PPWR-EPR-A55-END-USER-INFORMATION-RECORDED`, `PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE`, `PPWR-ART26-2-PARTICIPANT-CONFIRMATIONS`, `PPWR-ART27-1-ANNEX-VI-PART-A-REQUIREMENTS`, `PPWR-ART27-2-RECONDITIONING-PART-B`, `PPWR-ART27-4-CLOSED-LOOP-RETURN`, `PPWR-ART10-1-MINIMISATION-ASSESSMENT-COMPLETE`, `PPWR-ART10-2-NO-APPARENT-VOLUME-FEATURE`. Their inputs are read once per run (`apps/api/src/assessment-bulk-inputs.mjs`); a test proves the bulk reader equals the per-packaging reader.
+
+### New versions (the old version stays)
+
+| Rule | Old | New | Change |
+|---|---|---|---|
+| `PPWR-ART7-1-RECYCLED-CONTENT-A/B/C/D` | 1.0.0 | 1.1.0 | not applicable where a ground of Article 7(4) is recorded (`derived.exemptionArt7Applies`) |
+| `PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED` | 1.0.0 | 1.1.0 | not applicable where a ground of Article 15(9) is recorded; only the first sentence of 15(8) is derogated, so `PPWR-ART15-8-AUTHORITIES-INFORMED` does not read the ground |
+| `PPWR-K1-A24-1-EMPTY-SPACE` | 1.0.0 | 2.0.0 | Article 24(5) grounds are read; the reference is corrected (from 1 January 2030) |
+| `PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE` | 1.0.0 | 2.0.0 | an Annex VII element recorded as not applicable with a justification does not count as missing (E2); the retention check that could never be false is removed (E5); not applicable where a ground of Article 15(11) is recorded |
+
+### New rules
+
+| Rule | Provision | Reads | Notes |
+|---|---|---|---|
+| `PPWR-ART24-4-EMPTY-SPACE-MINIMUM-NECESSARY` | 24(4) | statement | duty from 12 February 2028, no numeric threshold; the old note "until 12 February 2028" reversed the text |
+| `PPWR-ART15-7-INFORMATION-LEGIBLE` | 15(7) | statement | |
+| `PPWR-ART18-4-IMPORTER-INFORMATION-LEGIBLE` | 18(4) | statement, importer designated | |
+| `PPWR-ART12-8-MARKS-NOT-MISLEADING` | 12(8) | statement | scope: only aspects that have harmonised labelling |
+| `PPWR-ART35-TEST-METHODS-RELIABLE` | 35 | statement | 36(2) is a presumption, stored, no rule |
+| `PPWR-ART39-2-DECLARATION-LANGUAGES` / `-CURRENT` | 39(2) | statement; change log | "current": declaration dated on or after the latest change that requires re-assessment |
+| `PPWR-ART6-10-INNOVATIVE-NOTIFICATION` | 6(10) | `innovative_packaging_notifications` | before placing, timeline included, within the period to 31 December of the fifth year; from 1 January 2030 |
+| `PPWR-ART18-6-IMPORTER-AUTHORITIES-INFORMED`, `PPWR-ART19-5-DISTRIBUTOR-AUTHORITIES-INFORMED` | 18(6), 19(5) | `corrective_measures.acting_role` | |
+| `PPWR-ART18-8-IMPORTER-REQUEST-ANSWERED-IN-TIME`, `PPWR-ART17-2D-REPRESENTATIVE-REQUEST-ANSWERED-IN-TIME` | 18(8), 17(2)(d) | `authority_requests.acting_role` | 10 days |
+| `PPWR-ART19-6-DISTRIBUTOR-REQUEST-ANSWERED` | 19(6) | `authority_requests.acting_role` | the text sets no period: the 10 days are not transferred, an unanswered request is UNKNOWN |
+| `PPWR-ART4-4-TRADE-FAIR-SHOWING` | 4(4) | statements | applies only where the showing is recorded |
+| `PPWR-K1-A5-5C-FLUORINE-PROOF-ON-REQUEST` | 5(5)(c) second sentence | statements, total fluorine | applies only where a request is recorded and total fluorine is above 50 |
+| `PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION` | 5(6) | statement | completeness of the whole file is `PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE` |
+| `PPWR-ART7-6-RECYCLED-CONTENT-DEMONSTRATED` | 7(6) | statement | importer is a named addressee next to the manufacturer; from 1 January 2030 |
+| `PPWR-ART16-2-CONTACT-SENSITIVE-DOCUMENTATION` | 16(2) | statement, food contact | contact-sensitivity is approximated by the food-contact fact |
+| `PPWR-ART19-3-DISTRIBUTOR-WITHHOLDS-UNTIL-CONFORMITY` | 19(3) | statements, distributor designated | the doubt is the distributor's own |
+| `PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED` | 44(12) | corrected producer status, `epr_registration_change_notifications` | "without undue delay" has no number of days |
+| `PPWR-ART58-4-ORDERED-MEASURE-IN-TIME`, `PPWR-ART60-3-ORDERED-MEASURE-IN-TIME` | 58(1), 58(4), 60(1), 60(3) | `corrective_measures.authority_order_basis`, `authority_deadline_on` | judged against the authority's deadline |
+
+### Deliberately without a rule (reason recorded)
+
+- **15(12)** (Union supplier as manufacturer): the data cannot show that the Union supplier is the manufacturer.
+- **36(2)** (presumption of reliability for tests by an accredited body) and **12(10)** and the deposit-system symbol (a permission): the fact is stored; a presumption or permission is not a duty.
+- **67(5)** (amends Part B points 7 to 12 of the Annex to Directive (EU) 2019/904): gives an operator no duty; stored as a classification only.
+- **Importer and distributor "measure taken"** under 18(6) and 19(5): only the notification is tested (the text says "make sure that the necessary corrective measures are taken" with no recordable result).
+
+### Questions for a lawyer
+
+1. 10 days in 15(10), 17(2)(d) and 18(8): calendar or working days, and from which day does the period run (receipt or the next day)? The product counts calendar days from receipt.
+2. 6(10): is "before" strictly earlier than the placing date? The product requires the notification date to be before the placing date.
+3. 6(10): does the period end on 31 December of the fifth year after placing, or run five years from placing?
+4. 12(8): does the duty reach marks on packaging beyond the aspects that have harmonised labelling?
+5. 10(2) and 15(9): from which date does each ground apply, and does 15(9) derogate only "bring into conformity, withdraw or recall" (the product assumes so and keeps the notification to the authority)?
+6. Annex VII: may the operator declare any element "not applicable"? The product accepts a justification and does not judge it; is a check of the justification needed?
+7. 44(12): is a corrected producer status always a "change to the information contained in the registration", or only a substantive change (a typing correction is read as a change)?
+8. 24(4): how are settling products treated, and is the minimum necessary empty space a statement of the operator or does it need a method?
+9. 60(3): the text says "non-compliant packaging" although paragraph 1 concerns compliant packaging that presents a risk; which is meant?
+10. 16(2): when is packaging "contact-sensitive" beyond food contact (medical devices, cosmetics)?
+11. 19(3): does a distributor's "reason to believe" need a recorded basis?
+12. 5(5)(c): the text sets no period for the answer to a request for proof of fluorine; is one expected?
 
 ## Deliberately not covered
 
@@ -304,3 +366,105 @@ The PFAS data guard stays: `computePfas` still returns null figures when food co
 Package 2026.12.4 added the ten operator-duty rules as new rules in version 1.0.0; package 2026.12.5 adds two more (`PPWR-ART15-TECHNICAL-DOCUMENTATION-COMPLETE`, `PPWR-ART15-4-REASSESSMENT-AFTER-CHANGE`) in version 1.0.0; no existing rule is changed. The version is bumped, not edited in place, because a stored assessment names the package version it ran under.
 
 A change to a threshold, an input or an applicability is a new rule version, never an edit (heavy metals 2.0.0 and the PFAS 2.0.0 rules are such cases; version 1.0.0 stays). The PFAS 2.0.0 rules keep the effective date of 1.0.0 because the law did not change, only the scope the engine can express; with equal precedence and date the higher version is selected. The text-only corrections of 2026.12.2 to the other rules were made in place because package 2026.12.1 was an unpublished draft and no code computes their inputs (an assessment stored under a version was decided by exactly its content). The Article 14 2.0.0 rules (package 2026.12.3) add one required evidence type, `ENVIRONMENTAL_CLAIM_SUBSTANTIATION`, to both rules: version 1.0.0 required none, so a claim with no substantiation at all passed the check, although Article 14 requires the claim to be substantiated (the proof belongs in the technical documentation, Annex VII). They keep the date of 1.0.0 for the same reason as the PFAS rules (the law did not change) and are selected over it by the higher version, so no assessment dated from 2026-08-12 runs under the version without the evidence; version 1.0.0 stays because stored assessments name it. The evidence type is a product-level name for the substantiation file attached to the packaging; the rule requires that one is accepted and cannot judge whether it supports the claim. Without it the outcome is UNKNOWN naming the missing evidence (proved in `k1-package.test.mjs`, with a control showing 1.0.0 passing the same claim). Withdraw a rule by publishing a version with status `withdrawn`. Approval of a rule (`approved`) is a human act after legal review and is not performed by this repository.
+
+## Legal questions on package 2026.12.10
+
+These questions remain open after the internal review of package 2026.12.10. The product does not answer them; each rule keeps the reading stated in its `sourceReference`.
+
+1. Article 26(2): is a refusal by the distributor to provide the information a breach of the duty? The rule counts a recorded refusal as an answer shown in `refused`, not as a failure.
+2. Article 44(12): does the duty to notify a change bind before the register of Article 44(1) exists? The rule reads only a change stated by a person and gives PASS or UNKNOWN, never FAIL.
+3. Article 44(12): is the correction of a wrong record a "change"? The register records the date stated as the date of the change.
+4. Article 10(2): from when does it apply? The rule keeps the date of Article 71.
+5. Article 12(8): from when does it work while no harmonised-label act exists? The rule reads the recorded exemption ground and stays UNKNOWN without it.
+6. Article 5(5)(d) and the crystal derogation: does it cover parts that are not crystal? An open derogation is read as undetermined (null), not as compliance.
+7. Under a derogation: PASS or NOT_APPLICABLE? The product shows the derogation as an input and does not turn the rule off.
+8. Article 70(3): is a metals rule version needed for 12 August to 28 October 2026? Not added.
+9. Article 39(2): does every change that requires re-assessment need a new declaration? The rules read the recorded exemption ground only.
+10. Article 60(3): can a measure be "non-compliant" while the packaging is compliant? The rule reads the deadline only.
+11. Annual statement: the bill of materials of a period is derived from `created_at` (the register has no validity dates), with the single version as fallback. Is that an acceptable reading of "the packaging as placed in the year"?
+12. Article 15(12) and Article 3(1)(13)(b): the distinction of the packaging supplier by seat and micro-enterprise status of the recipient diverges from the definition; not implemented, see the report.
+13. Article 7(5)(b): the reading as computed from the bill of materials (all plastic parts below 5 %) rather than as a statement.
+14. Article 16(2): contact sensitivity is read as `food_contact` or a recorded sensitivity (or-logic); unstated is null.
+15. Evidence of another packaging: a file counts for a packaging only when it is bound to that packaging through `evidence_requirements`, clean, accepted and unexpired.
+16. Article 12(1), fourth subparagraph: the sentence has no date of its own; the dates "12 August 2028 or 24 months" open the first subparagraph. The rule applies from 12 August 2026 (Article 71).
+17. Article 17(2)(a), (b), (c), (e): can a representative "perform" a task that has not yet arisen (no request made)? The rule reads the operator's statement.
+18. Article 30(4): the duty to demonstrate the re-use targets of Article 29 applies from 1 January 2030 or 18 months after the implementing act of Article 30(3), whichever is later. The act (due 30 June 2027) is not in force, so no rule exists for Article 29(2) and 29(3); the information carries that reason.
+
+## Package 2026.12.11 (107 rule versions)
+
+Package 2026.12.11 adds nine rule ids to 2026.12.10. The 1.2.0 rule versions stay byte-identical (fixture `packages/rule-packages/test/fixtures/rules-1.2.0.json`). Every new rule is `draft`, `requires_human_regulatory_review`, carries a quotation checked against the official text, has EN/PL/DE texts in `apps/api/src/rule-explanations.mjs` and meets the no-hiding property (every required input is read by a condition or a check).
+
+### New rules
+
+| Rule id (version 1.0.0) | Article | Reads | PASS / FAIL / UNKNOWN / NOT_APPLICABLE |
+|---|---|---|---|
+| PPWR-ART10-4-MINIMISATION-DOCUMENTED | 10(4) | sections of the technical documentation of the minimisation assessment | all sections have a usable file / a recorded section without file / a section not recorded / no assessment due |
+| PPWR-ART11-3-REUSE-COMPLIANCE-DEMONSTRATED | 11(3) | re-use compliance section | same pattern |
+| PPWR-ART14-2-CLAIMS-DEMONSTRATED-IN-DOCUMENTATION | 14 para 2 | claim with threshold, method, reference, document | same pattern |
+| PPWR-ART26-2-SYSTEM-DESCRIPTION-IN-DOCUMENTATION | 26(2) | basis of each Annex VI point stated as met, incentive per Member State | same pattern |
+| PPWR-ART15-12-SUPPLIER-DEEMED-MANUFACTURER | 15(12) | own-name arrangement, micro-enterprise statement of the brand owner, seat of the supplier, manufacturer role link | supplier holds the role / supplier is deemed manufacturer but holds no role / micro statement or seat missing / no arrangement, brand owner not micro, or supplier outside the Union |
+| PPWR-ART18-7-IMPORTER-RETENTION-RECORDED | 18(7) | importer retention record | every importer states copy held and access ensured / one states no / an importer has no record / no importer linked |
+| PPWR-ART22-1B-RECIPIENTS-COMPLETE | 22(1)(b) | transfers of the chain of custody, completeness statement of each supplying operator | every statement "complete" / one statement "not complete" / a supplying operator has no statement / no transfers recorded |
+| PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR | 47(1) | fulfilment mode, authorisation status per producer and Member State | no "not applied" among individually fulfilling producers / one recorded "not applied" / mode or statement missing / only organisation fulfilment, no producer, or date before 12 August 2026 |
+| PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED | 47(4) | change notifications | all notified / one "not made" (the producer's own statement) / one "pending" / no change recorded |
+
+### Registers added (migrations 082 to 084)
+
+`packaging_own_name_arrangements`, `importer_retention_records` (the database computes `retain_until`: 5 years for single-use, 10 years for reusable packaging from the date placed on the market, and refuses a `kept_until` before it), `chain_recipient_completeness_statements`, `epr_authorisations`, `epr_authorisation_change_notifications`. All append-only with a corrective version, row level security and a current view. Routes: `/v1/packaging/:id/own-name-arrangements`, `/importer-retention-records`, `/recipient-completeness-statements`; `/v1/economic-operators/:id/epr-authorisations`, `/epr-authorisation-changes`.
+
+### Interpretation decisions
+
+- Article 15(12), read as written: "located in the Union" (supplier seat in any Member State). The definition in Article 3(1)(13)(b) says "located in the same Member State". The rule follows 15(12); question 1 below.
+- Article 18(7): the period runs from the date the packaging was placed on the market, 5 years (single-use) or 10 years (reusable). The database enforces it; a record without that date is refused.
+- Article 22(1)(b): completeness of the recipients cannot be derived from data; an explicit statement is required. No statement is UNKNOWN, never PASS.
+- Article 47(1): only a producer recorded as fulfilling individually is subject to the duty; fulfilment through an organisation gives NOT_APPLICABLE. No FAIL before 12 August 2026 (Article 71).
+- Article 47(4): "without undue delay" has no figure of days. A pending notification is UNKNOWN; only the producer's own statement "not made" is a FAIL.
+
+### Questions for a lawyer on package 2026.12.11
+
+1. Article 15(12) against Article 3(1)(13)(b): "located in the Union" or "in the same Member State"?
+2. Article 12(1), fourth subparagraph (deposit label): 1 January 2029, 12 August 2026 or another date?
+3. Article 7(5)(b): does packaging made wholly of plastic count as 25 parts of 4 % each, so that the exclusion does not apply?
+4. Article 19(6): is a partial answer of the distributor that is left uncompleted a breach?
+5. Article 17(2)(b) and (c): is a request recorded by the operator equal to "at their request" and "reasoned request"?
+6. Article 10(4): the start date is taken from Article 10(1).
+7. Article 11(3): does a condition stated as "met" need a document?
+8. Article 47: from when do national authorisation procedures apply (47(2))? Is a refused or revoked authorisation a breach? What is "without undue delay" in days?
+9. Article 18(7): which period applies when the date of placing on the market is unknown?
+10. Article 18(2) and 19(3): doubts without a linked importer or distributor are not turned into NOT_APPLICABLE (not implemented in this round).
+
+## Re-use targets: Article 29(2) and 29(3) (package 2026.12.12, 109 rule versions)
+
+Two draft rules from 1 January 2030, read on the recorded classification of the packaging (`transport_packaging_classifications`, migration 073, with the two columns of Article 29(13) added by migration 088). The measurement of the second round found that Article 29(2) and 29(3) were information only; the text settles that the obligation "shall ensure that such packaging is reusable within a re-use system" does not wait for the implementing act of Article 30(3). Article 30(4) concerns the demonstration of the shares, which no rule here reads.
+
+| Rule id (version 1.0.0) | Article | PASS / FAIL / UNKNOWN / NOT_APPLICABLE |
+|---|---|---|
+| PPWR-ART29-2-OWN-SITES-REUSABLE | 29(2): flows between sites of the operator and to linked or partner enterprises | every flow in scope recorded reusable within a stated re-use system / a flow recorded "not reusable" / a transport packaging without any classification, a flow with an undecided exclusion or exemption, "reusable" without a stated system / no flow of this kind in scope, or excluded or exempt |
+| PPWR-ART29-3-B2B-SAME-MEMBER-STATE-REUSABLE | 29(3): delivery to another economic operator in the same Member State | same |
+
+What takes a flow out of scope (NOT_APPLICABLE): the exclusions of Article 29(4)(a) to (d) stated true; Decision (EU) 2026/429 for pallet wrappings and straps for stabilisation (in force 26 May 2026); the exemption of Article 29(13) (stated by the operator as two facts, micro-enterprise and not more than 1 000 kg in the Member State, both true, both stated in the calendar year of the assessment); a format not listed in Article 29(1); a packaging not used for transport. A packaging that is not of the type transport and has no classification is NOT_APPLICABLE; a transport packaging with no classification is UNKNOWN. No share, no quantity and no percentage is read; the flow "other_flow" (Article 29(1), 40 %) gives no verdict.
+
+Questions for a lawyer (this round):
+
+1. Article 30(4) and Article 31: the duty to demonstrate the shares starts "from 1 January 2030 or 18 months from the date of entry into force of the implementing act, whichever is later" (Article 30(4)); reporting is Article 31. Does the duty of Article 29(2) and (3) itself start on 1 January 2030 regardless of that act, as the rules read it?
+2. Article 29(13): the paragraph speaks of "the targets set out in this Article". Does it reach the obligations of paragraphs 2 and 3, which are not phrased as percentage targets? The rules read it as reaching them.
+3. Article 29(14): national exemptions for 5 years are not modelled (no record of an exempting Member State exists).
+4. A statement of Article 29(13) is valid for the calendar year in which it is stated; a statement of an earlier year leaves the exemption open (UNKNOWN). Is a yearly renewal the intended reading?
+
+## Package 2026.12.13 (no rule added; 109 rule versions)
+
+A review found four blocking and several smaller defects in the rules of package 2026.12.11 and 2026.12.12. Versions released with 1.2.0 are unchanged; newer versions are corrected in place.
+
+- **A missing record is a gap, never a finding (B1).** The four documentation rules (Articles 10(4), 11(3), 14 second paragraph, 26(2)) can no longer give FAIL. An element that is not recorded (no file, an expired, rejected or unreviewed file, an empty description) gives UNKNOWN and the gap is named. Data that was correct under 1.2.0, where the file fields were optional, stays correct after the update. Side effect closed: no Article 11 or 10 FAIL arises from a missing file, so the corrective-measure demand of Article 15(8) is not triggered by it.
+- **22(1)(b) (B2).** A recorded "recipients not complete" counts whichever operator holds the transfers: with no transfer at all it is FAIL (it was NOT_APPLICABLE), beside another operator's transfer it is FAIL (it was PASS). A "complete" statement with no transfer is still not a duty.
+- **47(1) (B3).** Each Member State on the market is judged separately; one without a mode of fulfilment or without a linked producer leaves the whole UNKNOWN. A recorded "not applied" still decides.
+- **15(12) (B4).** No manufacturer recorded on the packaging is UNKNOWN. A manufacturer recorded who is not the supplier is still FAIL.
+- **22 chain of custody (C1).** A linked importer or distributor that no recorded transfer reaches is UNKNOWN (rule `PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED` 1.1.0 can no longer give FAIL).
+- **18(7) (C3).** After the period of the Article has ended, a copy no longer held is not a violation; the calculation takes the assessment day.
+- **17(2)(e) (C4).** The text now says what the service does: no statement is no trigger, NOT_APPLICABLE.
+- **Texts (O5).** Rules 15(10) 1.1.0, `PPWR-ART15-10-AUTHORITY-RESPONSES-COMPLETE`, `PPWR-ART22-CHAIN-OF-CUSTODY-RECORDED` 1.1.0 and `PPWR-ART22-CHAIN-OF-CUSTODY-RETENTION` no longer speak of two checks.
+- **Articles 18(6) and 19(5).** The input `derived.importerCorrectiveMeasureDaysSinceIdentified` (and `derived.distributorCorrectiveMeasureDaysSinceIdentified`) holds the days since the oldest open non-conformity was identified. No check reads it, there is no threshold and no verdict: the Articles say "immediately".
+- **Readable gaps (C5, O1).** `/v1/assessments` and `/v1/gaps` carry `localized_missing_inputs` ([{ name, label, note? }], EN/PL/DE). For `derived.heavyMetalsLimitSatisfied` a `note` names an exceeded metals sum when the assessment recorded it.
+- **Test `packages/rule-packages/test/no-hiding.test.mjs`.** Pins the applicability conditions of every rule newer than 1.2.0 (an extra condition with a missing input now fails the test, with the reviewer's mutation as the control) and checks the computation of the aggregate inputs: a violation beside a gap stays a violation, a pass beside a gap is not a pass.
+
+Legal question that stays open: whether a statement about a task that the mandate allows but that has not arisen yet (Article 17(2)) can be true.

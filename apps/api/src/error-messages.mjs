@@ -10,8 +10,12 @@
 // German regulatory wording is part of the product's pending human review. The dossier carries the
 // `REQUIRES HUMAN DE REGULATORY REVIEW` marker in its own German header (`packages/dossier/src/index.mjs`);
 // API error messages are not part of the dossier artefact and carry no marker (see the WS-I report).
+import { BULK_MESSAGES } from './bulk-messages.mjs';
+import { EPR_MESSAGES, EPR_REGISTER_PREFIXES } from './epr-messages.mjs';
+import { masterDataMessage, masterDataMessageCodes } from './master-data-messages.mjs';
+
 const messages={
-  en:{AUTHENTICATION_REQUIRED:'Authentication required.',AUTHENTICATION_FAILED:'Authentication failed.',RESOURCE_NOT_FOUND:'Resource not found.',READY_FOR_REVIEW_BLOCKED:'Blocking gaps remain.',READY_FOR_REVIEW_INCOMPLETE:'Every packaging record needs a non-blocking current assessment.',LOCALE_NOT_AVAILABLE:'Requested locale is unavailable.',REQUEST_TOO_LARGE:'Request is too large.',IMPORT_RECORD_EXISTS:'A record in this import already exists and cannot be replaced.',INTERNAL_ERROR:'Internal server error.',
+  en:{REVIEW_WORK_BUSY: 'An assessment or a review is still running. Try again in a moment.',AUTHENTICATION_REQUIRED:'Authentication required.',AUTHENTICATION_FAILED:'Authentication failed.',RESOURCE_NOT_FOUND:'Resource not found.',READY_FOR_REVIEW_BLOCKED:'Blocking gaps remain.',READY_FOR_REVIEW_INCOMPLETE:'Every packaging record needs a non-blocking current assessment for every rule in force. The error lists what is missing.',READY_FOR_REVIEW_STALE:'Data changed after the assessment was run. Run the assessment again for the packaging the error lists.',LOCALE_NOT_AVAILABLE:'Requested locale is unavailable.',REQUEST_TOO_LARGE:'Request is too large.',IMPORT_RECORD_EXISTS:'A record in this import already exists and cannot be replaced.',INTERNAL_ERROR:'Internal server error.',
     REQUEST_BODY_INVALID:'The request body is not a JSON object.',
     OPERATOR_FIELD_REQUIRED:'Field "{field}" is missing.',
     OPERATOR_FIELD_INVALID:'Field "{field}" has a value that is not accepted.',
@@ -113,7 +117,7 @@ const messages={
     PACKAGING_MARKET_ALREADY_RECORDED:'This packaging has a withdrawn market record for that country. Re-enter the market by naming that record as the one it replaces.',
     PACKAGING_MARKET_RECORD_SHAPE_INVALID:'The values of the request do not form a record this register accepts.',
     PACKAGING_MARKET_RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction or a withdrawal is a new record naming the one it replaces.'},
-  pl:{AUTHENTICATION_REQUIRED:'Wymagane jest uwierzytelnienie.',AUTHENTICATION_FAILED:'Uwierzytelnienie nie powiodło się.',RESOURCE_NOT_FOUND:'Nie znaleziono zasobu.',READY_FOR_REVIEW_BLOCKED:'Pozostały luki blokujące.',READY_FOR_REVIEW_INCOMPLETE:'Każdy rekord opakowania wymaga aktualnej oceny bez wyniku blokującego.',LOCALE_NOT_AVAILABLE:'Wybrany język jest niedostępny.',REQUEST_TOO_LARGE:'Żądanie jest zbyt duże.',IMPORT_RECORD_EXISTS:'Rekord z tego importu już istnieje i nie może zostać zastąpiony.',INTERNAL_ERROR:'Wewnętrzny błąd serwera.',
+  pl:{REVIEW_WORK_BUSY: 'Trwa jeszcze ocena albo przegląd. Spróbuj za chwilę.',AUTHENTICATION_REQUIRED:'Wymagane jest uwierzytelnienie.',AUTHENTICATION_FAILED:'Uwierzytelnienie nie powiodło się.',RESOURCE_NOT_FOUND:'Nie znaleziono zasobu.',READY_FOR_REVIEW_BLOCKED:'Pozostały luki blokujące.',READY_FOR_REVIEW_INCOMPLETE:'Każdy rekord opakowania wymaga aktualnej oceny bez wyniku blokującego dla każdej reguły w mocy. Błąd wymienia, czego brakuje.',READY_FOR_REVIEW_STALE:'Dane zmieniły się po ocenie. Uruchom ocenę ponownie dla opakowań wymienionych w błędzie.',LOCALE_NOT_AVAILABLE:'Wybrany język jest niedostępny.',REQUEST_TOO_LARGE:'Żądanie jest zbyt duże.',IMPORT_RECORD_EXISTS:'Rekord z tego importu już istnieje i nie może zostać zastąpiony.',INTERNAL_ERROR:'Wewnętrzny błąd serwera.',
     REQUEST_BODY_INVALID:'Treść żądania nie jest obiektem JSON.',
     OPERATOR_FIELD_REQUIRED:'Brakuje pola „{field}”.',
     OPERATOR_FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',
@@ -215,7 +219,7 @@ const messages={
     PACKAGING_MARKET_ALREADY_RECORDED:'To opakowanie ma w tym kraju zapis rynku z datą wycofania. Wprowadź rynek ponownie, wskazując ten zapis jako zastępowany.',
     PACKAGING_MARKET_RECORD_SHAPE_INVALID:'Wartości żądania nie tworzą zapisu przyjmowanego przez ten rejestr.',
     PACKAGING_MARKET_RECORD_IMMUTABLE:'Tego zapisu nie da się zmienić ani usunąć. Poprawka lub wycofanie to nowy zapis wskazujący ten, który zastępuje.'},
-  de:{AUTHENTICATION_REQUIRED:'Authentifizierung erforderlich.',AUTHENTICATION_FAILED:'Authentifizierung fehlgeschlagen.',RESOURCE_NOT_FOUND:'Ressource nicht gefunden.',READY_FOR_REVIEW_BLOCKED:'Es bestehen noch blockierende Lücken.',READY_FOR_REVIEW_INCOMPLETE:'Jeder Verpackungsdatensatz benötigt eine aktuelle, nicht blockierende Bewertung.',LOCALE_NOT_AVAILABLE:'Die angeforderte Sprache ist nicht verfügbar.',REQUEST_TOO_LARGE:'Die Anfrage ist zu groß.',IMPORT_RECORD_EXISTS:'Ein Datensatz aus diesem Import existiert bereits und kann nicht ersetzt werden.',INTERNAL_ERROR:'Interner Serverfehler.',
+  de:{REVIEW_WORK_BUSY: 'Eine Bewertung oder Prüfung läuft noch. Versuchen Sie es gleich erneut.',AUTHENTICATION_REQUIRED:'Authentifizierung erforderlich.',AUTHENTICATION_FAILED:'Authentifizierung fehlgeschlagen.',RESOURCE_NOT_FOUND:'Ressource nicht gefunden.',READY_FOR_REVIEW_BLOCKED:'Es bestehen noch blockierende Lücken.',READY_FOR_REVIEW_INCOMPLETE:'Jeder Verpackungsdatensatz benötigt eine aktuelle, nicht blockierende Bewertung für jede geltende Regel. Der Fehler nennt, was fehlt.',READY_FOR_REVIEW_STALE:'Die Daten haben sich nach der Bewertung geändert. Führen Sie die Bewertung für die im Fehler genannten Verpackungen erneut aus.',LOCALE_NOT_AVAILABLE:'Die angeforderte Sprache ist nicht verfügbar.',REQUEST_TOO_LARGE:'Die Anfrage ist zu groß.',IMPORT_RECORD_EXISTS:'Ein Datensatz aus diesem Import existiert bereits und kann nicht ersetzt werden.',INTERNAL_ERROR:'Interner Serverfehler.',
     REQUEST_BODY_INVALID:'Der Anfragekörper ist kein JSON-Objekt.',
     OPERATOR_FIELD_REQUIRED:'Das Feld „{field}“ fehlt.',
     OPERATOR_FIELD_INVALID:'Das Feld „{field}“ hat einen Wert, der nicht akzeptiert wird.',
@@ -321,7 +325,14 @@ const messages={
 // Registers of migrations 057 to 061 (`append-only-register.mjs`). Every register has the same generic codes, one set per
 // prefix, so that a caller can tell the registers apart by code; the texts are shared and the codes are not. The codes
 // specific to one register follow. `test/ppwr-registers-2-api.test.mjs` fails when a register names a code without a text.
-export const REGISTER_PREFIXES=Object.freeze(['DEEMED_MANUFACTURER_FACT','MICRO_ENTERPRISE_STATEMENT','REUSE_SYSTEM','REUSE_DECLARATION','REUSE_CONDITION','EPR_REFERENCE','BEVERAGE_BOTTLE_FACT','SUBSTANCES_ASSESSMENT','SUBSTANCE_OF_CONCERN','FORMAT_CLASSIFICATION','FORMAT_DEROGATION']);
+export const REGISTER_PREFIXES=Object.freeze(['DEEMED_MANUFACTURER_FACT','MICRO_ENTERPRISE_STATEMENT','REUSE_SYSTEM','REUSE_DECLARATION','REUSE_CONDITION','EPR_REFERENCE','BEVERAGE_BOTTLE_FACT','SUBSTANCES_ASSESSMENT','SUBSTANCE_OF_CONCERN','FORMAT_CLASSIFICATION','FORMAT_DEROGATION','HEAVY_METAL_DEROGATION_FACT','EXEMPTION_FACT',
+  // Registers of migrations 064-079 (`reuse-systems-service.mjs`, `minimisation-service.mjs`, `site-duties-service.mjs`,
+  // `reuse-targets-service.mjs`, `derogation-facts-service.mjs`). The generic texts are added below for every prefix.
+  'REUSE_SYSTEM_FACT','REUSE_SYSTEM_MARKET','REUSE_SYSTEM_REQUIREMENT','REUSE_SYSTEM_CONFIRMATION','MINIMISATION_ASSESSMENT','MINIMISATION_CRITERION','DISTRIBUTION_SITE','SITE_DUTY_STATEMENT','TRANSPORT_CLASSIFICATION',
+  'PACKAGING_STATEMENT','ANNEX_VII_EXCLUSION','INNOVATIVE_NOTIFICATION','DIRECTIVE_2019_904_CLASSIFICATION','EPR_CHANGE_NOTIFICATION',
+  // Registers of migrations 082-085 (`obligation-records-service.mjs`).
+  'OWN_NAME_ARRANGEMENT','IMPORTER_RETENTION','RECIPIENT_COMPLETENESS','EPR_AUTHORISATION','EPR_AUTHORISATION_CHANGE',
+  ...EPR_REGISTER_PREFIXES]);
 const REGISTER_GENERIC={
   en:{FIELD_REQUIRED:'Field "{field}" is missing.',FIELD_INVALID:'Field "{field}" has a value that is not accepted.',FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',FIELD_NOT_APPLICABLE:'Field "{field}" does not apply to the other values of this record; it is recorded only together with the kind it belongs to.',DATE_INVALID:'Field "{field}" is not a calendar date in the form YYYY-MM-DD within the accepted range.',DATE_IN_FUTURE:'Field "{field}" is a date later than today. A record states what has happened, not what is planned.',PERIOD_INVALID:'Field "{field}" is earlier than the start of the period it ends.',SUPERSEDES_MISMATCH:'Field "{field}" names a record that does not exist or that concerns another packaging, operator or subject than this record.',ALREADY_SUPERSEDED:'That record has already been corrected; correct the record that replaced it.',ALREADY_RECORDED:'A record for this subject already exists. Correct it by naming it in "supersedesId" instead of adding a second one.',REFERENCE_NOT_FOUND:'Field "{field}" names a record that does not exist.',RECORD_SHAPE_INVALID:'The values of the request do not form a record this register accepts.',RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction is a new record naming the one it replaces.'},
   pl:{FIELD_REQUIRED:'Brakuje pola „{field}”.',FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',FIELD_NOT_APPLICABLE:'Pole „{field}” nie dotyczy pozostałych wartości tego zapisu; zapisuje się je tylko razem z rodzajem, do którego należy.',DATE_INVALID:'Pole „{field}” nie jest datą kalendarzową w postaci RRRR-MM-DD z dozwolonego zakresu.',DATE_IN_FUTURE:'Pole „{field}” jest datą późniejszą niż dziś. Zapis mówi o tym, co się wydarzyło, nie o tym, co zaplanowano.',PERIOD_INVALID:'Pole „{field}” jest wcześniejsze niż początek okresu, który kończy.',SUPERSEDES_MISMATCH:'Pole „{field}” wskazuje zapis, który nie istnieje albo dotyczy innego opakowania, podmiotu lub przedmiotu niż ten zapis.',ALREADY_SUPERSEDED:'Ten zapis został już poprawiony; popraw zapis, który go zastąpił.',ALREADY_RECORDED:'Zapis dla tego przedmiotu już istnieje. Popraw go, wskazując w „supersedesId”, zamiast dodawać drugi.',REFERENCE_NOT_FOUND:'Pole „{field}” wskazuje zapis, który nie istnieje.',RECORD_SHAPE_INVALID:'Wartości żądania nie tworzą zapisu, który ten rejestr przyjmuje.',RECORD_IMMUTABLE:'Tego zapisu nie można zmienić ani usunąć. Poprawka jest nowym zapisem wskazującym ten, który zastępuje.'},
@@ -376,12 +387,104 @@ Object.assign(messages.de,{
   CUSTODY_REUSABILITY_CONFLICT:'Das Feld „{field}” widerspricht der auf der Verpackung angegebenen Wiederverwendbarkeit. Entweder die Angabe zur Verpackung oder die Übergabe wird korrigiert.',
   CUSTODY_RECORD_IMMUTABLE:'Eine erfasste Übergabe kann weder geändert noch entfernt werden.',
 });
+// Codes of the register, bulk, EPR and master data modules of this wave. Each module keeps its own table so that its route
+// answers in the language of the request without this file; merging them here makes the shared error responder do the same
+// for every route. Merged after the generic texts, so the module own wording for a code wins.
+const WAVE13_EXTRA={
+  "en": {
+    "EVIDENCE_NOT_CLEAN": "Field \"{field}\" names a stored file that has not passed the malware scan (pending, infected or scan error). Upload and have a usable file accepted first.",
+    "EVIDENCE_NOT_ACCEPTED": "Field \"{field}\" names a stored file that has not been accepted by a reviewer (pending or rejected). Upload and have a usable file accepted first.",
+    "EVIDENCE_EXPIRED": "Field \"{field}\" names a stored file that has expired. Upload and have a usable file accepted first.",
+    "EVIDENCE_REPLACED": "Field \"{field}\" names a stored file that has been replaced by a newer accepted version of the same requirement. Upload and have a usable file accepted first.",
+    "EVIDENCE_OTHER_PACKAGING": "Field \"{field}\" names a stored file that does not belong to the packaging of this record. A record cites only a file uploaded under a requirement of its own packaging.",
+    "EVIDENCE_OTHER_OPERATOR": "Field \"{field}\" names a stored file that does not belong to the operator of this record. A record about an operator cites only a file of the supplier the operator is linked to, or a document delivered for that operator.",
+    "EVIDENCE_EXPIRES_AT_INVALID": "Field \"{field}\" is not a date. Use ISO 8601, for example 2027-06-30 or 2027-06-30T12:00:00Z.",
+    "DOCUMENT_KIND_INVALID": "The document kind must be 3 to 64 characters: capital letters, digits and underscores, starting with a letter (for example REUSE_CONDITION_PROOF).",
+    "DOCUMENT_DESCRIPTION_INVALID": "The description must not be longer than 200 characters.",
+    "MINIMISATION_ASSESSMENT_EVIDENCE_TYPE_MISMATCH": "Field \"{field}\" names a stored file that is not of the type of a minimisation assessment (MINIMISATION_ASSESSMENT).",
+    "MINIMISATION_CRITERION_EVIDENCE_TYPE_MISMATCH": "Field \"{field}\" names a stored file that is not of the type of a minimisation assessment (MINIMISATION_ASSESSMENT).",
+    "REUSE_SYSTEM_FACT_STATES_NOTHING": "State at least one of the two facts about the system; a record that states neither says nothing.",
+    "REUSE_SYSTEM_MARKET_STATES_NOTHING": "State whether the system has a collection incentive or an existing system is used; a record that states neither says nothing.",
+    "MINIMISATION_CRITERION_STATES_NOTHING": "State at least one element of the criterion; a record that states nothing says nothing.",
+    "SITE_DUTY_STATEMENT_OUTCOME_NOT_ACCEPTED": "\"Not applicable\" is accepted only for the duty of Article 28(3); whether another duty applies follows from the facts of the premises.",
+    "SITE_DUTY_STATEMENT_SITE_UNKNOWN": "The premises is not recorded for this operator; record the premises first.",
+    "ASSESSMENT_DATE_INVALID": "Parameter \"at\" must be a calendar date between 2000-01-01 and 2100-12-31 written YYYY-MM-DD.",
+    "MASTER_DATA_ROW_INVALID": "The entry is not an object with fields."
+  },
+  "pl": {
+    "EVIDENCE_NOT_CLEAN": "Pole „{field}” wskazuje zapisany plik, który nie przeszedł skanu antywirusowego (oczekuje, zainfekowany lub błąd skanu). Najpierw wgraj i zaakceptuj użyteczny plik.",
+    "EVIDENCE_NOT_ACCEPTED": "Pole „{field}” wskazuje zapisany plik, który nie został zaakceptowany przez recenzenta (oczekuje lub odrzucony). Najpierw wgraj i zaakceptuj użyteczny plik.",
+    "EVIDENCE_EXPIRED": "Pole „{field}” wskazuje zapisany plik, który wygasł. Najpierw wgraj i zaakceptuj użyteczny plik.",
+    "EVIDENCE_REPLACED": "Pole „{field}” wskazuje zapisany plik, który został zastąpiony nowszą zaakceptowaną wersją tego samego wymagania. Najpierw wgraj i zaakceptuj użyteczny plik.",
+    "EVIDENCE_OTHER_PACKAGING": "Pole „{field}” wskazuje zapisany plik, który nie należy do opakowania tego zapisu. Zapis powołuje się wyłącznie na plik wgrany do wymagania własnego opakowania.",
+    "EVIDENCE_OTHER_OPERATOR": "Pole „{field}” wskazuje zapisany plik, który nie należy do podmiotu tego zapisu. Zapis o podmiocie powołuje się wyłącznie na plik dostawcy, z którym podmiot jest powiązany, albo na dokument wgrany dla tego podmiotu.",
+    "EVIDENCE_EXPIRES_AT_INVALID": "Pole „{field}” nie jest datą. Użyj ISO 8601, na przykład 2027-06-30 lub 2027-06-30T12:00:00Z.",
+    "DOCUMENT_KIND_INVALID": "Rodzaj dokumentu ma mieć od 3 do 64 znaków: wielkie litery, cyfry i podkreślenia, zaczynając od litery (na przykład REUSE_CONDITION_PROOF).",
+    "DOCUMENT_DESCRIPTION_INVALID": "Opis nie może być dłuższy niż 200 znaków.",
+    "MINIMISATION_ASSESSMENT_EVIDENCE_TYPE_MISMATCH": "Pole „{field}” wskazuje zapisany plik, który nie jest typu oceny minimalizacji (MINIMISATION_ASSESSMENT).",
+    "MINIMISATION_CRITERION_EVIDENCE_TYPE_MISMATCH": "Pole „{field}” wskazuje zapisany plik, który nie jest typu oceny minimalizacji (MINIMISATION_ASSESSMENT).",
+    "REUSE_SYSTEM_FACT_STATES_NOTHING": "Podaj co najmniej jeden z dwóch faktów o systemie; zapis, który nie podaje żadnego, nic nie mówi.",
+    "REUSE_SYSTEM_MARKET_STATES_NOTHING": "Podaj, czy system ma bodziec do zbiórki albo czy użyto istniejącego systemu; zapis, który nie podaje żadnego, nic nie mówi.",
+    "MINIMISATION_CRITERION_STATES_NOTHING": "Podaj co najmniej jeden element kryterium; zapis bez żadnego nic nie mówi.",
+    "SITE_DUTY_STATEMENT_OUTCOME_NOT_ACCEPTED": "„Nie dotyczy” przyjmujemy tylko dla obowiązku z art. 28 ust. 3; czy inny obowiązek dotyczy lokalu, wynika z faktów o lokalu.",
+    "SITE_DUTY_STATEMENT_SITE_UNKNOWN": "Ten lokal nie jest zapisany dla tego operatora; najpierw zapisz lokal.",
+    "ASSESSMENT_DATE_INVALID": "Parametr „at” musi być datą kalendarzową od 2000-01-01 do 2100-12-31 w postaci RRRR-MM-DD.",
+    "MASTER_DATA_ROW_INVALID": "Wpis nie jest obiektem z polami."
+  },
+  "de": {
+    "EVIDENCE_NOT_CLEAN": "Das Feld „{field}” nennt eine gespeicherte Datei, die den Virenscan nicht bestanden hat (ausstehend, infiziert oder Scanfehler). Zuerst eine verwendbare Datei hochladen und akzeptieren lassen.",
+    "EVIDENCE_NOT_ACCEPTED": "Das Feld „{field}” nennt eine gespeicherte Datei, die von einer Prüfung nicht akzeptiert wurde (ausstehend oder abgelehnt). Zuerst eine verwendbare Datei hochladen und akzeptieren lassen.",
+    "EVIDENCE_EXPIRED": "Das Feld „{field}” nennt eine gespeicherte Datei, die abgelaufen ist. Zuerst eine verwendbare Datei hochladen und akzeptieren lassen.",
+    "EVIDENCE_REPLACED": "Das Feld „{field}” nennt eine gespeicherte Datei, die durch eine neuere akzeptierte Version derselben Anforderung ersetzt wurde. Zuerst eine verwendbare Datei hochladen und akzeptieren lassen.",
+    "EVIDENCE_OTHER_PACKAGING": "Das Feld „{field}” nennt eine gespeicherte Datei, die nicht zur Verpackung dieses Eintrags gehört. Ein Eintrag beruft sich nur auf eine Datei, die zu einer Anforderung der eigenen Verpackung hochgeladen wurde.",
+    "EVIDENCE_OTHER_OPERATOR": "Das Feld „{field}” nennt eine gespeicherte Datei, die nicht zum Akteur dieses Eintrags gehört. Ein Eintrag über einen Akteur beruft sich nur auf eine Datei des Lieferanten, mit dem der Akteur verknüpft ist, oder auf ein für diesen Akteur hochgeladenes Dokument.",
+    "EVIDENCE_EXPIRES_AT_INVALID": "Das Feld „{field}” ist kein Datum. Verwenden Sie ISO 8601, zum Beispiel 2027-06-30 oder 2027-06-30T12:00:00Z.",
+    "DOCUMENT_KIND_INVALID": "Die Dokumentart muss 3 bis 64 Zeichen haben: Großbuchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben (zum Beispiel REUSE_CONDITION_PROOF).",
+    "DOCUMENT_DESCRIPTION_INVALID": "Die Beschreibung darf höchstens 200 Zeichen lang sein.",
+    "MINIMISATION_ASSESSMENT_EVIDENCE_TYPE_MISMATCH": "Das Feld „{field}” nennt eine gespeicherte Datei, die nicht den Typ einer Minimierungsbewertung hat (MINIMISATION_ASSESSMENT).",
+    "MINIMISATION_CRITERION_EVIDENCE_TYPE_MISMATCH": "Das Feld „{field}” nennt eine gespeicherte Datei, die nicht den Typ einer Minimierungsbewertung hat (MINIMISATION_ASSESSMENT).",
+    "REUSE_SYSTEM_FACT_STATES_NOTHING": "Mindestens eine der beiden Angaben zum System ist zu nennen; ein Eintrag ohne beide sagt nichts aus.",
+    "REUSE_SYSTEM_MARKET_STATES_NOTHING": "Anzugeben ist, ob das System einen Sammelanreiz hat oder ein bestehendes System genutzt wird; ein Eintrag ohne beides sagt nichts aus.",
+    "MINIMISATION_CRITERION_STATES_NOTHING": "Mindestens ein Element des Kriteriums ist anzugeben; ein leerer Eintrag sagt nichts aus.",
+    "SITE_DUTY_STATEMENT_OUTCOME_NOT_ACCEPTED": "„Nicht anwendbar” wird nur für die Pflicht nach Artikel 28 Absatz 3 angenommen; ob eine andere Pflicht gilt, ergibt sich aus den Angaben zur Betriebsstätte.",
+    "SITE_DUTY_STATEMENT_SITE_UNKNOWN": "Diese Betriebsstätte ist für den Wirtschaftsakteur nicht erfasst; zuerst die Betriebsstätte erfassen.",
+    "ASSESSMENT_DATE_INVALID": "Der Parameter „at” muss ein Kalenderdatum zwischen 2000-01-01 und 2100-12-31 in der Form JJJJ-MM-TT sein.",
+    "MASTER_DATA_ROW_INVALID": "Der Eintrag ist kein Objekt mit Feldern."
+  }
+};
+for(const locale of Object.keys(messages)){
+  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],BULK_MESSAGES[locale]);
+  for(const code of masterDataMessageCodes()){messages[locale][code]=masterDataMessage(locale,code);}
+}
 // For these codes the English message raised by the service carries detail the template cannot (the reason,
 // a length, the role name), so English keeps the raised message. Other locales use the template.
 const ENGLISH_KEEPS_RAISED_MESSAGE=new Set(['OPERATOR_FIELD_INVALID','OPERATOR_DATE_INVALID','OPERATOR_ADDRESS_REQUIRED','OPERATOR_ROLE_NOT_HELD','SUBSTANCE_FIELD_INVALID','SUBSTANCE_DATE_INVALID','SUBSTANCE_VALUE_INVALID','SUBSTANCE_FIELD_NOT_APPLICABLE','SUBSTANCE_SUPERSEDES_MISMATCH','SUBSTANCE_COMPONENT_NOT_IN_PACKAGING','SUBSTANCE_UNIT_UNSUPPORTED','ANNEX_FIELD_INVALID','ANNEX_FIELD_COMBINATION_INVALID','OPERATOR_DUTY_KIND_ROLE_MISMATCH','OPERATOR_DUTY_REASSESSMENT_REQUIRED','OPERATOR_DUTY_ROLE_NOT_HELD']);
 const FIELD_UNKNOWN_NAME='…';
 export function supportedErrorLocales(){return Object.keys(messages);}
 export function errorMessageCodes(){return Object.keys(messages.en);}
+// Codes specific to the registers of migrations 082-085 (`obligation-records-service.mjs`).
+Object.assign(messages.en,{
+  OWN_NAME_ARRANGEMENT_PARTIES_NOT_DISTINCT:'Field "{field}" names the same operator as the brand owner. The supplier and the brand owner are two persons.',
+  IMPORTER_RETENTION_ROLE_NOT_HELD:'Field "{field}" names an operator that does not hold the importer role. The operator is first given that role.',
+  IMPORTER_RETENTION_KEPT_UNTIL_BEFORE_PERIOD_END:'Field "{field}" is earlier than the end of the period of Article 18(7): 5 years for single-use and 10 years for reusable packaging from the day it was placed on the market.',
+  EPR_AUTHORISATION_DATES_DO_NOT_MATCH_STATUS:'The dates and the reference do not match the status: not applied has none, applied has the application date only, granted has the grant date, not before the application date.',
+  EPR_AUTHORISATION_CHANGE_NOTIFICATION_DATE_DOES_NOT_MATCH_STATE:'Field "{field}" does not match the state of the notification: notified has the day of the notification, not before the change; pending and not made have none.',
+});
+Object.assign(messages.pl,{
+  OWN_NAME_ARRANGEMENT_PARTIES_NOT_DISTINCT:'Pole „{field}” wskazuje ten sam podmiot co właściciel marki. Dostawca i właściciel marki to dwie osoby.',
+  IMPORTER_RETENTION_ROLE_NOT_HELD:'Pole „{field}” wskazuje podmiot, który nie ma roli importera. Najpierw nadaje się mu tę rolę.',
+  IMPORTER_RETENTION_KEPT_UNTIL_BEFORE_PERIOD_END:'Pole „{field}” jest wcześniejsze niż koniec okresu z art. 18 ust. 7: 5 lat dla opakowań jednorazowych i 10 lat dla opakowań wielokrotnego użytku od dnia wprowadzenia do obrotu.',
+  EPR_AUTHORISATION_DATES_DO_NOT_MATCH_STATUS:'Daty i numer nie pasują do statusu: „nie złożono wniosku” nie ma żadnych, „wniosek złożony” ma tylko datę wniosku, „udzielone” ma datę udzielenia, nie wcześniejszą niż data wniosku.',
+  EPR_AUTHORISATION_CHANGE_NOTIFICATION_DATE_DOES_NOT_MATCH_STATE:'Pole „{field}” nie pasuje do stanu zgłoszenia: „zgłoszone” ma dzień zgłoszenia, nie wcześniejszy niż zmiana; „oczekuje” i „nie dokonano” nie mają daty.',
+});
+Object.assign(messages.de,{
+  OWN_NAME_ARRANGEMENT_PARTIES_NOT_DISTINCT:'Das Feld „{field}” nennt denselben Wirtschaftsakteur wie der Markeninhaber. Lieferant und Markeninhaber sind zwei Personen.',
+  IMPORTER_RETENTION_ROLE_NOT_HELD:'Das Feld „{field}” nennt einen Wirtschaftsakteur ohne die Rolle Importeur. Die Rolle wird ihm zuerst zugewiesen.',
+  IMPORTER_RETENTION_KEPT_UNTIL_BEFORE_PERIOD_END:'Das Feld „{field}” liegt vor dem Ende des Zeitraums nach Artikel 18 Absatz 7: 5 Jahre für Einwegverpackungen und 10 Jahre für wiederverwendbare Verpackungen ab dem Inverkehrbringen.',
+  EPR_AUTHORISATION_DATES_DO_NOT_MATCH_STATUS:'Daten und Kennung passen nicht zum Status: „nicht beantragt” hat keine, „beantragt” nur das Antragsdatum, „erteilt” das Erteilungsdatum, nicht vor dem Antragsdatum.',
+  EPR_AUTHORISATION_CHANGE_NOTIFICATION_DATE_DOES_NOT_MATCH_STATE:'Das Feld „{field}” passt nicht zum Stand der Mitteilung: „mitgeteilt” hat den Tag der Mitteilung, nicht vor der Änderung; „ausstehend” und „nicht erfolgt” haben kein Datum.',
+});
+
 export function errorMessageTemplate(locale,code){return messages[locale]?.[code];}
 export function requestLocale(value){const locale=String(value||'').toLowerCase().split(',')[0].trim().split('-')[0];return messages[locale]?locale:'en';}
 export function errorMessage(locale,code,fallback){

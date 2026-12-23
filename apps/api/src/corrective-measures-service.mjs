@@ -36,8 +36,15 @@
 
 import { randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { assertEvidenceBelongs } from './evidence-scope.mjs';
+import { EU_MEMBER_STATES } from '@openppwr/packaging-domain';
 
 export const MEASURE_KINDS = Object.freeze(['bring_into_conformity', 'withdrawal', 'recall']);
+// The role in which the operator acts (migration 066): the manufacturer (15(8), 15(10)), the authorised representative
+// (17(2)), the importer (18(6), 18(8)) or the distributor (19(5), 19(6)). null = not stated; the manufacturer rules read it as the manufacturer.
+// Articles 58(1) and 60(1): the basis on which a market surveillance authority ordered a measure (migration 078).
+export const AUTHORITY_ORDER_BASES = Object.freeze(['article_58_non_compliance', 'article_60_risk_although_compliant']);
+export const ACTING_ROLES = Object.freeze(['manufacturer', 'authorised_representative', 'importer', 'distributor']);
 export const RESPONSE_COMPLETENESS = Object.freeze(['complete', 'partial']);
 export const DELIVERY_FORMS = Object.freeze(['electronic', 'paper']);
 
@@ -288,6 +295,10 @@ function readMemberState(input, field, { required: mustHave = false } = {}) {
   if (value !== null && !MEMBER_STATE_PATTERN.test(value)) {
     throw fail('CORRECTIVE_FIELD_INVALID', `Field "${field}" must be a two-letter upper-case country code.`);
   }
+  // Articles 15(8) and 15(10): the authorities are the competent authorities of a Member State of the Union.
+  if (value !== null && !EU_MEMBER_STATES.includes(value)) {
+    throw fail('CORRECTIVE_FIELD_INVALID', `Field "${field}" must be the code of a Member State of the European Union.`);
+  }
   return value;
 }
 
@@ -314,13 +325,21 @@ function readLanguages(input, field) {
 // Parsing a request into the values the SQL needs
 
 const MEASURE_FIELDS = ['nonconformityDescription', 'requirementReference', 'nonconformityIdentifiedOn', 'measureKind',
-  'measureDescription', 'measureTakenOn', 'affectedScopeDescription', 'actingOperatorId', 'evidenceId', 'supersedesId'];
+  'measureDescription', 'measureTakenOn', 'affectedScopeDescription', 'actingOperatorId', 'actingRole', 'authorityOrderBasis', 'authorityDeadlineOn', 'evidenceId', 'supersedesId'];
 
 export function parseCorrectiveMeasure(body, { now = new Date() } = {}) {
   const input = readObject(body);
   rejectUnknownFields(input, MEASURE_FIELDS);
   const identifiedOn = readDate(input, 'nonconformityIdentifiedOn', { required: true, now });
   const takenOn = readDate(input, 'measureTakenOn', { now });
+  const deadlineOn = readDate(input, 'authorityDeadlineOn', { notInFuture: false });
+  // A deadline belongs to an ordered measure: without the basis it would be a date that means nothing to a rule.
+  if (deadlineOn !== null && !present(input, 'authorityOrderBasis')) {
+    throw fail('CORRECTIVE_FIELD_REQUIRED', 'Field "authorityOrderBasis" is required when "authorityDeadlineOn" is stated.');
+  }
+  if (deadlineOn !== null && deadlineOn < identifiedOn) {
+    throw fail('CORRECTIVE_PERIOD_INVALID', 'The date "authorityDeadlineOn" is earlier than the date the non-conformity was identified.');
+  }
   // A measure cannot precede the finding that called for it. No interval is checked beyond that: Article 15(8) says
   // "immediately" and states no number of days.
   if (takenOn !== null && takenOn < identifiedOn) {
@@ -335,6 +354,10 @@ export function parseCorrectiveMeasure(body, { now = new Date() } = {}) {
     takenOn,
     affectedScopeDescription: readText(input, 'affectedScopeDescription', { max: 2000, multiline: true }),
     actingOperatorId: readUuid(input, 'actingOperatorId'),
+    actingRole: readEnum(input, 'actingRole', ACTING_ROLES),
+    authorityOrderBasis: readEnum(input, 'authorityOrderBasis', AUTHORITY_ORDER_BASES),
+    // The end of the period the authority prescribed: a boundary, so it may lie in the future.
+    authorityDeadlineOn: readDate(input, 'authorityDeadlineOn', { notInFuture: false }),
     evidenceId: readUuid(input, 'evidenceId'),
     supersedesId: readUuid(input, 'supersedesId'),
   };
@@ -361,7 +384,7 @@ export function parseNotification(body, { now = new Date() } = {}) {
 }
 
 const REQUEST_FIELDS = ['receivedOn', 'authorityName', 'authorityMemberState', 'requestReference', 'subjectDescription',
-  'requestReasons', 'authorityLanguages', 'supersedesId'];
+  'requestReasons', 'authorityLanguages', 'actingRole', 'supersedesId'];
 
 // No field for the period or the deadline: both come from the regulation, not from the caller.
 export function parseAuthorityRequest(body, { now = new Date() } = {}) {
@@ -375,6 +398,7 @@ export function parseAuthorityRequest(body, { now = new Date() } = {}) {
     subjectDescription: readText(input, 'subjectDescription', { required: true, max: 4000, multiline: true }),
     requestReasons: readText(input, 'requestReasons', { max: 4000, multiline: true }),
     authorityLanguages: readLanguages(input, 'authorityLanguages'),
+    actingRole: readEnum(input, 'actingRole', ACTING_ROLES),
     supersedesId: readUuid(input, 'supersedesId'),
   };
 }
@@ -403,10 +427,11 @@ async function requirePackaging(client, tenantId, packagingId) {
   if (!found.rowCount) throw notFound();
 }
 
-async function requireEvidence(client, tenantId, evidenceId) {
+async function requireEvidence(client, tenantId, evidenceId, packagingId) {
   if (evidenceId === null) return;
   const found = await client.query('SELECT 1 FROM evidence_files WHERE tenant_id = $1 AND id = $2', [tenantId, evidenceId]);
   if (!found.rowCount) throw notFound();
+  await assertEvidenceBelongs(client, tenantId, evidenceId, { packagingId });
 }
 
 async function requireOperator(client, tenantId, operatorId) {
@@ -422,7 +447,8 @@ const dateOrNull = (value) => (value === null || value === undefined ? null : va
 
 const MEASURE_COLUMNS = `m.id, m.seq, m.packaging_id, m.nonconformity_description, m.requirement_reference,
   m.nonconformity_identified_on::text AS nonconformity_identified_on, m.measure_kind, m.measure_description,
-  m.measure_taken_on::text AS measure_taken_on, m.affected_scope_description, m.acting_operator_id, m.evidence_id,
+  m.measure_taken_on::text AS measure_taken_on, m.affected_scope_description, m.acting_operator_id, m.acting_role,
+  m.authority_order_basis, m.authority_deadline_on::text AS authority_deadline_on, m.evidence_id,
   m.supersedes_id, m.recorded_by, m.created_at,
   EXISTS (SELECT 1 FROM corrective_measures s WHERE s.tenant_id = m.tenant_id AND s.supersedes_id = m.id) AS superseded`;
 
@@ -437,7 +463,8 @@ function measureDto(row, notifications = null) {
     id: row.id, packagingId: row.packaging_id, nonconformityDescription: row.nonconformity_description,
     requirementReference: row.requirement_reference, nonconformityIdentifiedOn: identifiedOn,
     measureKind: row.measure_kind, measureDescription: row.measure_description, measureTakenOn: takenOn,
-    affectedScopeDescription: row.affected_scope_description, actingOperatorId: row.acting_operator_id,
+    affectedScopeDescription: row.affected_scope_description, actingOperatorId: row.acting_operator_id, actingRole: row.acting_role ?? null,
+    authorityOrderBasis: row.authority_order_basis ?? null, authorityDeadlineOn: row.authority_deadline_on ?? null,
     evidenceId: row.evidence_id, supersedesId: row.supersedes_id, superseded: row.superseded === true,
     recordedBy: row.recorded_by, createdAt: row.created_at,
     // Intervals between facts, not a verdict: the regulation says "immediately" and names no limit.
@@ -498,7 +525,7 @@ export async function recordCorrectiveMeasure(pool, identity, packagingId, body,
   const input = parseCorrectiveMeasure(body, { now });
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     await requireOperator(client, identity.tenantId, input.actingOperatorId);
     if (input.supersedesId !== null) {
       const replaced = await client.query(
@@ -530,11 +557,13 @@ export async function recordCorrectiveMeasure(pool, identity, packagingId, body,
     await client.query(
       `INSERT INTO corrective_measures (tenant_id, id, packaging_id, nonconformity_description, requirement_reference,
                                         nonconformity_identified_on, measure_kind, measure_description, measure_taken_on,
-                                        affected_scope_description, acting_operator_id, evidence_id, supersedes_id, recorded_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+                                        affected_scope_description, acting_operator_id, evidence_id, supersedes_id, recorded_by, acting_role,
+                                        authority_order_basis, authority_deadline_on)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [identity.tenantId, id, packagingId, input.nonconformityDescription, input.requirementReference, input.identifiedOn,
         input.measureKind, input.measureDescription, input.takenOn, input.affectedScopeDescription, input.actingOperatorId,
-        input.evidenceId, input.supersedesId, identity.actorId],
+        input.evidenceId, input.supersedesId, identity.actorId, input.actingRole,
+        input.authorityOrderBasis, input.authorityDeadlineOn],
     );
     // Identifiers, enumerations and dates; never the words of the finding or the measure, which are free text and
     // the audit chain cannot be erased.
@@ -543,7 +572,7 @@ export async function recordCorrectiveMeasure(pool, identity, packagingId, body,
       entityType: 'corrective_measure', entityId: id,
       payload: {
         measureId: id, packagingId, measureKind: input.measureKind, nonconformityIdentifiedOn: input.identifiedOn,
-        measureTakenOn: input.takenOn, supersedesId: input.supersedesId, hasEvidence: input.evidenceId !== null,
+        measureTakenOn: input.takenOn, supersedesId: input.supersedesId, hasEvidence: input.evidenceId !== null, actingRole: input.actingRole,
       },
     });
     return readMeasure(client, identity.tenantId, packagingId, id);
@@ -574,7 +603,7 @@ export async function recordMeasureNotification(pool, identity, packagingId, mea
   const input = parseNotification(body, { now });
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     const measure = await client.query(
       `SELECT m.nonconformity_identified_on::text AS identified_on,
               EXISTS (SELECT 1 FROM corrective_measures s WHERE s.tenant_id = m.tenant_id AND s.supersedes_id = m.id) AS superseded
@@ -650,7 +679,7 @@ export async function listMeasureNotifications(pool, identity, packagingId, meas
 // Requests from a national authority (Article 15(10))
 
 const REQUEST_COLUMNS = `r.id, r.seq, r.packaging_id, r.received_on::text AS received_on, r.authority_name, r.authority_member_state,
-  r.request_reference, r.subject_description, r.request_reasons, r.authority_languages, r.response_period_days,
+  r.request_reference, r.subject_description, r.request_reasons, r.authority_languages, r.acting_role, r.response_period_days,
   r.response_due_on::text AS response_due_on, r.supersedes_id, r.recorded_by, r.created_at,
   EXISTS (SELECT 1 FROM authority_requests s WHERE s.tenant_id = r.tenant_id AND s.supersedes_id = r.id) AS superseded`;
 
@@ -678,7 +707,7 @@ function requestDto(row, standingResponses, now) {
     id: row.id, packagingId: row.packaging_id, receivedOn: row.received_on, authorityName: row.authority_name,
     authorityMemberState: row.authority_member_state, requestReference: row.request_reference,
     subjectDescription: row.subject_description, requestReasons: row.request_reasons,
-    authorityLanguages: row.authority_languages ?? null, responsePeriodDays: row.response_period_days,
+    authorityLanguages: row.authority_languages ?? null, actingRole: row.acting_role ?? null, responsePeriodDays: row.response_period_days,
     responseDueOn: row.response_due_on, supersedesId: row.supersedes_id, superseded: row.superseded === true,
     recordedBy: row.recorded_by, createdAt: row.created_at,
     // Only a request that still stands has a live status; a corrected one is history and its status would mislead.
@@ -743,10 +772,10 @@ export async function recordAuthorityRequest(pool, identity, packagingId, body, 
     // `response_period_days` takes the column default (10) and `response_due_on` is generated; neither is supplied.
     await client.query(
       `INSERT INTO authority_requests (tenant_id, id, packaging_id, received_on, authority_name, authority_member_state, request_reference,
-                                       subject_description, request_reasons, authority_languages, supersedes_id, recorded_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+                                       subject_description, request_reasons, authority_languages, supersedes_id, recorded_by, acting_role)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [identity.tenantId, id, packagingId, input.receivedOn, input.authorityName, input.authorityMemberState, input.requestReference,
-        input.subjectDescription, input.requestReasons, input.authorityLanguages, input.supersedesId, identity.actorId],
+        input.subjectDescription, input.requestReasons, input.authorityLanguages, input.supersedesId, identity.actorId, input.actingRole],
     );
     await appendAudit(client, {
       action: input.supersedesId === null ? 'packaging.authority_request_recorded' : 'packaging.authority_request_corrected',
@@ -785,7 +814,7 @@ export async function recordAuthorityResponse(pool, identity, packagingId, reque
   const input = parseAuthorityResponse(body, { now });
   return writeTransaction(pool, identity, async (client) => {
     await requirePackaging(client, identity.tenantId, packagingId);
-    await requireEvidence(client, identity.tenantId, input.evidenceId);
+    await requireEvidence(client, identity.tenantId, input.evidenceId, packagingId);
     const request = await client.query(
       `SELECT r.received_on::text AS received_on,
               EXISTS (SELECT 1 FROM authority_requests s WHERE s.tenant_id = r.tenant_id AND s.supersedes_id = r.id) AS superseded

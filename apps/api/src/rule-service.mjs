@@ -11,6 +11,7 @@
 // a person can read.
 
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
+import { reconcileEvidenceRequirements } from './evidence-requirements-service.mjs';
 import {
   describeRuleCollisions,
   rulePackageDigest,
@@ -131,6 +132,10 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
       ],
     );
 
+    // The rules a package adds apply to packaging that already exists, and a file can only be uploaded against a
+    // requirement. Raising them here is what lets a tenant that imported its packaging first load the rules second.
+    const requirements = await reconcileEvidenceRequirements(client, { tenantId: identity.tenantId, at });
+
     await appendAudit(client, {
       tenantId: identity.tenantId,
       actorId: identity.actorId,
@@ -139,11 +144,11 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
       entityId: `${validated.packageId}@${validated.packageVersion}`,
       // The digest is the point of this record: it is what makes "which content decided this" answerable
       // later without trusting the file still on disk.
-      payload: { digest, issuer: validated.issuer, jurisdiction: validated.jurisdiction, ruleCount: validated.rules.length, rulesAdded: added, signatureState: signature.signed ? 'verified' : 'unsigned', signatureKeySha256: signature.publicKeySha256 },
+      payload: { digest, issuer: validated.issuer, jurisdiction: validated.jurisdiction, ruleCount: validated.rules.length, rulesAdded: added, evidenceRequirementsCreated: requirements.created, signatureState: signature.signed ? 'verified' : 'unsigned', signatureKeySha256: signature.publicKeySha256 },
       occurredAt: at.toISOString(),
     });
 
-    return { packageId: validated.packageId, packageVersion: validated.packageVersion, digest, imported: true, rulesAdded: added, rulesUnchanged: unchanged, signature };
+    return { packageId: validated.packageId, packageVersion: validated.packageVersion, digest, imported: true, rulesAdded: added, rulesUnchanged: unchanged, evidenceRequirementsCreated: requirements.created, signature };
   });
 }
 

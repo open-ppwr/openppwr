@@ -257,6 +257,8 @@ test('negative control: required fields and shapes', () => {
     assert.equal(codeOf(() => parseAuthorityRequest(body, OPTIONS)), 'CORRECTIVE_FIELD_REQUIRED', field);
   }
   assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), authorityMemberState: 'de' }, OPTIONS)), 'CORRECTIVE_FIELD_INVALID');
+  assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), authorityMemberState: 'US' }, OPTIONS)), 'CORRECTIVE_FIELD_INVALID', 'E6: not a Member State of the Union');
+  assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), authorityMemberState: 'DE' }, OPTIONS)), undefined, 'E6: a Member State is accepted');
   assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), authorityMemberState: 'DEU' }, OPTIONS)), 'CORRECTIVE_FIELD_INVALID');
   assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), receivedOn: '2026-02-30' }, OPTIONS)), 'CORRECTIVE_DATE_INVALID');
   assert.equal(codeOf(() => parseAuthorityRequest({ ...validRequest(), receivedOn: 20261201 }, OPTIONS)), 'CORRECTIVE_DATE_INVALID');
