@@ -1,5 +1,6 @@
 # Known limitations — 1.4.0
 
+- **`rollback` fails in 1.3.0 and 1.4.0 and leaves the application stopped.** Do not run it; the backups are intact and a tested procedure takes its place: see [Rolling back an upgrade fails in 1.3.0 and 1.4.0](#rolling-back-an-upgrade-fails-in-130-and-140).
 - **A response one ordinary day after the due day of a 10-day period stays `UNKNOWN`, and one after a moved period can be a `FAIL`.** Articles 15(10), 17(2)(d) and 18(8): the product holds no calendar of public holidays and no field in which the operator states that the due day was one. An answer given up to the next working day after the due day gives `UNKNOWN`, later gives `FAIL`; an answer the day after an ordinary due day therefore cannot be explained away, and an answer after a period that a holiday would have moved is a `FAIL`. Whether Regulation (EEC, Euratom) No 1182/71 applies is a question for a lawyer.
 - **A statement that a duty was not met can stay `UNKNOWN` in two places.** Article 14: a claim stated as not going beyond the legal minimum, without a file or a review. Article 10, from 2030: a stated missing examination of possible reductions, or a mere change of material. The entry is visible in the register; no rule reports it as `FAIL`.
 - **The rule of Article 18(7) answers `PASS`, not `NOT_APPLICABLE`, once the retention period has ended.**
@@ -43,7 +44,7 @@
   fresh install and configure against the same pinned image, then restore from a backup copy held outside the
   deployment tree, with the restored data verified identical to the pre-loss state. Independent environment
   validation — the same rehearsals performed by someone other than the author, on a host they control —
-  remains open, and remains the point of the exercise.
+  remains open, and remains the point of the exercise. That result does not hold for `rollback` of 1.3.0 and 1.4.0: see the section on it below.
 - **The runtime image no longer contains glibc, and the three Critical/High CVEs are gone.** Until
   2026-08-01 the runtime base was `gcr.io/distroless/nodejs24-debian13`, whose `libc6` carried
   `CVE-2026-5450` (Critical), `CVE-2026-5928` and `CVE-2026-5435` (High). None was fixable on Debian:
@@ -64,6 +65,93 @@
 - **The source archives of `v1.1.1` and `v1.2.0` carry the installer without the executable mode.** Start it with `sudo sh ./scripts/installer/openppwr-installer`, or run `chmod +x` on it first. Corrected on `main`.
 - The release workflow run of `v1.2.0` is red. The workflow built, scanned, signed and published the image to GHCR; its Docker Hub step stopped because a helper script had lost its executable mode, and the signed image was copied to Docker Hub by digest outside the workflow. Both registries resolve `1.2.0` to the same digest, and the release notes carry the commands that check it.
 - Release workflow run #5 (tag `v1.1.1`) is red: the `release-evidence` job received no values because three outputs of the `mirror-dockerhub` job (`platform_parity`, `runtime_platforms`, `attestation_manifests`) read a step (`platforms`) that does not exist; the values are written by the `verify` step. Image, signature and mirror are correct, verified separately and anonymously with a clean Docker configuration: both registries resolve tag `1.1.1` to the same digest, `cosign verify` accepts the signature for the release workflow identity, `gh attestation verify` accepts both the provenance and the SPDX attestation, and a rescan of the released digest reports no findings (grype `--fail-on high`, trivy HIGH/CRITICAL). The commands are in the release notes for `v1.1.1`, so anyone can repeat the verification without trusting this file. The tag is not moved (owner decision 2026-12-18, D-AI-70); the wiring is fixed on `main` and takes effect with the next tagged release. The same defect family turned run #4 (`v1.0.0`) red.
+
+## Rolling back an upgrade fails in 1.3.0 and 1.4.0
+
+**Do not run `openppwr-installer rollback` of release 1.3.0 or 1.4.0. Use the procedure below.**
+
+- **Who is affected.** Everyone who upgraded from 1.2.0 to 1.3.0 or from 1.3.0 to 1.4.0 and wants to go back. The same applies to
+  `restore` of a backup of an older release onto the database of a newer one. The upgrade itself is not affected.
+- **What happens.** The command stops with exit code 1 at `pg_restore`, with errors that begin with `cannot drop constraint`. Tables of the
+  newer release refer to tables of the older one, so the old tables cannot be replaced. `api`, `web` and `worker` stay stopped, and the
+  database holds a mixture of both releases. Do not start the application on it.
+- **What is not damaged.** The backup that `upgrade` took (`state/previous-backup`), the safety backup that the failed command took, and the
+  evidence files.
+- **What going back means.** The data return to the moment of the upgrade. Everything entered or uploaded in the newer release is not in the
+  restored database. It stays in the safety backup, so take one first if you have not run `rollback`: `sudo openppwr-installer backup`.
+- **Correction.** A corrected `restore` and `rollback` are planned for 2.0.0.
+
+### Procedure
+
+The script restores the backup of `upgrade` into a new database, swaps the databases by name, puts the evidence files back and starts the
+previous release. It deletes the replaced database only after `verify` has passed. It was run on the published images, from 1.4.0 back to
+1.3.0 and from 1.3.0 back to 1.2.0, after a failed `rollback` and in place of it; the restored data were the same as before the upgrade. That
+test ran in a Debian 13 container with `json-file` logging in place of `journald`. It needs the private key of your backups.
+
+Save it as `/root/openppwr-previous-release.sh`, then run part `a` and, when it has printed `WORKAROUND_STAGE_A_DONE`, part `b`:
+
+```sh
+sudo OPENPPWR_BACKUP_PRIVATE_KEY=/path/to/backup-key.pem bash /root/openppwr-previous-release.sh a
+sudo OPENPPWR_BACKUP_PRIVATE_KEY=/path/to/backup-key.pem bash /root/openppwr-previous-release.sh b
+```
+
+```bash
+#!/bin/bash
+# Return to the previous release from the backup that `upgrade` took, without `rollback`. Run as root on the Docker host.
+# Needs: the private key of the backup (OPENPPWR_BACKUP_PRIVATE_KEY, optional OPENPPWR_BACKUP_KEY_PASSPHRASE_FILE).
+# Stage a restores the database (into a NEW database, then swapped by name) and the evidence files; stage b starts the previous release.
+set -euo pipefail
+ROOT=${OPENPPWR_INSTALL_ROOT:-/opt/openppwr}
+: "${OPENPPWR_BACKUP_PRIVATE_KEY:?set OPENPPWR_BACKUP_PRIVATE_KEY to the private key of the backup}"
+cd "$ROOT"
+B=$(cat state/previous-backup)                      # the directory `upgrade` wrote for exactly this generation
+[ -d "$B" ] || { echo "backup $B does not exist" >&2; exit 1; }
+PASS=pass:; [ -n "${OPENPPWR_BACKUP_KEY_PASSPHRASE_FILE:-}" ] && PASS=file:$OPENPPWR_BACKUP_KEY_PASSPHRASE_FILE
+C() { docker compose --env-file "$ROOT/secrets/openppwr.env" -f "$ROOT/docker-compose.yml" "$@"; }
+PSQL() { C exec -T postgres psql -U openppwr_migrator -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
+
+stage_a() {
+  # 1. the previous release's environment and compose file (kept by `upgrade`); stop the application, keep the database up
+  cp state/previous.env secrets/openppwr.env; chmod 600 secrets/openppwr.env
+  cp state/previous-compose.yml docker-compose.yml
+  C stop api worker web
+  C up -d postgres
+  # 2. decrypt the backup into a private temporary directory
+  (cd "$B" && sha256sum -c SHA256SUMS)
+  S=$(mktemp -d "$ROOT/state/restore-plaintext.XXXXXX"); chmod 700 "$S"; trap 'rm -rf "$S"' EXIT
+  for m in openppwr.pgdump.gz evidence.tar.gz; do
+    openssl cms -decrypt -binary -inform DER -in "$B/$m.enc" -out "$S/$m" -inkey "$OPENPPWR_BACKUP_PRIVATE_KEY" -passin "$PASS"
+  done
+  gzip -dc "$S/openppwr.pgdump.gz" > "$S/openppwr.pgdump"
+  # 3. restore into a NEW database; owners and privileges come from the dump (no --no-owner); stops at the first error
+  STAMP=$(date -u +%Y%m%dt%H%M%Sz)
+  PSQL -c "CREATE DATABASE openppwr_restoring_$STAMP OWNER openppwr_migrator TEMPLATE template0"
+  C exec -T postgres pg_restore -U openppwr_migrator -d "openppwr_restoring_$STAMP" --exit-on-error < "$S/openppwr.pgdump"
+  # 4. swap the names (the application is stopped); the replaced database is kept until step 7
+  PSQL -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'openppwr' AND pid <> pg_backend_pid()" > /dev/null
+  PSQL -c "ALTER DATABASE openppwr RENAME TO openppwr_replaced_$STAMP"
+  PSQL -c "ALTER DATABASE openppwr_restoring_$STAMP RENAME TO openppwr"
+  echo "$STAMP" > "$ROOT/state/workaround-stamp"
+  # 5. evidence files: replace the contents of the evidence volume with the ones of the backup
+  VOL=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' secrets/openppwr.env)-evidence
+  M=$(docker volume inspect -f '{{.Mountpoint}}' "$VOL")
+  find "$M" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+  tar -C "$M" -xzf "$S/evidence.tar.gz"
+  echo "WORKAROUND_STAGE_A_DONE restored_from=$B replaced_database=openppwr_replaced_$STAMP"
+}
+
+stage_b() {
+  # 6. start the previous release (its `migrate` re-applies the roles, passwords and grants of that release)
+  C up -d postgres clamav migrate api web worker
+  openppwr-installer verify
+  # 7. only after `verify` passed: drop the replaced database and the state markers of the failed rollback
+  STAMP=$(cat "$ROOT/state/workaround-stamp")
+  PSQL -c "DROP DATABASE IF EXISTS openppwr_replaced_$STAMP WITH (FORCE)"
+  rm -f state/previous-backup state/previous-compose.yml state/workaround-stamp
+  echo "WORKAROUND_PASS"
+}
+"stage_$1"
+```
 
 ## Defects of earlier releases, corrected in 1.3.0
 
