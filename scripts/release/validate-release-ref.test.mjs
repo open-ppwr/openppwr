@@ -7,7 +7,7 @@ test('accepts the canonical exact version tag', () => {
   // Pinned deliberately: this is the one place that states, in a test, which version the release
   // tooling believes it is building. It must be updated as part of a version bump, so a bump that
   // forgot a surface fails here rather than shipping two builds under one number.
-  assert.equal(releaseVersion, '1.4.0');
+  assert.equal(releaseVersion, '2.0.0');
 });
 
 for (const imageRef of [

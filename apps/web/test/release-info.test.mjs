@@ -1,7 +1,7 @@
 // The facts of the release the documentation describes are written once, in `src/release-info.js`, and checked here against the
 // files they name. A value that was not updated for the next release fails this test instead of reaching a page.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -37,7 +37,8 @@ test('the release notes page has a chapter for the current release and opens wit
   assert.ok(text.includes(RELEASE.k1PackageVersion), 'the package version is on the page');
 });
 
-test('every release of the changelog from 1.0.0 has a chapter of its own, with its number written out', () => {
+// The changelog is not part of the public export; the check runs where the file is.
+test('every release of the changelog from 1.0.0 has a chapter of its own, with its number written out', { skip: !existsSync(resolve(root, 'CHANGELOG.md')) }, () => {
   const page = DOCS_PAGES.find((entry) => entry.slug === 'release-notes');
   const headings = page.body.filter((block) => block.kind === 'h').map((block) => block.text);
   const changelog = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');

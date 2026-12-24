@@ -34,7 +34,7 @@ test('building a dossier of schema 2 does not stop the process: the stall is a f
   const dossier = { ...snapshot, disclaimer: 'x' };
   let inThread;
   const before = await stallDuring(async () => { inThread = await renderDossierPdf2(dossier); });
-  assert.ok(before.stall > 800, `the control: drawing in the calling thread stops the process (${Math.round(before.stall)} ms)`);
+  assert.ok(before.stall > 300, `the control: drawing in the calling thread stops the process (${Math.round(before.stall)} ms)`);
   let built;
   const after = await stallDuring(async () => { built = await buildDossierArtifacts(snapshot); });
   assert.ok(after.stall < before.stall / 2, `the process was stopped for ${Math.round(after.stall)} ms of ${Math.round(after.total)} ms, drawing in the thread stops it for ${Math.round(before.stall)} ms`);

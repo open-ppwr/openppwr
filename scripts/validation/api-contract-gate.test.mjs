@@ -53,12 +53,14 @@ test('a served route with a contract entry, a catalogue permission and a matchin
   assert.ok(JSON.parse(built.openapi).paths['/v2/samples'].get.responses['200']);
 });
 
-test('a /v2 route added without a contract entry is reported', () => {
-  const rogue = (app) => { app.get('/v2/rogue', (_request, response) => response.json({})); };
-  const built = inventory({ v1Modules: [...buildV1Modules({}), rogue], v2Modules: [sampleModule(sampleContract())] });
-  const findings = contractFindings({ routes: built.routes, entries: built.entries });
-  assert.equal(findings.length, 1);
-  assert.match(findings[0], /GET \/v2\/rogue is served and has no ROUTE_CONTRACT entry/u);
+test('a /v2 route added without a contract entry cannot be served', () => {
+  // Since the removal of /v1 an added module reaches the application only through a /v2 module, which is held to its contract.
+  const rogue = v2Module({ name: 'rogue', contract: sampleContract(), register: (app) => app.get('/v2/rogue', (_request, response) => response.json({})) });
+  assert.throws(() => inventory({ v2Modules: [rogue] }), /rogue/u);
+  // A route registered by a module of the old kind is not mounted by itself, so there is nothing to serve.
+  const old = (app) => { app.get('/v2/rogue', (_request, response) => response.json({})); };
+  const built = inventory({ v1Modules: [...buildV1Modules({}), old], v2Modules: [sampleModule(sampleContract())] });
+  assert.equal(built.routes.some((route) => route.path === '/v2/rogue'), false);
 });
 
 test('a contract entry with no route is reported', () => {
