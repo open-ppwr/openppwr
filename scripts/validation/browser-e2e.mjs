@@ -634,6 +634,16 @@ try{
     await waitActivity('"status": "remediated"');
     await page.getByTestId(`reassess-${gap.id}`).click();
     await waitActivity('"totalPairs"');
+    // One run per tenant: the next reassessment is accepted only after this one has ended.
+    const runHeaders={authorization:`Bearer ${identities.compliance_manager.token}`};
+    let open=true;
+    for(let waited=0;open&&waited<120000;waited+=500){
+      const listed=await apiJson('/v2/assessment-runs',{headers:runHeaders});
+      assert.equal(listed.response.status,200,JSON.stringify(listed.body));
+      open=listed.body.items.some((run)=>['queued','running','verifying'].includes(run.status));
+      if(open)await new Promise((done)=>setTimeout(done,500));
+    }
+    assert.equal(open,false,'the reassessment run did not end');
   }
   // The correction of the materials changed records after their last full assessment: a freeze is refused as stale until the assessment is run again
   // (the assessor of this process executes the job; the run is followed to its end through the API).
