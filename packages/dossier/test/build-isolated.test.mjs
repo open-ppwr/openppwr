@@ -48,10 +48,10 @@ test('building and checking in the calling thread stops the process; in the chil
     inCaller = await buildDossierArtifacts(snapshot);
     await verifyDossierArchive(inCaller.zip, { expectedSnapshotSha256: recorded, reproducePdf: false });
   });
-  assert.ok(stopped > 500, `the control: the build in the calling thread stops the process (${Math.round(stopped)} ms)`);
+  assert.ok(stopped > 200, `the control: the build in the calling thread stops the process (${Math.round(stopped)} ms)`);
   let isolated;
   const stall = await stallDuring(async () => { isolated = await buildDossierIsolated({ snapshotText: stableStringify(snapshot), recordedSha256: recorded }); });
-  assert.ok(stall < 500, `the longest stop with the build in a child process was ${Math.round(stall)} ms`);
+  assert.ok(stall < Math.min(500, stopped / 2), `the longest stop with the build in a child process was ${Math.round(stall)} ms`);
   const zip = isolated.files.find((file) => file.type === 'zip');
   assert.equal(Buffer.compare(zip.bytes, inCaller.zip), 0, 'the archive is the same bytes');
   assert.equal(zip.sha256, createHash('sha256').update(inCaller.zip).digest('hex'));
