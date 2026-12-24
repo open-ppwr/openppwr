@@ -72,9 +72,9 @@ const STARTUP_LIMIT_MS = 120_000;
 
 export const SHARED_CLUSTER_VARIABLE = 'OPENPPWR_TEST_CLUSTER_URL';
 
-// The six principals migrations 014, 022, 035 and 075 separate. openppwr_security_owner is created by
+// The eight principals migrations 014, 022, 035, 075, 098 and 099 separate. openppwr_security_owner is created by
 // migration 017 and normalised by it on every run, so it is listed only where memberships are cleared.
-const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access'];
+const PRINCIPALS = ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access', 'openppwr_staff_access', 'openppwr_assessor', 'openppwr_verifier'];
 const OWNED_ROLES = [...PRINCIPALS, 'openppwr_security_owner'];
 
 // Resolved from this module, not from the working directory. npm runs a workspace script with the workspace
@@ -232,16 +232,25 @@ async function startCluster(label) {
   };
 }
 
+// An idle client of a pool is told by the server that it is going away (57P01) when the cluster stops before the pool has let go of the
+// client. Without a listener, node-postgres raises that as an unhandled error and ends a run whose tests have all passed. Only the loss
+// of the connection is tolerated: a later query on such a pool still fails, and any other error is raised as before.
+const CONNECTION_LOST = new Set(['57P01', '57P02', '57P03', 'ECONNRESET', 'EPIPE']);
+export function tolerateServerShutdown(pool) {
+  pool.on('error', (error) => { if (!CONNECTION_LOST.has(error?.code)) throw error; });
+  return pool;
+}
+
 // A short-lived pool on the cluster's maintenance database. Held open only for the statement it was opened
 // for, because a connection to `postgres` counts against nothing here except this process's ability to exit.
 async function onMaintenanceDatabase(clusterUrl, label, statement) {
-  const cluster = new Pool({
+  const cluster = tolerateServerShutdown(new Pool({
     connectionString: clusterUrl,
     max: 1,
     connectionTimeoutMillis: 10_000,
     statement_timeout: 20_000,
     query_timeout: 25_000,
-  });
+  }));
   try {
     await cluster.query(statement);
   } finally {
@@ -340,14 +349,14 @@ async function attachDatabase({ port, adminPassword, database, clusterUrl, relea
   // bounds pool/socket/auth acquisition, which happens lazily on the first query and was unbounded before
   // — and that is the actual gap behind an idle, 0%-CPU postgres.exe outlasting every bounded startup
   // step above it: pool acquisition, not necessarily one specific CREATE ROLE.
-  const admin = new Pool({
+  const admin = tolerateServerShutdown(new Pool({
     connectionString: adminUrl,
     max: 4,
     connectionTimeoutMillis: 10_000,
     statement_timeout: 20_000,
     query_timeout: 25_000,
     lock_timeout: 10_000,
-  });
+  }));
   let passwords;
   try {
     passwords = await provisionPrincipals(admin, dropOnStop ? port : undefined);
@@ -374,6 +383,9 @@ async function attachDatabase({ port, adminPassword, database, clusterUrl, relea
     // Supplier access (migration 075): create, block and renew supplier accounts. A principal of its own, so that
     // the rotation principal keeps exactly one EXECUTE.
     supplierAccessUrl: urlFor('openppwr_supplier_access', passwords.get('openppwr_supplier_access')),
+    staffAccessUrl: urlFor('openppwr_staff_access', passwords.get('openppwr_staff_access')),
+    assessorUrl: urlFor('openppwr_assessor', passwords.get('openppwr_assessor')),
+    verifierUrl: urlFor('openppwr_verifier', passwords.get('openppwr_verifier')),
     // The database name is generated, so a test that needs a connection string for a credential it has just
     // provisioned itself must build it from here rather than assume a name.
     urlFor,

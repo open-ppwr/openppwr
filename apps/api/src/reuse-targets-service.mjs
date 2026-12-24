@@ -50,8 +50,8 @@ export async function loadReuseTargets(client, tenantId, packagingId, { at = new
 
 export function registerReuseTargetsRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requirePkgId, withTenantTransaction } = deps;
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/transport-classifications', register: transportClassifications, scopeOf: (request) => requirePkgId(request.params.id) });
-  app.get('/v1/packaging/:id/reuse-targets', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/transport-classifications', register: transportClassifications, scopeOf: (request) => requirePkgId(request.params.id) });
+  app.get('/v2/packaging/:id/reuse-targets', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const packagingId = requirePkgId(request.params.id);
     const at = readAssessmentDate(request.query);

@@ -77,16 +77,19 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-// Every shipped rule package, not one named file. A package added later is subject to the same refusals;
-// reading only the demonstration package would leave a hole exactly where a new threshold would be written.
+// The rules the gate reads are the rules of the package a user receives: `docs/examples/ppwr-k1-rule-package-2.json`, and nothing else.
+// An earlier version read every `*rule-package.json` and the fragments they were built from; a rule removed from the shipped package
+// was then still found in a fragment or in a demonstration package, and the obligation it served stayed COVERED. An obligation whose
+// rule is not in this file is not covered, whatever else the repository holds.
+export const SHIPPED_RULE_PACKAGE = 'ppwr-k1-rule-package-2.json';
 export function defaultRulePackagePaths() {
-  const directory = join(ROOT, 'docs', 'examples');
-  if (!existsSync(directory)) return [];
-  return readdirSync(directory)
-    .filter((name) => /rule-package\.json$/u.test(name))
-    .sort()
-    .map((name) => join(directory, name));
+  const file = join(ROOT, 'docs', 'examples', SHIPPED_RULE_PACKAGE);
+  return existsSync(file) ? [file] : [];
 }
+
+// The subject kinds a rule of format 2 may state; a rule that states none is about a packaging.
+export const RULE_SUBJECT_KINDS = Object.freeze(['packaging', 'packaging_market', 'operator', 'operator_market', 'operator_market_year', 'plant_year']);
+export const DEFAULT_RULE_SUBJECT = 'packaging';
 
 export const DEFAULT_PATHS = Object.freeze({
   registry: join(ROOT, 'scripts', 'validation', 'ppwr-obligations.json'),
@@ -162,7 +165,7 @@ const EVIDENCE_TYPE_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
 const RULE_ID_PATTERN = /^[A-Za-z][A-Za-z0-9._-]*$/u;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const INPUT_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/u;
-const ROUTE_PATTERN = /^\/v1(?:\/(?::[A-Za-z][A-Za-z0-9]*|[a-z0-9][a-z0-9.-]*))+$/u;
+const ROUTE_PATTERN = /^\/v2(?:\/(?::[A-Za-z][A-Za-z0-9]*|[a-z0-9][a-z0-9.-]*))+$/u;
 const UI_REGISTER_PATTERN = /^[a-z][a-z0-9-]*$/u;
 const TEST_FILE_PATTERN = /^(?:apps|packages|scripts)\/[A-Za-z0-9._/-]+\.(?:test|spec)\.(?:mjs|js|cjs)$/u;
 const PARAGRAPH_PATTERN = /^\d{1,2}$/u;
@@ -533,18 +536,20 @@ export function indexRulePackage(rulePackage) {
       paragraphs: paragraphNumbersOf(rule.legalBasis?.paragraph),
       lifecycleStatus: rule.lifecycleStatus ?? null,
       reviewerStatus: rule.reviewerStatus ?? null,
+      subjectKind: typeof rule.subjectKind === 'string' ? rule.subjectKind : DEFAULT_RULE_SUBJECT,
       requiredEvidence: new Set(Array.isArray(rule.requiredEvidence) ? rule.requiredEvidence : []),
       derivedInputs: (Array.isArray(rule.requiredInputs) ? rule.requiredInputs : [])
-        .filter((name) => typeof name === 'string' && name.startsWith('derived.'))
-        .map((name) => name.slice('derived.'.length)),
+        .filter((name) => typeof name === 'string' && (name.startsWith('derived.') || name.startsWith('subject.')))
+        .map((name) => name.slice(name.indexOf('.') + 1)),
       thresholds: numericThresholdsOf(rule),
     };
     versions.push(entry);
-    const merged = byId.get(rule.ruleId) ?? { ruleId: rule.ruleId, requiredEvidence: new Set(), articles: new Set(), paragraphs: new Set(), versions: [], latest: null };
+    const merged = byId.get(rule.ruleId) ?? { ruleId: rule.ruleId, requiredEvidence: new Set(), articles: new Set(), paragraphs: new Set(), versions: [], subjectKinds: new Set(), latest: null };
     for (const type of entry.requiredEvidence) merged.requiredEvidence.add(type);
     for (const article of entry.articles) merged.articles.add(article);
     for (const paragraph of entry.paragraphs) merged.paragraphs.add(paragraph);
     merged.versions.push(entry);
+    merged.subjectKinds.add(entry.subjectKind);
     if (merged.latest === null || compareVersions(entry.version, merged.latest.version) >= 0) merged.latest = entry;
     byId.set(rule.ruleId, merged);
   }
@@ -822,6 +827,34 @@ export function deriveStatus({ elements, gaps, ruleFacetWaived }) {
 // ---------------------------------------------------------------------------------------------------
 // 5. The evaluation
 
+// The subject of each rule of an entry. A rule is about a packaging unless the entry says otherwise (`ruleSubjects`: rule id -> kind), and the
+// latest version of the rule in the shipped packages has to be about the subject the entry states: a rule that moved to another subject while
+// the register still counts it as a rule about a packaging (or the other way round) is a verdict about something the register does not describe.
+// A rule that has had versions with different subjects needs a unit test of its own that names it, because the move changes what one finding means.
+function checkRuleSubjects(obligation, id, block, rules, add) {
+  const stated = obligation.ruleSubjects;
+  if (stated !== undefined && !isPlainObject(stated)) {
+    add('RULE_SUBJECT_INVALID', id, '"ruleSubjects" must be an object that maps a rule id to a subject kind');
+    return;
+  }
+  for (const [ruleId, kind] of Object.entries(stated ?? {})) {
+    if (!RULE_SUBJECT_KINDS.includes(kind)) add('RULE_SUBJECT_INVALID', id, `ruleSubjects names the unknown kind ${JSON.stringify(kind)} for ${ruleId}; allowed: ${RULE_SUBJECT_KINDS.join(', ')}`);
+    else if (kind === DEFAULT_RULE_SUBJECT) add('RULE_SUBJECT_INVALID', id, `ruleSubjects states the default kind for ${ruleId}; a rule about a packaging is not listed`);
+    if (!block.ruleIds.includes(ruleId)) add('RULE_SUBJECT_STALE', id, `ruleSubjects names ${ruleId}, which the entry does not list under required.ruleIds`);
+  }
+  for (const ruleId of block.ruleIds) {
+    const rule = rules.byId.get(ruleId);
+    if (!rule) continue;
+    const expected = stated?.[ruleId] ?? DEFAULT_RULE_SUBJECT;
+    if (rule.latest.subjectKind !== expected) {
+      add('RULE_SUBJECT_MISMATCH', id, `rule ${ruleId} is about ${rule.latest.subjectKind} in version ${rule.latest.version} and the entry counts it as about ${expected}`);
+    }
+    if (rule.subjectKinds.size > 1 && !block.tests.some((test) => test.mentions.includes(ruleId) && !/\.integration\.test\.mjs$/u.test(test.file))) {
+      add('RULE_SUBJECT_CHANGE_WITHOUT_TEST', id, `rule ${ruleId} changed its subject between versions (${[...rule.subjectKinds].sort().join(', ')}) and the entry names no unit test that mentions it`);
+    }
+  }
+}
+
 function readProvision(provision, id, add) {
   if (!isPlainObject(provision) || !Number.isInteger(provision.article) || provision.article < 1 || provision.article > 71) {
     add('ENTRY_INVALID', id, 'provision.article must be an integer between 1 and 71');
@@ -1037,6 +1070,7 @@ export function evaluateCoverage({ registry, schema, rulePackage, sources, route
     const named = block.schema.length + block.apiRoutes.length + block.uiRegisters.length + block.ruleIds.length + block.computedInputs.length + block.evidenceTypes.length + block.tests.length;
     if (provision) entryProvisions.push({ id, provision, status, pending, partPending, siblings: Array.isArray(obligation.rulesOfOtherSubparagraphs) ? obligation.rulesOfOtherSubparagraphs : [], ruleIds: new Set(block.ruleIds), thresholdInText: obligation.thresholdInText });
     noteRules(id, provision, block.ruleIds, 'obligation');
+    checkRuleSubjects(obligation, id, block, rules, add);
 
     // A rule, or the reason there is none. Not both: a reason for the absence of a rule next to a rule is a
     // sentence that has stopped being true.
@@ -1184,7 +1218,19 @@ export function evaluateCoverage({ registry, schema, rulePackage, sources, route
     }
   }
 
-  return { findings, counts, measured, measurements, total: registry.obligations.length, nonObligations: registry.nonObligations.length, coverage: coverageOf(measured) };
+  // The covered duties, split by what the product does with them: a rule of the shipped package judges the duty, or the product only
+  // records the facts for a person to assess (the entry states why no rule has a basis). A covered duty is one or the other, never
+  // both, so the two lists add up to the covered count.
+  const coveredIds = new Set(measurements.filter((item) => item.measuredStatus === 'COVERED').map((item) => item.id));
+  const checkedByRule = [];
+  const recordedWithoutRule = [];
+  for (const item of registry.obligations) {
+    if (!coveredIds.has(item.id)) continue;
+    const judged = (item.required?.ruleIds ?? []).some((ruleId) => rules.byId.has(ruleId));
+    if (judged) checkedByRule.push(item.id);
+    else recordedWithoutRule.push({ id: item.id, citation: item.provision?.citation ?? null, reason: item.noRuleReason ?? null });
+  }
+  return { findings, counts, measured, measurements, total: registry.obligations.length, nonObligations: registry.nonObligations.length, coverage: { ...coverageOf(measured), checkedByRule, recordedWithoutRule } };
 }
 
 // Numerator and denominator, from the statuses the code supports. (a) is the duties that can be checked
@@ -1236,7 +1282,8 @@ const showRatio = (ratio) => `${ratio.numerator}/${ratio.denominator}${ratio.per
 // measurement, and a failing register does not make the measurement unavailable.
 export function coverageLine(result) {
   const { measured, coverage } = result;
-  return `obligations=${result.total} covered=${measured.COVERED} partial=${measured.PARTIAL} not_covered=${measured.NOT_COVERED} awaiting_act=${measured.AWAITING_ACT} outside_software=${measured.OUTSIDE_SOFTWARE} non_obligations=${result.nonObligations} coverage_checkable_today=${showRatio(coverage.checkableToday)} coverage_including_awaiting_acts=${showRatio(coverage.includingAwaitingActs)}`;
+  const split = coverage.checkedByRule ? ` checked_by_rule=${coverage.checkedByRule.length} recorded_without_rule=${coverage.recordedWithoutRule.length}` : '';
+  return `obligations=${result.total} covered=${measured.COVERED} partial=${measured.PARTIAL} not_covered=${measured.NOT_COVERED} awaiting_act=${measured.AWAITING_ACT} outside_software=${measured.OUTSIDE_SOFTWARE} non_obligations=${result.nonObligations} coverage_checkable_today=${showRatio(coverage.checkableToday)} coverage_including_awaiting_acts=${showRatio(coverage.includingAwaitingActs)}${split}`;
 }
 
 export function summaryLine(result) {

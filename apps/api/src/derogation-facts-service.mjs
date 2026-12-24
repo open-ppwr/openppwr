@@ -152,10 +152,10 @@ export const eprRegistrationChangeNotifications = defineRegister({
 
 export function registerDerogationFactsRoutes(app, deps) {
   const scopeOf = (request) => deps.requirePkgId(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/heavy-metal-derogation-facts', register: heavyMetalDerogationFacts, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/exemption-facts', register: exemptionFacts, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/statements', register: packagingStatements, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/annex-vii-exclusions', register: annexViiElementExclusions, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/innovative-notification', register: innovativePackagingNotifications, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/directive-2019-904-classifications', register: directive2019904PartBClassifications, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/heavy-metal-derogation-facts', register: heavyMetalDerogationFacts, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/exemption-facts', register: exemptionFacts, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/statements', register: packagingStatements, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/annex-vii-exclusions', register: annexViiElementExclusions, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/innovative-notification', register: innovativePackagingNotifications, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/directive-2019-904-classifications', register: directive2019904PartBClassifications, scopeOf });
 }

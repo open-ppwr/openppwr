@@ -16,10 +16,11 @@ import {
   ACME_FICTION_MARKER,
   acmeDatasetCounts,
   canonicalAcmeJson,
+  ACME_GUIDE_MATERIAL_FIXES,
   createAcmeDataset,
-  createAcmeInvalidImport,
+  createAcmeInvalidImportV2,
   createAcmeSupplementalCsv,
-  createAcmeValidJsonImport,
+  createAcmeValidJsonImportV2,
   validateAcmeDataset,
 } from '../../packages/testing/src/index.mjs';
 
@@ -47,7 +48,7 @@ function validCsv() {
 }
 
 function invalidCsv() {
-  const invalid = createAcmeInvalidImport();
+  const invalid = createAcmeInvalidImportV2();
   const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds';
   const rows = invalid.packaging.map((row) => [
     row.id, row.name, row.packagingType, row.country, row.supplierId,
@@ -60,8 +61,10 @@ function invalidCsv() {
 function files() {
   return {
     'acme-dataset.json': canonicalAcmeJson(),
-    'acme-import-valid.json': `${JSON.stringify({ marker: ACME_FICTION_MARKER, ...createAcmeValidJsonImport() }, null, 2)}\n`,
-    'acme-import-invalid.json': `${JSON.stringify({ marker: ACME_FICTION_MARKER, ...createAcmeInvalidImport() }, null, 2)}\n`,
+    'acme-import-valid.json': `${JSON.stringify({ marker: ACME_FICTION_MARKER, ...createAcmeValidJsonImportV2() }, null, 2)}\n`,
+    'acme-import-invalid.json': `${JSON.stringify({ marker: ACME_FICTION_MARKER, ...createAcmeInvalidImportV2() }, null, 2)}\n`,
+    // The correction a visitor imports as a master data update to close the two recycled-content findings (the two materials, stated correctly).
+    'acme-correction-materials.json': `${JSON.stringify({ marker: ACME_FICTION_MARKER, schemaVersion: '1.1', materials: ACME_GUIDE_MATERIAL_FIXES }, null, 2)}\n`,
     'acme-import-valid.csv': validCsv(),
     'acme-import-invalid.csv': invalidCsv(),
     'acme-import-supplemental.csv': `# ${ACME_FICTION_MARKER}\n${createAcmeSupplementalCsv()}\n`,

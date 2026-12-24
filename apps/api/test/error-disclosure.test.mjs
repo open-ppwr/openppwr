@@ -104,11 +104,11 @@ test('every route taking an :id validates it', async () => {
   // being written the way every existing one was.
   const { readFile } = await import('node:fs/promises');
   const { fileURLToPath } = await import('node:url');
-  const source = await readFile(fileURLToPath(new URL('../src/app.mjs', import.meta.url)), 'utf8');
+  const source = (await Promise.all(['app'].map((name) => readFile(fileURLToPath(new URL(`../src/${name}.mjs`, import.meta.url)), 'utf8')))).join('\n');
   const lines = source.split('\n');
   const routes = [];
   for (const [index, line] of lines.entries()) {
-    const match = /app\.(get|post|put|patch|delete)\('([^']+)'/u.exec(line);
+    const match = /(?:app|registry)\.(get|post|put|patch|delete)\('([^']+)'/u.exec(line);
     if (match) routes.push({ line: index, path: match[2] });
   }
   // Every `:id` route validates before the value reaches a query. Which validator applies depends on the
@@ -131,8 +131,8 @@ test('every route taking an :id validates it', async () => {
   //   /v1/gaps/:id/...       gaps.id is text; requiring a uuid would refuse every real identifier
   //   everything else        a uuid primary key                           -> requireUuid
   const validatorFor = (path) => {
-    if (path.startsWith('/v1/packaging/:id')) return 'requirePkgId';
-    if (path.startsWith('/v1/gaps/:id')) return 'requireGapId';
+    if (path.startsWith('/v2/packaging/:id')) return 'requirePkgId';
+    if (path.startsWith('/v2/gaps/:id')) return 'requireGapId'; // the gap routes now live in assessments-v2-routes.mjs, which names its own validator and is tested there
     return 'requireUuid';
   };
   const unvalidated = [];
@@ -150,7 +150,7 @@ test('every route taking an :id validates it', async () => {
     const probeLines = snippet.split('\n');
     const probeRoutes = [];
     for (const [index, line] of probeLines.entries()) {
-      const match = /app\.(get|post|put|patch|delete)\('([^']+)'/u.exec(line);
+      const match = /(?:app|registry)\.(get|post|put|patch|delete)\('([^']+)'/u.exec(line);
       if (match) probeRoutes.push({ line: index, path: match[2] });
     }
     return probeRoutes.filter((route, index) => {
@@ -159,16 +159,16 @@ test('every route taking an :id validates it', async () => {
       return !probeLines.slice(route.line, end).join('\n').includes(validatorFor(route.path));
     }).map((route) => route.path);
   };
-  assert.deepEqual(probe("app.get('/v1/suppliers/:id', async (req, res) => {\n  const row = await query(req.params.id);\n});"),
-    ['/v1/suppliers/:id'], 'the audit failed to catch a route with no validation at all');
-  assert.deepEqual(probe("app.get('/v1/packaging/:id/x', async (req, res) => {\n  const id = requireUuid(req.params.id);\n});"),
-    ['/v1/packaging/:id/x'], 'a uuid check was accepted on a text-format packaging identifier');
-  assert.deepEqual(probe("app.get('/v1/packaging/:id/x', async (req, res) => {\n  const id = requirePkgId(req.params.id);\n});"),
+  assert.deepEqual(probe("app.get('/v2/suppliers/:id', async (req, res) => {\n  const row = await query(req.params.id);\n});"),
+    ['/v2/suppliers/:id'], 'the audit failed to catch a route with no validation at all');
+  assert.deepEqual(probe("app.get('/v2/packaging/:id/x', async (req, res) => {\n  const id = requireUuid(req.params.id);\n});"),
+    ['/v2/packaging/:id/x'], 'a uuid check was accepted on a text-format packaging identifier');
+  assert.deepEqual(probe("app.get('/v2/packaging/:id/x', async (req, res) => {\n  const id = requirePkgId(req.params.id);\n});"),
     [], 'the correct validator for a packaging identifier was rejected');
   assert.ok(routes.some((route) => route.path.includes(':id')), 'the audit found no :id routes at all, so it proved nothing');
   // Both text-keyed families must still be present, or the derivation above is checking a shape that no
   // longer exists and this test has quietly become decoration.
-  for (const prefix of ['/v1/gaps/:id', '/v1/packaging/:id']) {
+  for (const prefix of ['/v2/packaging/:id']) {
     assert.ok(routes.some((route) => route.path.startsWith(prefix)), `no route under ${prefix} remains — revisit the derivation`);
   }
   // And a text-keyed route must not check its text key as a UUID: that refuses every legitimate identifier,

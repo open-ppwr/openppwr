@@ -142,7 +142,10 @@ const CATALOG_SPECS = Object.freeze({
 
 const percent = (value) => value === null || (Number.isFinite(Number(value)) && typeof value !== 'boolean' && value !== '' && Number(value) >= 0 && Number(value) <= 100);
 
-function validatePayload(lists, known) {
+// `legacyFieldsRequired` is true for the import contract of version 1 (a new packaging states its type and its country) and false
+// for the 2.0.0 import, which refuses those names before this function is reached and states the level, the reusability and
+// the markets instead (`import-legacy-fields.mjs`).
+function validatePayload(lists, known, { legacyFieldsRequired = true } = {}) {
   const errors = [];
   const add = (entity, index, item, field, code, object = item) => errors.push({ entity, index, id: isId(item?.id) ? item.id : null, field, code, object });
 
@@ -193,8 +196,10 @@ function validatePayload(lists, known) {
     const isNew = !known.stored_packaging.has(row.id);
     const need = (field, ok) => { if (hasKey(row, field) ? !ok(row[field]) : isNew) add('packaging', index, row, field, FIELD_CODE[field]); };
     need('name', (value) => isText(value));
-    need('packagingType', (value) => supportedTypes.has(value));
-    need('country', (value) => /^[A-Z]{2}$/u.test(value ?? ''));
+    if (legacyFieldsRequired) {
+      need('packagingType', (value) => supportedTypes.has(value));
+      need('country', (value) => /^[A-Z]{2}$/u.test(value ?? ''));
+    }
     need('supplierId', (value) => ids.suppliers.has(value));
     if (hasKey(row, 'recycledContentPct') && !percent(row.recycledContentPct)) add('packaging', index, row, 'recycledContentPct', 'RECYCLED_CONTENT_INVALID');
     if (hasKey(row, 'recycledContentBasis') && row.recycledContentBasis !== null && !RECYCLED_BASES.includes(row.recycledContentBasis)) add('packaging', index, row, 'recycledContentBasis', 'RECYCLED_CONTENT_BASIS_INVALID');
@@ -575,9 +580,10 @@ function changeDescription(packagingId, plan, reasons, decision, importId) {
  * @param pool       the request-serving pool
  * @param identity   the authenticated identity (`tenantId`, `actorId`)
  * @param options    payload (import contract), fromCsv (older CSV format: empty cell = not stated), sources (WeakMap from
- *                   `readMasterDataCsv`), checksum (hex SHA-256 of the request), idempotencyKey, decisions, dryRun, now
+ *                   `readMasterDataCsv`), checksum (hex SHA-256 of the request), idempotencyKey, decisions, dryRun, now,
+ *                   legacyFieldsRequired (default true; false for the 2.0.0 import, see `validatePayload`)
  */
-export async function executeMasterDataImport(pool, identity, { payload, fromCsv = false, sources = null, checksum, idempotencyKey = null, decisions = null, dryRun = false, now = new Date() }) {
+export async function executeMasterDataImport(pool, identity, { payload, fromCsv = false, sources = null, checksum, idempotencyKey = null, decisions = null, dryRun = false, now = new Date(), legacyFieldsRequired = true }) {
   if (!dryRun && (!idempotencyKey || idempotencyKey.length > 128)) throw fail('IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key is required.', 400);
   if (typeof checksum !== 'string' || !/^[0-9a-f]{64}$/u.test(checksum)) throw fail('MASTER_DATA_PAYLOAD_INVALID', 'The request has no checksum.', 500);
   const decided = parseDecisions(decisions);
@@ -596,7 +602,7 @@ export async function executeMasterDataImport(pool, identity, { payload, fromCsv
     const stored = await loadStored(client, tenantId);
     const known = { suppliers: stored.suppliers, materials: stored.materials, components: stored.components, packaging: stored.packaging,
       stored_suppliers: stored.suppliers, stored_materials: stored.materials, stored_components: stored.components, stored_packaging: stored.packaging };
-    const invalid = validatePayload(lists, known);
+    const invalid = validatePayload(lists, known, { legacyFieldsRequired });
     if (invalid.length) throw fail('MASTER_DATA_VALIDATION_FAILED', 'The data is not valid.', 422, { rowErrors: describeErrors(invalid, sources), rowErrorsTotal: invalid.length });
 
     const plan = await buildPlan(client, tenantId, lists);
@@ -792,8 +798,3 @@ export async function syncRequirementScope(client, tenantId, packagingIds) {
   return { superseded: toSupersede.length, restored: toRestore.length };
 }
 
-export function requestChecksum(parts) {
-  const hash = createHash('sha256');
-  for (const part of parts) hash.update(Buffer.isBuffer(part) ? part : String(part)).update('\n');
-  return hash.digest('hex');
-}

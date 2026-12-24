@@ -295,30 +295,30 @@ export function createSupplierAccessRoutes({ credentialPool = null, permissions:
     const json = express.json({ limit: '4kb' });
     const noStore = (response) => response.set('Cache-Control', 'no-store');
 
-    app.get('/v1/suppliers/:supplierId/accounts', rateLimit('read'), asyncRoute(async (request, response) => {
+    app.get('/v2/suppliers/:supplierId/accounts', rateLimit('read'), asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.manage);
       response.json(await listSupplierAccounts(pool, request.identity, requireSupplierId(request.params.supplierId), { withTenantTransaction }));
     }));
 
-    app.post('/v1/suppliers/:supplierId/accounts', rateLimit('credentialRotate'), json, asyncRoute(async (request, response) => {
+    app.post('/v2/suppliers/:supplierId/accounts', rateLimit('credentialRotate'), json, asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.manage);
       const created = await access.create(request.identity, requireSupplierId(request.params.supplierId), request.body);
       noStore(response).status(201).json(created);
     }));
 
-    app.post('/v1/supplier-accounts/:id/block', rateLimit('credentialRotate'), asyncRoute(async (request, response) => {
+    app.post('/v2/supplier-accounts/:id/block', rateLimit('credentialRotate'), asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.manage);
       noStore(response).json(await access.block(request.identity, requireUuid(request.params.id)));
     }));
 
-    app.post('/v1/supplier-accounts/:id/renew', rateLimit('credentialRotate'), json, asyncRoute(async (request, response) => {
+    app.post('/v2/supplier-accounts/:id/renew', rateLimit('credentialRotate'), json, asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.manage);
       noStore(response).json(await access.renew(request.identity, requireUuid(request.params.id), request.body));
     }));
 
     // The list of what one supplier still owes. Staff read any supplier; a supplier account reads its own supplier only,
     // and another supplier answers exactly as an unknown one does.
-    app.get('/v1/suppliers/:supplierId/evidence-requests', rateLimit('read'), asyncRoute(async (request, response) => {
+    app.get('/v2/suppliers/:supplierId/evidence-requests', rateLimit('read'), asyncRoute(async (request, response) => {
       const supplierId = requireSupplierId(request.params.supplierId);
       const staff = isAllowed(request.identity, permissions.read);
       if (!staff) {

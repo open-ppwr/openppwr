@@ -61,7 +61,7 @@ test('a well formed package validates and normalises its optional fields', () =>
 });
 
 test('an unknown schema version is refused rather than read with this build assumptions', () => {
-  rejects('RULE_PACKAGE_SCHEMA_UNSUPPORTED', rulePackage({ schemaVersion: 'rule-package-2' }));
+  rejects('RULE_PACKAGE_SCHEMA_UNSUPPORTED', rulePackage({ schemaVersion: 'rule-package-3' }));
 });
 
 test('a rule without checks is refused because it would pass everything it applies to', () => {

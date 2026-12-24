@@ -175,7 +175,7 @@ export const OBLIGATION_OPERATOR_REGISTERS = Object.freeze([
 
 export function registerObligationRecordsRoutes(app, deps) {
   const scopeOf = (request) => deps.requirePkgId(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/own-name-arrangements', register: packagingOwnNameArrangements, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/importer-retention-records', register: importerRetentionRecords, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/recipient-completeness-statements', register: chainRecipientCompletenessStatements, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/own-name-arrangements', register: packagingOwnNameArrangements, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/importer-retention-records', register: importerRetentionRecords, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/recipient-completeness-statements', register: chainRecipientCompletenessStatements, scopeOf });
 }

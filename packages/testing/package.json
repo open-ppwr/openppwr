@@ -1,14 +1,18 @@
 {
   "name": "@openppwr/testing",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Attentus sp. z o.o. (https://attentus.pl)",
   "type": "module",
-  "exports": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./contract": "./src/contract.mjs"
+  },
   "scripts": {
-    "build": "node --check src/index.mjs",
-    "lint": "node --check src/index.mjs",
-    "typecheck": "node --check src/index.mjs",
+    "build": "node --check src/index.mjs && node --check src/contract.mjs",
+    "lint": "node --check src/index.mjs && node --check src/contract.mjs",
+    "typecheck": "node --check src/index.mjs && node --check src/contract.mjs",
     "test:unit": "node --test test/index.test.mjs"
   }
 }

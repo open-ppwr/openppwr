@@ -64,6 +64,12 @@ const PERMISSION_REGISTRY = Object.freeze({
   // It deliberately does not cover replacing your own. That is `mayRotateCredential` below, and it is not a
   // permission at all — see the reasoning there.
   'credential:rotate': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['tenant_admin'] },
+  // Supplier surveys (generic questionnaires to suppliers). Managing templates and requests belongs to the roles that
+  // already manage the catalogue and the assessment; reviewing an answer adds the evidence reviewer; answering is the
+  // supplier's own and nobody else's, so a staff role cannot answer on a supplier's behalf.
+  'survey:manage': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['tenant_admin', 'compliance_manager'] },
+  'survey:review': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['tenant_admin', 'compliance_manager', 'evidence_reviewer'] },
+  'survey:answer': { audience: 'human', scope: 'tenant', edition: 'community', roles: ['supplier_user'] },
   // Loading a rule package, and withdrawing a rule.
   //
   // Held by the tenant administrator and by nobody else. This is not catalogue editing: the content

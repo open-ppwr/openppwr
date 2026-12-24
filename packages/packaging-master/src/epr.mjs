@@ -405,6 +405,15 @@ function indicatorsFor({ countryCode, lowerBoundGs, hasUnresolved, hasCoverageGa
 // CSV (RFC 4180) with protection against spreadsheet formulas
 
 const FORMULA_START = /^[=+\-@\t\r]/u;
+// A field that holds a comma, a semicolon (the separator of a spreadsheet set to a Polish or German locale), a tab, a quote or a line
+// break is always quoted: unquoted, `x;=SUM(1)` is two cells there and the second one is a formula.
+const NEEDS_QUOTES = /[",;\t\r\n]/u;
+
+// The one place a CSV field is quoted. Every writer of this repository (this module, the exchange export, the correction file of the
+// web application) follows this rule.
+export function quoteCsvField(text) {
+  return NEEDS_QUOTES.test(text) ? `"${text.replace(/"/gu, '""')}"` : text;
+}
 
 // A cell that a spreadsheet would read as a formula gets a leading apostrophe, so that opening the file never executes
 // text an operator typed. `numeric` columns carry only a number this module wrote and are left as they are.
@@ -412,7 +421,7 @@ export function csvCell(value, { numeric = false } = {}) {
   if (value === null || value === undefined) return '';
   let text = typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value);
   if (!(numeric && /^\d+(\.\d+)?$/u.test(text)) && FORMULA_START.test(text)) text = `'${text}`;
-  return /[",\r\n]/u.test(text) ? `"${text.replace(/"/gu, '""')}"` : text;
+  return quoteCsvField(text);
 }
 
 // columns: [{ key, header, numeric? }]. Records end in CRLF, including the last one.

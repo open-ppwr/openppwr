@@ -2,7 +2,7 @@
 //
 // What the permanent notice on the assessment and dossier screens says about the rules in force.
 //
-// Pure, so it can be asserted without a browser. `items` is the `items` array of `GET /v1/rules`.
+// Pure, so it can be asserted without a browser. `items` is the `items` array of `GET /v2/rules`.
 //
 // "Authoritative" means one thing here: the rule version has lifecycle status `approved`. Everything else
 // in force — `draft`, which is what every rule shipped in this repository is — is shown as demonstration.

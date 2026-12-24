@@ -6,20 +6,24 @@ import { randomUUID } from 'node:crypto';
 import { tokenHash } from '@openppwr/database';
 import { startHarness } from './bulk-harness.mjs';
 import { registerWorkingReportRoutes } from '../src/working-report-service.mjs';
+import { freezeReview, runAssessment, startTestAssessor } from './v2-client.mjs';
 
-const post = (h, body, options = {}) => h.raw('/v1/working-reports', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(options.headers ?? {}) }, ...options });
+// The format is part of the path in v2 (`/v2/working-reports.json`, `.pdf`, `.csv`), not a field of the body; a format that does not exist is no route (404).
+const post = (h, { format, ...body }, options = {}) => h.raw(`/v2/working-reports.${format}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(options.headers ?? {}) }, ...options });
 
 test('working report: not a dossier, same numbers as the results, tenant isolation, supplier refused, audit without content', async (t) => {
   const h = await startHarness('working-report', { extraRouteModules: [registerWorkingReportRoutes] });
-  t.after(() => h.stop());
-  const run = await h.json('/v1/assessments/run', { method: 'POST', body: {} });
+  const assessor = startTestAssessor(h.database);
+  t.after(async () => { await assessor.stop(); await h.stop(); });
+  // The run and the freeze are jobs of the assessor in v2.
+  const run = await runAssessment(h.client, assessor);
   assert.ok([200, 201, 202, 207].includes(run.status), JSON.stringify(run.body).slice(0, 300));
 
   const countOf = async (table) => Number((await h.admin(`SELECT count(*) AS n FROM ${table} WHERE tenant_id = $1`, [h.tenantId])).rows[0].n);
   const before = { snapshots: await countOf('review_snapshots'), artifacts: await countOf('dossier_artifacts') };
 
   await t.test('the dossier cannot be frozen on this data, the report can be made', async () => {
-    const freeze = await h.json('/v1/review-snapshots', { method: 'POST', body: {} });
+    const freeze = await freezeReview(h.client, assessor);
     assert.ok([409, 422].includes(freeze.status), `freeze refused, got ${freeze.status}`);
     const json = await post(h, { format: 'json', locale: 'en' });
     assert.equal(json.status, 200);
@@ -33,8 +37,8 @@ test('working report: not a dossier, same numbers as the results, tenant isolati
   });
 
   await t.test('the numbers equal the results list and the gap list', async () => {
-    const list = await h.json('/v1/assessments?current=true&limit=500');
-    const gaps = await h.json('/v1/gaps?limit=500');
+    const list = await h.json('/v2/assessments?current=true&limit=500');
+    const gaps = await h.json('/v2/gaps?limit=500');
     const report = await (await post(h, { format: 'json' })).json();
     assert.equal(report.results.length, list.body.items.length);
     assert.equal(report.summary.results, list.body.items.length);
@@ -71,7 +75,7 @@ test('working report: not a dossier, same numbers as the results, tenant isolati
   await t.test('refused: supplier account (404), unknown field, bad format', async () => {
     assert.equal((await post(h, { format: 'json' }, { as: 'supplier_user' })).status, 404);
     assert.equal((await post(h, { format: 'json', snapshot: true })).status, 400);
-    assert.equal((await post(h, { format: 'xml' })).status, 400);
+    assert.equal((await post(h, { format: 'xml' })).status, 404, 'a format that is not a route');
   });
 
   await t.test('tenant isolation: the other tenant sees nothing of this one', async () => {
@@ -89,7 +93,7 @@ test('working report: not a dossier, same numbers as the results, tenant isolati
     assert.equal(await countOf('review_snapshots'), before.snapshots);
     assert.equal(await countOf('dossier_artifacts'), before.artifacts);
     const report = await (await post(h, { format: 'json' })).json();
-    assert.equal((await h.raw(`/v1/dossiers/${report.reportId}/download`)).status, 404);
+    assert.equal((await h.raw(`/v2/dossiers/${report.reportId}/download`)).status, 404);
   });
 
   await t.test('the audit event says that a report was made and carries no content', async () => {

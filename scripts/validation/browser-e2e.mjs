@@ -1,3 +1,7 @@
+// NOT RUN against /v2 (wave 3, stream U1; the owner set the test scope to minimal, so no browser, database or accessibility gate was started).
+// Adapted by reading the /v2 contract and the screens: the run panels (`run-outcomes`, `freeze-done`), the one import screen (`ex-tab-import`,
+// `ex-import-register`, `ex-import-check`, `ex-import-run`, `ex-import-done`), cursor lists (`nextCursor`), camelCase response fields (gaps), the markets column of the packaging table (`CATALOG_EXTRA_HEADERS`).
+// Every test id and element id the script uses was checked against the sources of the screens (all found, templated ids by their prefix).
 import { browserPath } from '../testing/browser-path.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -8,12 +12,14 @@ import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { preview as createVitePreview } from 'vite';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
+import { ACME_GUIDE_MATERIAL_FIXES, createAcmeInvalidImportV2, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { VerdictStubScanner, processNextScanJob } from '@openppwr/worker';
 import { createApp, createVerifiedContext } from '../../apps/api/src/app.mjs';
 import { ROUTE_MODULES } from '../../apps/api/src/route-modules.mjs';
 import { createSupplierAccessRoutes } from '../../apps/api/src/supplier-access-service.mjs';
 import { startTestDatabase } from '../testing/embedded-postgres.mjs';
+// The assessor of the test process executes the jobs the workbench posts (an assessment run, a freeze); it is driven by a timer here because the browser waits for the result.
+import { startTestAssessor } from '../../apps/api/test/v2-client.mjs';
 import { endPool } from '../testing/bounded-teardown.mjs';
 // What a populated screen has to show, asserted from the DOM. See the reasoning in that file: the
 // catalog table had never been rendered by any automated run in any locale, which is why a Polish and a
@@ -21,7 +27,7 @@ import { endPool } from '../testing/bounded-teardown.mjs';
 import {
   assertCountLine, assertDisabledControlExplained, assertEmptyState, assertLocaleOwnsText,
   assertNarrowedView, assertRefusalExplained, assertTable,
-  CATALOG_COLUMNS, CATALOG_RESOURCES, EMPTY_STATES, EVIDENCE_COLUMNS, GAP_COLUMNS, GAP_EXTRA_HEADERS, REFUSALS,
+  CATALOG_COLUMNS, CATALOG_EXTRA_HEADERS, CATALOG_RESOURCES, EMPTY_STATES, EVIDENCE_COLUMNS, GAP_COLUMNS, GAP_EXTRA_HEADERS, REFUSALS,
   SCAN_JOB_COLUMNS, waitForTableShape,
 } from './workbench-screens.mjs';
 
@@ -56,7 +62,7 @@ async function runDemoVisitorWalk(){
   const downloadRoot=await mkdtemp(resolve(tmpdir(),'openppwr-walk-'));
   const steps=[];
   const step=(name,detail='')=>{steps.push({name,detail});console.log(`DEMO_WALK_STEP ${steps.length} ${name}${detail?` — ${detail}`:''}`);};
-  let db,pool,workerPool,authPool,maintenancePool,apiServer,vite,browser,webUrl;
+  let db,pool,workerPool,authPool,maintenancePool,apiServer,vite,browser,webUrl,walkAssessor,walkAssessorTimer;
   try{
     let scanNext=null;
     if(remote){webUrl=remote;}
@@ -66,12 +72,16 @@ async function runDemoVisitorWalk(){
       await migrate(db.adminUrl);
       pool=createPool(db.runtimeUrl);authPool=createPool(db.authUrl);maintenancePool=createPool(db.maintenanceUrl);workerPool=createPool(db.workerUrl);
       await db.declareDemonstrationDeployment();
+      // Version 2 runs an assessment as a job: the assessor of this process executes it (it did not exist when the walk was written, and the walk waited for ever on a queued run).
+      walkAssessor=startTestAssessor(db);
+      let walkBusy=false;
+      walkAssessorTimer=setInterval(async()=>{if(walkBusy)return;walkBusy=true;try{await walkAssessor.tick();}catch(error){console.error('ASSESSOR_TICK_FAILED',error.message);}finally{walkBusy=false;}},250);
       const secret=`walk-bootstrap-${'x'.repeat(28)}`;
       const storageRoot=resolve(walkRoot,'storage');
       const app=createApp({pool,authPool,maintenancePool,bootstrapToken:secret,storageRoot,routeModules:[...ROUTE_MODULES,createSupplierAccessRoutes({credentialPool:authPool})]});
       await new Promise((listening)=>{apiServer=app.listen(0,'127.0.0.1',listening);});
       const apiUrl=`http://127.0.0.1:${apiServer.address().port}`;
-      const created=await fetch(`${apiUrl}/v1/bootstrap`,{method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':secret},body:'{}'});
+      const created=await fetch(`${apiUrl}/v2/bootstrap`,{method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':secret},body:'{}'});
       assert.equal(created.status,201);
       const {identities}=await created.json();
       const worker=await createVerifiedContext(pool,identities.worker.token);
@@ -84,23 +94,25 @@ async function runDemoVisitorWalk(){
         }
         throw new Error('no scan job appeared after an upload');
       };
-      vite=await createVitePreview({root:resolve('apps','web'),configFile:resolve('apps','web','vite.config.js'),preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v1':{target:apiUrl,changeOrigin:true,xfwd:true},'/health':{target:apiUrl,changeOrigin:true,xfwd:true}}}});
+      vite=await createVitePreview({root:resolve('apps','web'),configFile:resolve('apps','web','vite.config.js'),preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v2':{target:apiUrl,changeOrigin:true,xfwd:true},'/health':{target:apiUrl,changeOrigin:true,xfwd:true}}}});
       webUrl=vite.resolvedUrls.local[0];
     }
     browser=await chromium.launch({headless:true,executablePath:edgePath});
     const errors=[];
+    const networkLog=[];
     let shot=0;
     const open=async(role)=>{
       const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:1000}});
       const page=await context.newPage();
       page.on('pageerror',(error)=>errors.push(`${role}: ${error.message}`));
+      page.on('response',(response)=>{if(/\/v2\//u.test(response.url()))networkLog.push(`${new Date().toISOString().slice(11,23)} ${role} ${response.request().method()} ${response.url().replace(/^https?:\/\/[^/]+/u,'')} ${response.status()}`);});
       await page.goto(`${webUrl}${webUrl.includes('?')?'&':'?'}lang=${locale}`,{waitUntil:'networkidle'});
       await page.getByTestId(`use-role-${role}`).click();
       await page.getByTestId('sign-in-password').click();
       await page.waitForFunction(()=>document.querySelector('[data-testid="sign-in-status"]')?.classList.contains('ok'),null,{timeout:20000});
       return {context,page};
     };
-    const activity=(page,text,timeout=60000)=>page.waitForFunction((expected)=>document.querySelector('[data-testid="activity"]')?.textContent.includes(expected),text,{timeout});
+    const activity=async(page,text,timeout=60000)=>{try{await page.waitForFunction((expected)=>document.querySelector('[data-testid="activity"]')?.textContent.includes(expected),text,{timeout});}catch(error){const shown=await page.getByTestId('activity').textContent().catch(()=>'(no activity panel)');throw new Error(`the activity panel never showed ${text}; it shows: ${String(shown).slice(0,600)}`,{cause:error});}};
     const snap=async(page,name)=>{shot+=1;await page.screenshot({path:resolve(walkRoot,`${String(shot).padStart(2,'0')}-${name}.png`),fullPage:false});};
     const downloadVia=async(page,click,name)=>{
       const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),click()]);
@@ -136,15 +148,15 @@ async function runDemoVisitorWalk(){
       await context.close();
     }
 
-    // 2. import the sample files from their downloads
+    // 2. import the sample files from their downloads (version 2 counts every row of the file: 90 rows of the JSON file hold the 28 packaging records and their materials, components and bills; 4 rows of the CSV file)
     {
       const {context,page}=await open('packaging_editor');
-      for(const [file,accepted] of [['acme-import-valid.json',28],['acme-import-supplemental.csv',4]]){
+      for(const [file,accepted] of [['acme-import-valid.json',90],['acme-import-supplemental.csv',4]]){
         const saved=await downloadVia(page,()=>page.locator(`#import a[href$="/downloads/${file}"]`).click(),'sample');
         await page.getByTestId('import-file').setInputFiles(saved.path);
         await page.getByTestId('import-file-state').waitFor();
         await page.getByTestId('run-import').click();
-        await activity(page,`"acceptedRows": ${accepted}`);
+        await activity(page,`"accepted": ${accepted}`);
       }
       step('import',`28 + 4 = ${FOUR_RULES.records} packaging records from the downloaded files`);
       await snap(page,'import');
@@ -188,8 +200,9 @@ async function runDemoVisitorWalk(){
     const manager=await open('compliance_manager');
     const mp=manager.page;
     await mp.getByTestId('run-assessment').click();
-    await activity(mp,`"PASS": ${FOUR_RULES.first.PASS}`,300000);
-    for(const key of ['FAIL','UNKNOWN','NOT_APPLICABLE']) assert.ok((await mp.getByTestId('activity').textContent()).includes(`"${key}": ${FOUR_RULES.first[key]}`),`first assessment ${key}`);
+    // The run is followed for at most 120 s; when it does not end in outcomes, the panel says why (failed, refused, still queued: is the assessor running?).
+    await mp.getByTestId('run-outcomes').waitFor({timeout:120000}).catch(async(error)=>{throw new Error(`no run-outcomes after 120 s; the run panel shows: ${String(await mp.getByTestId('assessment-run').textContent().catch(()=>'(no panel)')).slice(0,700)}`,{cause:error});});
+    for(const key of ['PASS','FAIL','UNKNOWN','NOT_APPLICABLE']) assert.equal((await mp.locator(`[data-testid="run-outcomes"] [data-outcome="${key}"] strong`).textContent()).trim(),String(FOUR_RULES.first[key]),`first assessment ${key}`);
     step('assessment',`${FOUR_RULES.first.PASS} / ${FOUR_RULES.first.FAIL} / ${FOUR_RULES.first.UNKNOWN} / ${FOUR_RULES.first.NOT_APPLICABLE}`);
     await mp.getByTestId('freeze').click();
     await mp.getByTestId('readiness').waitFor({timeout:30000});
@@ -206,7 +219,7 @@ async function runDemoVisitorWalk(){
       assert.ok(row,`${gap.id} ${gap.rule} is a row of the gaps table`);
       const fix=await mp.locator(`#${row.id} [data-testid^="gap-fix-"]`).evaluateAll((nodes)=>nodes.map((node)=>node.textContent.trim()));
       assert.ok(fix.length>0&&fix.join('').length>0,`${gap.id} ${gap.rule} has a way forward on its row`);
-      const expected=gap.way==='masterData'?'-masterdata':'-remediate';
+      const expected=(gap.way==='masterData'||gap.way==='materials')?'-masterdata':'-remediate';
       assert.ok(await mp.locator(`#${row.id} [data-testid$="${expected}"]`).count()>0,`${gap.id} ${gap.rule}: link ${expected}`);
     }
     step('freeze refused',`readiness lists ${FOUR_RULES.gaps.length} gaps, each row links to where it is closed`);
@@ -225,27 +238,79 @@ async function runDemoVisitorWalk(){
         return;
       }
       await page.getByTestId(`assign-${key}`).click();await activity(page,'"status": "assigned"');
+      // The activity panel keeps the answer of the previous gap, so the next control is waited for on the row itself: it is enabled once the owner is recorded.
+      try{
+        await page.waitForFunction((testId)=>{const button=document.querySelector(`[data-testid="${testId}"]`);return Boolean(button)&&!button.disabled;},`remediate-${key}`,{timeout:60000});
+      }catch(error){
+        // Diagnosis of a button that stays locked: what the row says, why the screen says it is locked, and the last answers of the API.
+        const facts=await page.evaluate((testId)=>{const button=document.querySelector(`[data-testid="${testId}"]`);const described=button?.getAttribute('aria-describedby');return {exists:Boolean(button),disabled:button?.disabled,title:button?.title,reason:described?document.getElementById(described)?.textContent:null,row:button?.closest('tr')?.textContent?.slice(0,300),notes:document.querySelector('[data-testid="remediation-notes"]')?.value};},`remediate-${key}`);
+        console.error('REMEDIATE_LOCKED',JSON.stringify(facts));
+        console.error('REMEDIATE_NETWORK',JSON.stringify(networkLog.slice(-20)));
+        await snap(page,'remediate-locked');
+        throw error;
+      }
       await page.getByTestId(`remediate-${key}`).click();await activity(page,'"status": "remediated"');
-      await page.getByTestId(`reassess-${key}`).click();await activity(page,'"outcome": "PASS"');
+      // The reassessment the master data update asked for is a job of the assessor and may settle the gap while this row is being worked on: the row is then read again
+      // and must show the gap closed (the intended outcome of the decision), not a missing button.
+      // The activity panel still shows the answer of the previous gap, so it does not tell that this remediation has been recorded: the row does (the reassess button appears, or the gap is closed).
+      // While a run of the tenant is going the buttons are locked; the list is read again until the row offers the reassessment or shows the gap closed.
+      for(let waited=0;waited<90;waited+=1){
+        const ready=await page.evaluate((id)=>{const rowNode=document.getElementById(id);return Boolean(rowNode?.querySelector('[data-testid^="reassess-"]'))||/closed|zamkni|geschlossen/iu.test(rowNode?.textContent||'');},row.id);
+        if(ready)break;
+        await new Promise((done)=>setTimeout(done,1000));
+        if(waited%5===4)await page.getByTestId('load-gaps').click();
+      }
+      if(await page.getByTestId(`reassess-${key}`).count()===0){
+        await page.getByTestId('load-gaps').click();
+        await page.waitForFunction((id)=>/closed|zamkni|geschlossen/iu.test(document.getElementById(id)?.textContent||''),row.id,{timeout:30000}).catch(async(error)=>{throw new Error(`${gap.id} ${gap.rule} has no reassess button and is not closed; its row shows: ${String(await page.locator(`#${row.id}`).textContent().catch(()=>'(row gone)')).slice(0,500)}`,{cause:error});});
+        autoClosed.push(`${gap.id} ${gap.rule}`);
+        return;
+      }
+      // One run of a tenant at a time: while the run the update asked for is still going, the route answers ASSESSMENT_RUN_ACTIVE (the screen says so); the person presses again.
+      for(let attempt=0;;attempt+=1){
+        await page.getByTestId(`reassess-${key}`).click();
+        try{await activity(page,'"totalPairs"',attempt<20?3000:60000);break;}
+        catch(error){const shown=await page.getByTestId('activity').textContent().catch(()=>'');if(attempt>=20||!shown.includes('ASSESSMENT_RUN_ACTIVE'))throw error;await new Promise((done)=>setTimeout(done,1000));}
+      }
     };
-    await mp.getByTestId('remediation-notes').fill('Corrected on the screen by the visitor.');
-    await mp.getByTestId('remediation-recycled').fill('40');
-    for(const gap of FOUR_RULES.gaps.filter((item)=>item.way==='remediate')) await closeGap(mp,gap);
-    step('remediate','recycled content stated on the gaps step');
+    // The recycled share is worked out from the materials of the bill of materials: no field to type it into is offered, and the gaps are closed by
+    // the master data update with the correction file of the sample (below, together with the figures of mass and volume).
+    assert.equal(await mp.getByTestId('remediation-recycled').count(),0,'a rule of version 2 offers no stored recycled-content field');
 
     // 6. mass and volumes: the master data update, with the correction form (no file, no identifier typed).
     // The decision of Article 15(4) is saved by a role holding gap:manage. The packaging editor is told so before it fills anything in
     // (negative control); the compliance manager, whom a visitor of the demonstration can pick, does the update.
     {
       const {context,page}=await open('packaging_editor');
-      await page.getByTestId('ex-tab-masterdata').click();
+      await page.getByTestId('ex-tab-import').click();await page.getByTestId('ex-import-register').selectOption('master-data');
       await page.getByTestId('ex-master-role').waitFor();
       assert.equal(await page.getByTestId('ex-master-role').getAttribute('data-may-save'),'no','the packaging editor is told it cannot save the decision');
       await context.close();
     }
     {
+      // The two recycled-content findings: the correction file of the sample (the two materials, stated correctly) is a master data update of its own.
       const {context,page}=await open('compliance_manager');
-      await page.getByTestId('ex-tab-masterdata').click();
+      const correction=await downloadVia(page,()=>page.locator('#import a[href$="/downloads/acme-correction-materials.json"]').first().click(),'correction');
+      await page.getByTestId('ex-tab-import').click();await page.getByTestId('ex-import-register').selectOption('master-data');
+      await page.getByTestId('ex-master-role').waitFor();
+      await page.getByTestId('ex-import-file').setInputFiles(correction.path);
+      await page.getByTestId('ex-import-check').click();
+      await page.getByTestId('ex-master-preview-result').waitFor({timeout:30000});
+      const blocks=await page.locator('[data-testid^="ex-decision-"]').evaluateAll((nodes)=>nodes.map((node)=>node.getAttribute('data-testid').replace('ex-decision-','')).filter((id)=>id&&id!=='all'&&!id.endsWith('-lock')));
+      assert.deepEqual([...blocks].sort(),['ACME-PKG-002','ACME-PKG-006'],'the material correction changes exactly the two packaging records that use the two materials');
+      for(const id of blocks){
+        await page.getByTestId(`ex-affected-${id}`).selectOption('yes');
+        await page.getByTestId(`ex-reassess-${id}`).selectOption('yes');
+      }
+      await page.getByTestId('ex-master-confirm').check();
+      await page.getByTestId('ex-import-run').click();
+      await page.getByTestId('ex-import-done').waitFor({timeout:30000});
+      step('materials','the two materials corrected from the correction file, '+blocks.length+' decisions');
+      await context.close();
+    }
+    {
+      const {context,page}=await open('compliance_manager');
+      await page.getByTestId('ex-tab-import').click();await page.getByTestId('ex-import-register').selectOption('master-data');
       await page.getByTestId('ex-master-role').waitFor();
       assert.equal(await page.getByTestId('ex-master-role').getAttribute('data-may-save'),'yes','the compliance manager may save the decision');
       const figures={'ACME-PKG-007':{mass:'50'},'ACME-PKG-009':{mass:'14.5'},'ACME-PKG-015':{content:'1190'},'ACME-PKG-021':{volume:'2000',content:'1400'}};
@@ -258,7 +323,7 @@ async function runDemoVisitorWalk(){
         await page.getByTestId('ex-corr-add').click();
         await page.getByTestId(`ex-corr-remove-${id}`).waitFor();
       }
-      await page.getByTestId('ex-master-preview').click();
+      await page.getByTestId('ex-import-check').click();
       await page.getByTestId('ex-master-preview-result').waitFor({timeout:30000});
       assert.ok(await page.getByTestId('ex-master-differences').locator('tbody tr').count()>=4,'the preview lists the changes before and after');
       await snap(page,'master-data-preview');
@@ -269,8 +334,8 @@ async function runDemoVisitorWalk(){
         await page.getByTestId(`ex-reassess-${id}`).selectOption('yes');
       }
       await page.getByTestId('ex-master-confirm').check();
-      await page.getByTestId('ex-master-apply').click();
-      await page.getByTestId('ex-master-done').waitFor({timeout:30000});
+      await page.getByTestId('ex-import-run').click();
+      await page.getByTestId('ex-import-done').waitFor({timeout:30000});
       step('master data',`mass and volumes corrected for ${Object.keys(figures).length} packaging records, ${decisionBlocks.length} decisions`);
       await snap(page,'master-data-done');
       await context.close();
@@ -279,11 +344,21 @@ async function runDemoVisitorWalk(){
     await mp.getByTestId('load-gaps').click();
     await mp.waitForFunction(()=>document.querySelectorAll('#gaps tbody tr').length>0,null,{timeout:20000});
     await mp.getByTestId('remediation-notes').fill('Corrected in the master data update.');
-    for(const gap of FOUR_RULES.gaps.filter((item)=>item.way==='masterData')) await closeGap(mp,gap);
+    for(const gap of FOUR_RULES.gaps.filter((item)=>item.way==='masterData'||item.way==='materials')) await closeGap(mp,gap);
     step('reassess',`every remaining gap closed; ${autoClosed.length} already closed by the reassessment the update asked for (${autoClosed.join(', ')})`);
+    // The updates changed records after the last full assessment: a freeze is refused as stale until the assessment is run again, and the whole sample then shows the final figure.
+    await mp.waitForFunction(()=>{const button=document.querySelector('[data-testid="run-assessment"]');return Boolean(button)&&!button.disabled;},null,{timeout:60000});
+    // One run of a tenant at a time: a run the updates asked for may still be going, and the route then refuses the new one as in conflict; the person presses again.
+    const finalShown=(final)=>[...Object.keys(final)].every((key)=>(document.querySelector(`[data-testid="run-outcomes"] [data-outcome="${key}"] strong`)?.textContent.trim()??'0')===String(final[key]));
+    for(let attempt=0;attempt<30&&!(await mp.evaluate(finalShown,FOUR_RULES.final));attempt+=1){
+      await mp.waitForFunction(()=>{const button=document.querySelector('[data-testid="run-assessment"]');return Boolean(button)&&!button.disabled;},null,{timeout:60000});
+      await mp.getByTestId('run-assessment').click();
+      await mp.waitForFunction(finalShown,FOUR_RULES.final,{timeout:8000}).catch(()=>{});
+    }
+    await mp.waitForFunction((final)=>[...Object.keys(final)].every((key)=>(document.querySelector(`[data-testid="run-outcomes"] [data-outcome="${key}"] strong`)?.textContent.trim()??'0')===String(final[key])),FOUR_RULES.final,{timeout:120000}).catch(async(error)=>{throw new Error(`the assessment before the freeze did not show ${JSON.stringify(FOUR_RULES.final)}; the run panel shows: ${String(await mp.getByTestId('assessment-run').textContent().catch(()=>'(no panel)')).slice(0,600)}`,{cause:error});});
     await mp.getByTestId('freeze').click();
-    await activity(mp,'"status": "READY_FOR_REVIEW"',60000);
-    step('freeze','accepted once no gap is open');
+    await mp.getByTestId('freeze-done').waitFor({timeout:60000});
+    step('freeze','accepted once no gap is open and the assessment is current');
     await mp.getByTestId('generate').click();
     await activity(mp,'"artifactType": "zip"',120000);
     await mp.getByTestId('load-dossiers').click();
@@ -315,21 +390,31 @@ async function runDemoVisitorWalk(){
       for(const id of ['import','exchange','gaps','registers','dossier']){
         await mp.evaluate((target)=>document.getElementById(target)?.scrollIntoView(),id);
         const measured=await mp.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));
+        if(measured.scroll>measured.client){
+          const wide=await mp.evaluate((limit)=>[...document.querySelectorAll('body *')].filter((node)=>{if(node.getBoundingClientRect().right<=limit+1)return false;for(let up=node.parentElement;up&&up!==document.body;up=up.parentElement){if(/auto|scroll|hidden|clip/u.test(getComputedStyle(up).overflowX))return false;}return true;}).slice(0,12).map((node)=>`${node.tagName.toLowerCase()}${node.id?'#'+node.id:''}${node.dataset?.testid?'[testid='+node.dataset.testid+']':''} right=${Math.round(node.getBoundingClientRect().right)} in ${node.closest('section')?.id||'?'}`),measured.client);
+          console.error('WIDE_ELEMENTS',JSON.stringify(wide));
+        }
         assert.ok(measured.scroll<=measured.client,`no horizontal scroll in #${id} at ${width} px (scrollWidth ${measured.scroll}, clientWidth ${measured.client})`);
         widths.push(`${width}:${id}:${measured.scroll}/${measured.client}`);
       }
     }
     step('width',`no horizontal scroll: ${widths.join(' ')}`);
+    // A screen that asks for the same data over and over uses up the read limit of the tenant (the walk met 429 before the workbench kept its `api` function stable between renders).
+    const throttled=networkLog.filter((line)=>/ 429$/u.test(line));
+    assert.equal(throttled.length,0,`the walk met the rate limit ${throttled.length} time(s): ${throttled.slice(0,5).join(' | ')}`);
+    step('rate limit',`${networkLog.length} calls of /v2, none answered 429`);
     await manager.context.close();
     assert.deepEqual(errors,[],'no page error during the walk');
     const reportPath=resolve(walkRoot,'demo-visitor-report.json');
     await writeFile(reportPath,`${JSON.stringify({locale,remote:remote||null,steps,figures:FOUR_RULES},null,2)}\n`,'utf8');
     console.log(`BROWSER_E2E_DEMO_VISITOR_PASS locale=${locale} steps=${steps.length} report=${reportPath}`);
   }finally{
+    clearInterval(walkAssessorTimer);
     await browser?.close().catch(()=>{});
     await vite?.close().catch(()=>{});
     if(apiServer)await new Promise((done)=>{apiServer.closeAllConnections?.();apiServer.close(done);});
     for(const [label,target] of [['pool',pool],['authPool',authPool],['maintenancePool',maintenancePool],['workerPool',workerPool]]) if(target)await endPool(target,label,30000);
+    await walkAssessor?.stop().catch(()=>{});
     await db?.stop().catch(()=>{});
     await rm(downloadRoot,{recursive:true,force:true}).catch(()=>{});
   }
@@ -341,6 +426,8 @@ if(process.argv[3]==='demo-visitor'){
 const database=await startTestDatabase('browser-e2e');
 let pool;
 let workerPool;
+let assessor;
+let assessorTimer;
 let apiServer;
 let vite;
 let browser;
@@ -353,26 +440,33 @@ try{
   // role's table-wide UPDATE on it — processNextScanJob must run through the worker's own role.
   workerPool=createPool(database.workerUrl);
   const bootstrapSecret=randomUUID();
-  // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
-  process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
+  // A fresh installation holds no rule: the guide rule package (format 2) is loaded through the API before the journey, as the guide tells a visitor to.
+  delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
   const app=createApp({pool,bootstrapToken:bootstrapSecret,storageRoot});
+  assessor=startTestAssessor(database);
+  let assessorBusy=false;
+  assessorTimer=setInterval(async()=>{if(assessorBusy)return;assessorBusy=true;try{await assessor.tick();}catch(error){console.error('ASSESSOR_TICK_FAILED',error.message);}finally{assessorBusy=false;}},250);
   await new Promise((resolveListen)=>{apiServer=app.listen(0,'127.0.0.1',resolveListen);});
   const apiUrl=`http://127.0.0.1:${apiServer.address().port}`;
   const apiJson=async(path,options={})=>{const response=await fetch(`${apiUrl}${path}`,options);const body=await response.json();return {response,body};};
-  const created=await apiJson('/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}'});
+  const created=await apiJson('/v2/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}'});
   assert.equal(created.response.status,201);
   const {identities}=created.body;
+  const guideRule=JSON.parse(await readFile(resolve('docs','examples','demonstration-guide-rule-package.json'),'utf8'));
+  const loadedRule=await apiJson('/v2/rule-packages',{method:'POST',headers:{authorization:`Bearer ${identities.tenant_admin.token}`,'content-type':'application/json'},body:JSON.stringify(guideRule)});
+  assert.equal(loadedRule.response.status,201,JSON.stringify(loadedRule.body));
 
   // xfwd mirrors the production web proxy, which forwards X-Forwarded-Host so the API can
   // recognise same-origin browser traffic after the Host header is rewritten to the API.
-  vite=await createVitePreview({root:resolve('apps','web'),configFile:resolve('apps','web','vite.config.js'),preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v1':{target:apiUrl,changeOrigin:true,xfwd:true},'/health':{target:apiUrl,changeOrigin:true,xfwd:true}}}});
+  vite=await createVitePreview({root:resolve('apps','web'),configFile:resolve('apps','web','vite.config.js'),preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v2':{target:apiUrl,changeOrigin:true,xfwd:true},'/health':{target:apiUrl,changeOrigin:true,xfwd:true}}}});
   const webUrl=vite.resolvedUrls.local[0];
   browser=await chromium.launch({headless:true,executablePath:edgePath});
   const context=await browser.newContext({acceptDownloads:true,viewport:{width:1440,height:1000}});
   const page=await context.newPage();
   const pageErrors=[];
   page.on('pageerror',(error)=>pageErrors.push(error.message));
-  const waitActivity=(text)=>page.waitForFunction((expected)=>document.querySelector('[data-testid="activity"]')?.textContent.includes(expected),text,{timeout:15000});
+  // On a timeout the failure names what the activity panel did show: a bare timeout says nothing about which answer arrived instead.
+  const waitActivity=async(text)=>{try{await page.waitForFunction((expected)=>document.querySelector('[data-testid="activity"]')?.textContent.includes(expected),text,{timeout:15000});}catch(error){const shown=await page.evaluate(()=>document.querySelector('[data-testid="activity"]')?.textContent??null);throw new Error(`activity panel did not show ${text}; it shows: ${String(shown).slice(0,1500)}`,{cause:error});}};
   const waitForApi=async(operation,predicate)=>{const deadline=Date.now()+15000;while(Date.now()<deadline){const result=await operation();if(predicate(result))return result;await new Promise((resolveWait)=>setTimeout(resolveWait,100));}throw new Error('Timed out waiting for API state.');};
   // The workbench now requires an explicitly verified session before it enables actions, so the
   // journey signs in the way a real operator does instead of assuming a pasted token works.
@@ -444,30 +538,33 @@ try{
 
   await setCredential(identities.packaging_editor.token);
   await page.getByTestId('import-key').fill('browser-invalid');
-  await page.getByTestId('import-payload').fill(JSON.stringify(createAcmeInvalidImport()));
+  await page.getByTestId('import-payload').fill(JSON.stringify(createAcmeInvalidImportV2()));
   await page.getByTestId('run-import').click();
-  await waitActivity('"rejectedRows": 8');
+  // Version 2 counts the rows with an error: seven (the second of two rows with one id is named, the first is the original), where version 1 counted eight.
+  await waitActivity('"rejected": 7');
   await page.getByTestId('import-key').fill('browser-valid');
-  await page.getByTestId('import-payload').fill(JSON.stringify(createAcmeValidJsonImport()));
+  await page.getByTestId('import-payload').fill(JSON.stringify(createAcmeValidJsonImportV2()));
   await page.getByTestId('run-import').click();
-  await waitActivity('"acceptedRows": 28');
+  // The run counts every row of the file (suppliers, materials, components, packaging, bills of material); the 28 packaging rows are in the preview.
+  await waitActivity('"accepted": 90');
+  await waitActivity('"packaging": 28');
   await page.getByTestId('import-format').selectOption('text/csv');
   await page.getByTestId('import-key').fill('browser-supplemental');
   await page.getByTestId('import-payload').fill(createAcmeSupplementalCsv());
   await page.getByTestId('run-import').click();
-  await waitActivity('"acceptedRows": 4');
-
+  await waitActivity('"accepted": 4');
+  await waitActivity('"packaging": 4');
   await setCredential(identities.evidence_contributor.token);
   await page.getByTestId('load-requirements').click();
   await waitActivity('"items"');
-  const requirementsResponse=await apiJson('/v1/evidence-requirements',{headers:{authorization:`Bearer ${identities.evidence_contributor.token}`}});
+  const requirementsResponse=await apiJson('/v2/evidence-requirements',{headers:{authorization:`Bearer ${identities.evidence_contributor.token}`}});
   const requirements=[...new Map(requirementsResponse.body.items.map((item)=>[item.supplier_id,item])).values()];
   const worker=await createVerifiedContext(pool,identities.worker.token);
   for(const [index,requirement] of requirements.entries()){
     await page.getByTestId('requirement').selectOption(requirement.id);
     await page.getByTestId('evidence-file').setInputFiles({name:`browser-${requirement.supplier_id}.pdf`,mimeType:'application/pdf',buffer:Buffer.from(`%PDF-1.4\nSynthetic browser ${requirement.supplier_id}\n`)});
     await page.getByTestId('upload-evidence').click();
-    await waitForApi(()=>apiJson('/v1/evidence',{headers:{authorization:`Bearer ${identities.evidence_contributor.token}`}}),(result)=>result.body.items.length===index+1&&result.body.items.at(-1).scan_status==='pending');
+    await waitForApi(()=>apiJson('/v2/evidence',{headers:{authorization:`Bearer ${identities.evidence_contributor.token}`}}),(result)=>result.body.items.length===index+1&&result.body.items.at(-1).scan_status==='pending');
     const processed=await processNextScanJob({pool:workerPool,identity:worker,storageRoot,scanner:new VerdictStubScanner({runtime:'test'})});
     assert.equal(processed.scanStatus,'clean');
   }
@@ -475,7 +572,7 @@ try{
   await setCredential(identities.evidence_reviewer.token);
   await page.getByTestId('refresh-evidence').click();
   await waitActivity('"scan_status": "clean"');
-  const evidenceResponse=await apiJson('/v1/evidence',{headers:{authorization:`Bearer ${identities.evidence_reviewer.token}`}});
+  const evidenceResponse=await apiJson('/v2/evidence',{headers:{authorization:`Bearer ${identities.evidence_reviewer.token}`}});
   for(const item of evidenceResponse.body.items){
     await page.getByTestId(`accept-${item.id}`).click();
     await waitActivity('"reviewStatus": "accepted"');
@@ -483,7 +580,7 @@ try{
 
   await setCredential(identities.compliance_manager.token);
   await page.getByTestId('run-assessment').click();
-  await waitActivity('"NOT_APPLICABLE": 10');
+  try{await page.getByTestId('run-outcomes').waitFor({timeout:120000});}catch(error){throw new Error(`the assessment run showed no outcomes; the run panel says: ${(await page.getByTestId('run-status').textContent().catch(()=>null))}`,{cause:error});}
   for(const outcome of ['PASS','FAIL','UNKNOWN','NOT_APPLICABLE']) assert.ok(await page.locator(`[data-outcome="${outcome}"]`).count());
   // The owner field is prefilled with the signed-in identity, which is the fix for a step the browser
   // could not complete: it demanded an identity UUID the interface never displayed. The journey asserts
@@ -499,11 +596,14 @@ try{
   // The recycled-content field is offered only when a loaded gap belongs to a rule that reads the stored percentage
   // (OPENPPWR-DEMO-RC here), so it exists after the gaps are loaded and not before. Asserting it, then filling it, keeps the
   // scenario honest: if the field were not offered for this gap the journey would stop here instead of timing out later.
-  await page.getByTestId('remediation-recycled').waitFor({state:'visible'});
-  await page.getByTestId('remediation-recycled').fill('40');
-  const gapResponse=await apiJson('/v1/gaps',{headers:{authorization:`Bearer ${identities.compliance_manager.token}`}});
+  // On a fresh installation no rule reads a stored percentage, so the field is NOT offered: the correction is made in the materials of the master data.
+  assert.equal(await page.getByTestId('remediation-recycled').count(),0,'the recycled-content field is offered only for rules that read a stored percentage');
+  const gapResponse=await apiJson('/v2/gaps',{headers:{authorization:`Bearer ${identities.compliance_manager.token}`}});
   const blocking=gapResponse.body.items.filter((gap)=>gap.status!=='closed');
   assert.equal(blocking.length,2);
+  // The two findings are closed in the master data: the materials the bills of materials name. A change of data needs a decision per packaging, which needs the compliance manager (a call of the API, not of the screen).
+  const materialFix=await apiJson('/v2/imports?kind=master-data&mode=apply',{method:'POST',headers:{authorization:`Bearer ${identities.compliance_manager.token}`,'content-type':'application/json','idempotency-key':`browser-material-fix-${locale}`},body:JSON.stringify({payload:{materials:ACME_GUIDE_MATERIAL_FIXES},decisions:Object.fromEntries(['ACME-PKG-002','ACME-PKG-006'].map((id)=>[id,{conformityMayBeAffected:false,reassessmentRequired:false}]))})});
+  assert.equal(materialFix.response.status,200,JSON.stringify(materialFix.body));
 
   // ------------------------------------------------------------------------------------------------
   // A refused operation, in the reader's language.
@@ -524,7 +624,7 @@ try{
   refusals.push(await assertRefusalExplained({page,locale,...refusalOf('GAP_OWNER_INVALID'),where:`step 05 (${locale})`}));
   await page.getByTestId('gap-owner').fill(identities.compliance_manager.id);
   await page.getByTestId('freeze').click();
-  refusals.push(await assertRefusalExplained({page,locale,...refusalOf('READY_FOR_REVIEW_BLOCKED'),where:`step 06 (${locale})`}));
+  refusals.push(await assertRefusalExplained({page,locale,...refusalOf('READY_FOR_REVIEW_BLOCKED'),expectedGapIds:blocking.map((gap)=>gap.id),where:`step 06 (${locale})`}));
   assert.equal(refusals.length,REFUSALS.length,'every refusal this suite declares must have been provoked and read');
 
   for(const gap of blocking){
@@ -533,10 +633,26 @@ try{
     await page.getByTestId(`remediate-${gap.id}`).click();
     await waitActivity('"status": "remediated"');
     await page.getByTestId(`reassess-${gap.id}`).click();
-    await waitActivity('"outcome": "PASS"');
+    await waitActivity('"totalPairs"');
+  }
+  // The correction of the materials changed records after their last full assessment: a freeze is refused as stale until the assessment is run again
+  // (the assessor of this process executes the job; the run is followed to its end through the API).
+  {
+    const managerHeaders={authorization:`Bearer ${identities.compliance_manager.token}`,'content-type':'application/json'};
+    // A run of the reassessment may still be ending: the route refuses a second run (409 ASSESSMENT_RUN_ACTIVE) until it has ended, so the request is repeated.
+    let accepted=null;
+    for(let waited=0;waited<=60000;waited+=500){
+      accepted=await apiJson('/v2/assessment-runs',{method:'POST',headers:managerHeaders,body:JSON.stringify({kind:'full'})});
+      if(accepted.body?.error?.code!=='ASSESSMENT_RUN_ACTIVE')break;
+      await new Promise((done)=>setTimeout(done,500));
+    }
+    assert.equal(accepted.response.status,202,JSON.stringify(accepted.body));
+    let state=accepted.body.status;
+    for(let waited=0;['queued','running','verifying'].includes(state)&&waited<120000;waited+=500){await new Promise((done)=>setTimeout(done,500));state=(await apiJson(`/v2/assessment-runs/${accepted.body.id}`,{headers:managerHeaders})).body.status;}
+    assert.equal(state,'succeeded',`the assessment before the freeze ended as ${state}`);
   }
   await page.getByTestId('freeze').click();
-  await waitActivity('"status": "READY_FOR_REVIEW"');
+  await page.getByTestId('freeze-done').waitFor({timeout:60000});
   await page.getByTestId('generate').click();
   await waitActivity('"artifactType": "zip"');
   // The role that generated the dossier downloads it first. Downloading only as the auditor is what
@@ -605,7 +721,7 @@ try{
   // The demonstration reset is destructive, and this deployment has no demonstration sign-in, so the
   // endpoint behind the control would refuse every caller. A control that cannot succeed is not offered.
   assert.equal(await page.getByTestId('reset-environment').count(),0,'a deployment without demonstration reset must not show the destructive reset control');
-  const summary=(await apiJson('/v1/catalog/summary',{headers:auditorHeaders})).body;
+  const summary=(await apiJson('/v2/catalog/summary',{headers:auditorHeaders})).body;
   await page.getByTestId('load-catalog').click();
   await page.locator('#catalog .catalog-counts').waitFor({timeout:20000});
   const catalogPages={};
@@ -615,32 +731,32 @@ try{
     assert.equal((await tile.locator('strong').textContent()).trim(),String(summary[resource]),`step 02 (${locale}): the ${resource} tile does not show the stored count`);
     await tile.click();
     const columns=CATALOG_COLUMNS[resource];
-    const page1=(await apiJson(`/v1/catalog/${resource}?limit=100&offset=0`,{headers:auditorHeaders})).body;
+    const page1=(await apiJson(`/v2/catalog/${resource}?limit=100`,{headers:auditorHeaders})).body;
     catalogPages[resource]=page1.items.length;
-    await waitForTableShape(page,'catalog',columns,page1.items.length);
-    await assertTable({page,locale,section:'catalog',columns,where:`step 02 catalog·${resource} (${locale})`,expectedRows:page1.items});
-    await assertCountLine({page,locale,name:'catalog',shown:page1.items.length,total:summary[resource],hasMore:page1.hasMore,where:`step 02 catalog·${resource} (${locale})`});
+    await waitForTableShape(page,'catalog',columns,page1.items.length,CATALOG_EXTRA_HEADERS[resource]);
+    await assertTable({page,locale,section:'catalog',columns,extraHeaders:CATALOG_EXTRA_HEADERS[resource],where:`step 02 catalog·${resource} (${locale})`,expectedRows:page1.items});
+    await assertCountLine({page,locale,name:'catalog',shown:page1.items.length,total:summary[resource],hasMore:Boolean(page1.nextCursor),where:`step 02 catalog·${resource} (${locale})`});
   }
 
   // Steps 03 and 05 were driven by the journey above and never read. The evidence table carries three
   // closed-enum columns — scan status, review status and version currency — and the gap table two more.
   await page.getByTestId('refresh-evidence').click();
-  const auditorEvidence=(await apiJson('/v1/evidence',{headers:auditorHeaders})).body.items;
+  const auditorEvidence=(await apiJson('/v2/evidence',{headers:auditorHeaders})).body.items;
   await waitForTableShape(page,'evidence',EVIDENCE_COLUMNS,auditorEvidence.length);
   await assertTable({page,locale,section:'evidence',columns:EVIDENCE_COLUMNS,where:`step 03 evidence (${locale})`,expectedRows:auditorEvidence});
   await page.getByTestId('load-gaps').click();
-  const auditorGaps=(await apiJson('/v1/gaps?limit=100&offset=0',{headers:auditorHeaders})).body;
+  const auditorGaps=(await apiJson('/v2/gaps?limit=100',{headers:auditorHeaders})).body;
   await waitForTableShape(page,'gaps',GAP_COLUMNS,auditorGaps.items.length,GAP_EXTRA_HEADERS);
   await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,extraHeaders:GAP_EXTRA_HEADERS,where:`step 05 gaps (${locale})`,expectedRows:auditorGaps.items});
   // No total is known for gaps — the route reports `hasMore` and no count — so the line states what is
   // shown rather than inventing a denominator.
-  await assertCountLine({page,locale,name:'gaps',shown:auditorGaps.items.length,total:undefined,hasMore:auditorGaps.hasMore,where:`step 05 gaps (${locale})`});
+  await assertCountLine({page,locale,name:'gaps',shown:auditorGaps.items.length,total:undefined,hasMore:Boolean(auditorGaps.nextCursor),where:`step 05 gaps (${locale})`});
 
   // The scan queue is the documented day-30 operator remedy and is reachable by one role only. No
   // browser run had ever rendered it either, in any locale.
   await setCredential(identities.tenant_admin.token);
   const adminHeaders={authorization:`Bearer ${identities.tenant_admin.token}`,'accept-language':locale};
-  const scanJobs=(await apiJson('/v1/scan-jobs',{headers:adminHeaders})).body.items
+  const scanJobs=(await apiJson('/v2/scan-jobs',{headers:adminHeaders})).body.items
     .map((job)=>({evidence_id:job.evidenceId,status:job.status,attempts:job.attempts,last_error_code:job.lastErrorCode}));
   assert.ok(scanJobs.length>0,'the scan queue must hold the jobs this journey produced');
   await page.getByTestId('load-scan-jobs').click();
@@ -654,7 +770,7 @@ try{
   // role in this product that sees a *subset* rather than a different set of buttons — its `read-own`
   // grant is a narrowing of `read` — which makes it the role where a scoping defect costs the most: a
   // supplier reading another supplier's evidence. The API side of that boundary was closed in July after
-  // `/v1/gaps` and `/v1/assessments` were found returning the whole tenant to a supplier; what was still
+  // `/v2/gaps` and `/v2/assessments` were found returning the whole tenant to a supplier; what was still
   // missing is the screen, and a screen that shows too much renders exactly as well as one that does not.
   //
   // So the assertions below are about what the screen withholds, not about whether it appeared. Signing
@@ -675,10 +791,10 @@ try{
   // and the endpoint behind it refuses the same caller — so the greyed-out button is a statement about
   // the boundary rather than the boundary itself.
   const supplierCatalogLock=await assertDisabledControlExplained({page,locale,testid:'load-catalog',where:`supplier user (${locale})`});
-  assert.equal((await apiJson('/v1/catalog/packaging',{headers:supplierHeaders})).response.status,404,'the catalog must refuse a supplier at the endpoint, not only in the interface');
+  assert.equal((await apiJson('/v2/catalog/packaging',{headers:supplierHeaders})).response.status,404,'the catalog must refuse a supplier at the endpoint, not only in the interface');
 
-  const ownRequirements=(await apiJson('/v1/evidence-requirements',{headers:supplierHeaders})).body.items;
-  const allRequirements=(await apiJson('/v1/evidence-requirements',{headers:auditorHeaders})).body.items;
+  const ownRequirements=(await apiJson('/v2/evidence-requirements',{headers:supplierHeaders})).body.items;
+  const allRequirements=(await apiJson('/v2/evidence-requirements',{headers:auditorHeaders})).body.items;
   // What this supplier is entitled to is decided from the tenant-wide list, by the supplier each record
   // names — not from the supplier-scoped endpoint, which is the thing under test. Taking the expectation
   // from the route being checked lets a route that stopped scoping define its own correctness: the run
@@ -697,8 +813,8 @@ try{
     assert.ok(option.text.endsWith(`· ${supplierId}`),`supplier user (${locale}): the requirement "${option.text}" does not name this supplier`);
   }
 
-  const ownEvidence=(await apiJson('/v1/evidence',{headers:supplierHeaders})).body.items;
-  const allEvidence=(await apiJson('/v1/evidence',{headers:auditorHeaders})).body.items;
+  const ownEvidence=(await apiJson('/v2/evidence',{headers:supplierHeaders})).body.items;
+  const allEvidence=(await apiJson('/v2/evidence',{headers:auditorHeaders})).body.items;
   await page.getByTestId('refresh-evidence').click();
   await waitForTableShape(page,'evidence',EVIDENCE_COLUMNS,ownEvidence.length);
   // The narrowed table is still a table a Polish or German supplier reads: same localized headers, same
@@ -723,13 +839,13 @@ try{
   // In this fixture the two gaps the assessment produces both belong to ACME-SUP-002: the only packaging
   // records that fail the recycled-content rule are that supplier's. So the correct screen for
   // ACME-SUP-001 holds no rows — and that is the interesting case, not a weaker one. Until 2026-07-30
-  // `/v1/gaps` answered a supplier with the whole tenant, so the defect this asserts against is precisely
+  // `/v2/gaps` answered a supplier with the whole tenant, so the defect this asserts against is precisely
   // a table appearing here with somebody else's gaps in it. It is asserted as a *withholding*: the gaps
   // exist, they are on the auditor's screen, and this role is told there are none of its own.
   const ownPackaging=new Set(permittedRequirements.map((item)=>item.packaging_id));
-  const foreignGaps=auditorGaps.items.filter((gap)=>!ownPackaging.has(gap.packaging_id));
+  const foreignGaps=auditorGaps.items.filter((gap)=>!ownPackaging.has(gap.packagingId));
   assert.ok(foreignGaps.length>0,`supplier user (${locale}): every gap in this tenant belongs to this supplier, so a screen that withheld nothing would pass. The gap narrowing is not under test.`);
-  const ownGaps=(await apiJson('/v1/gaps?limit=100&offset=0',{headers:supplierHeaders})).body.items;
+  const ownGaps=(await apiJson('/v2/gaps?limit=100',{headers:supplierHeaders})).body.items;
   await page.getByTestId('load-gaps').click();
   let gapScope;
   if(ownGaps.length===0){
@@ -739,7 +855,7 @@ try{
     await waitForTableShape(page,'gaps',GAP_COLUMNS,ownGaps.length,GAP_EXTRA_HEADERS);
     const supplierGapTable=await assertTable({page,locale,section:'gaps',columns:GAP_COLUMNS,extraHeaders:GAP_EXTRA_HEADERS,where:`supplier user gaps (${locale})`,expectedRows:ownGaps});
     gapScope={...assertNarrowedView({shown:supplierGapTable.rows.map((cells)=>cells[0].text),permitted:[...ownPackaging],
-      all:auditorGaps.items.map((gap)=>gap.packaging_id),label:'gap',where:`supplier user (${locale})`}),statedAs:'table'};
+      all:auditorGaps.items.map((gap)=>gap.packagingId),label:'gap',where:`supplier user (${locale})`}),statedAs:'table'};
   }
   // A gap a supplier can see is not a gap a supplier may resolve, and a gap it cannot see must offer it
   // nothing at all. Every gap in the tenant is checked, not only the ones in scope.
@@ -763,8 +879,8 @@ try{
   // imports packaging, so the state under test is reached the way a user reaches it.
   await setCredential(identities.packaging_editor.token);
   const editorHeaders={authorization:`Bearer ${identities.packaging_editor.token}`,'accept-language':locale};
-  const componentIds=(await apiJson('/v1/catalog/components?limit=100&offset=0',{headers:editorHeaders})).body.items.map((row)=>row.id);
-  const supplierIds=(await apiJson('/v1/catalog/suppliers?limit=100&offset=0',{headers:editorHeaders})).body.items.map((row)=>row.id);
+  const componentIds=(await apiJson('/v2/catalog/components?limit=100',{headers:editorHeaders})).body.items.map((row)=>row.id);
+  const supplierIds=(await apiJson('/v2/catalog/suppliers?limit=100',{headers:editorHeaders})).body.items.map((row)=>row.id);
   const bulkRows=80;
   const packagingTypes=['sales','grouped','transport','ecommerce','reusable'];
   const countries=['DE','PL','FR','CZ'];
@@ -781,19 +897,19 @@ try{
   await page.getByTestId('import-key').fill('browser-bulk');
   await page.getByTestId('import-payload').fill(bulkCsv);
   await page.getByTestId('run-import').click();
-  await waitActivity(`"acceptedRows": ${bulkRows}`);
+  await waitActivity(`"accepted": ${bulkRows}`);
   const totalPackaging=summary.packaging+bulkRows;
   await page.getByTestId('load-catalog').click();
   await waitActivity(`"packaging": ${totalPackaging}`);
   await page.locator('#catalog .catalog-counts button').nth(0).click();
-  await waitForTableShape(page,'catalog',CATALOG_COLUMNS.packaging,100);
-  const truncated=(await apiJson('/v1/catalog/packaging?limit=100&offset=0',{headers:editorHeaders})).body;
-  assert.equal(truncated.hasMore,true,'the fixture must actually exceed one page, or the truncation state is not under test');
-  await assertTable({page,locale,section:'catalog',columns:CATALOG_COLUMNS.packaging,where:`step 02 catalog·packaging truncated (${locale})`,expectedRows:truncated.items});
+  await waitForTableShape(page,'catalog',CATALOG_COLUMNS.packaging,100,CATALOG_EXTRA_HEADERS.packaging);
+  const truncated=(await apiJson('/v2/catalog/packaging?limit=100',{headers:editorHeaders})).body;
+  assert.equal(Boolean(truncated.nextCursor),true,'the fixture must actually exceed one page, or the truncation state is not under test');
+  await assertTable({page,locale,section:'catalog',columns:CATALOG_COLUMNS.packaging,extraHeaders:CATALOG_EXTRA_HEADERS.packaging,where:`step 02 catalog·packaging truncated (${locale})`,expectedRows:truncated.items});
   await assertCountLine({page,locale,name:'catalog',shown:100,total:totalPackaging,hasMore:true,where:`step 02 catalog·packaging truncated (${locale})`});
   // And the way to the rest actually reaches the rest, rather than re-reading the first page.
   await page.getByTestId('catalog-load-more').click();
-  await waitForTableShape(page,'catalog',CATALOG_COLUMNS.packaging,totalPackaging);
+  await waitForTableShape(page,'catalog',CATALOG_COLUMNS.packaging,totalPackaging,CATALOG_EXTRA_HEADERS.packaging);
   await assertCountLine({page,locale,name:'catalog',shown:totalPackaging,total:totalPackaging,hasMore:false,where:`step 02 catalog·packaging complete (${locale})`});
 
   // ------------------------------------------------------------------------------------------------
@@ -842,7 +958,7 @@ try{
   };
   const waitRows=async(registerId,count)=>page.waitForFunction(({id,expected})=>document.querySelectorAll(`[data-testid="reg-rows-${id}"] tbody tr`).length===expected,{id:registerId,expected:count},{timeout:15000});
   const adminHeaders2={authorization:`Bearer ${identities.tenant_admin.token}`,'accept-language':locale};
-  const registerPackagingId=(await apiJson('/v1/catalog/packaging?limit=1&offset=0',{headers:adminHeaders2})).body.items[0].id;
+  const registerPackagingId=(await apiJson('/v2/catalog/packaging?limit=1',{headers:adminHeaders2})).body.items[0].id;
   await page.locator('#registers').scrollIntoViewIfNeeded();
   // The packaging chooser is filled from the catalog once the session is verified.
   await page.waitForFunction((id)=>[...document.querySelectorAll('#reg-packaging option')].some((option)=>option.value===id)||!document.querySelector('#reg-packaging'),registerPackagingId,{timeout:15000}).catch(()=>{});
@@ -855,7 +971,7 @@ try{
   await page.getByTestId('reg-operator').selectOption({index:1});
   await recordEntry('operator-roles',{role:'importer'});
   await waitRows('operator-roles',1);
-  const operatorsApi=(await apiJson('/v1/economic-operators',{headers:adminHeaders2})).body.items;
+  const operatorsApi=(await apiJson('/v2/economic-operators',{headers:adminHeaders2})).body.items;
   assert.equal(operatorsApi.length,1);
   assert.deepEqual(operatorsApi[0].roles,['importer'],'the role recorded on the screen is the role the API holds');
   const operatorId=operatorsApi[0].id;
@@ -872,7 +988,7 @@ try{
   await recordEntry('markets',{withdrawnOn:'2026-12-10'});
   await waitRows('markets',2);
   assert.equal(await page.locator('[data-testid="reg-rows-markets"] tr[data-currency="superseded"]').count(),1,'the replaced entry stays and reads as replaced');
-  const marketsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items;
+  const marketsApi=(await apiJson(`/v2/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items;
   assert.equal(marketsApi.length,2);
   assert.equal(marketsApi.filter((row)=>row.supersedesId).length,1,'exactly one entry names the one it replaces');
   assert.equal(await page.locator('[data-testid="reg-rows-markets"]').getByText(/^(Edit|Delete|Edytuj|Usuń|Bearbeiten|Löschen)$/u).count(),0,'no edit or delete control');
@@ -894,8 +1010,11 @@ try{
 
   // 5. A change-log entry, both findings stated.
   await chooseRegister('change-log');
+  // The correction of the materials above may have written its own entries into this log: the entry recorded here must be one more than what is on the screen.
+  await page.waitForTimeout(500);
+  const changeLogBefore=await page.locator('[data-testid="reg-rows-change-log"] tbody tr').count();
   await recordEntry('change-log',{changedAt:'2026-12-02',changeKind:'design',changeDescription:'ACME lid geometry changed.',conformityMayBeAffected:'false',reassessmentRequired:'false'});
-  await waitRows('change-log',1);
+  await waitRows('change-log',changeLogBefore+1);
 
   // 6. Migrations 057 to 061. A format class and the derogation of a Member State: only the features of the chosen row are
   //    on the screen, the computed effect is read back and never typed. Then an assessment of substances of concern with
@@ -906,7 +1025,7 @@ try{
   assert.equal(await page.locator('#format-classifications-groupedForConveniencePurchase').count(),0,`registers (${locale}): a feature of another row is not asked for`);
   await recordEntry('format-classifications',{statedOn:'2026-12-03',wallThicknessMicrons:'15',requiredForHygiene:'true'});
   await waitRows('format-classifications',1);
-  const classesApi=(await apiJson(`/v1/packaging/${registerPackagingId}/format-classifications`,{headers:adminHeaders2})).body.items;
+  const classesApi=(await apiJson(`/v2/packaging/${registerPackagingId}/format-classifications`,{headers:adminHeaders2})).body.items;
   assert.equal(classesApi.length,1);
   assert.equal(classesApi[0].wallThicknessMicrons,15);
   assert.equal(classesApi[0].requiredForHygiene,true);
@@ -914,7 +1033,7 @@ try{
   await chooseRegister('format-derogations');
   await recordEntry('format-derogations',{countryCode:'DE',derogationKind:'art_25_4_micro_enterprise_allowance',annexVRow:'3',microEnterpriseOperatorId:operatorId,technicallyInfeasibleToAvoid:'true',inForceFrom:'2026-12-01'});
   await waitRows('format-derogations',1);
-  const derogationsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/format-derogations`,{headers:adminHeaders2})).body.items;
+  const derogationsApi=(await apiJson(`/v2/packaging/${registerPackagingId}/format-derogations`,{headers:adminHeaders2})).body.items;
   assert.equal(derogationsApi.length,1);
   assert.equal(derogationsApi[0].derogationEffect,'placing_on_market_permitted');
   assert.equal(derogationsApi[0].annexVRow,3);
@@ -926,13 +1045,13 @@ try{
   await page.getByTestId('reg-form-substance-entries').waitFor();
   await recordEntry('substance-entries',{substanceName:'ACME test substance',casNumber:'50-00-0',concentrationValue:'12',concentrationUnit:'mg/kg'});
   await waitRows('substance-entries',1);
-  const assessmentsApi=(await apiJson(`/v1/packaging/${registerPackagingId}/substances-assessments`,{headers:adminHeaders2})).body.items;
+  const assessmentsApi=(await apiJson(`/v2/packaging/${registerPackagingId}/substances-assessments`,{headers:adminHeaders2})).body.items;
   assert.equal(assessmentsApi.length,1);
   assert.equal(assessmentsApi[0].substances.length,1,'the substance named on the screen is on the assessment');
   assert.equal(assessmentsApi[0].substances[0].concentrationValue,12);
   await chooseRegister('beverage-bottle-fact');
   await recordEntry('beverage-bottle-fact',{singleUseBeverageBottle:'true'});
-  assert.equal((await apiJson(`/v1/packaging/${registerPackagingId}/beverage-bottle-fact`,{headers:adminHeaders2})).body.singleUseBeverageBottle,true);
+  assert.equal((await apiJson(`/v2/packaging/${registerPackagingId}/beverage-bottle-fact`,{headers:adminHeaders2})).body.singleUseBeverageBottle,true);
 
   // A refusal is explained at the form in the language of the screen, with the server's English left out.
   await chooseRegister('markets');
@@ -946,7 +1065,7 @@ try{
   assert.ok(refusedText.includes(registerCatalog.regErrTitle),`registers (${locale}): the refusal has a title in the language of the screen: ${refusedText}`);
   assert.ok(refusedText.includes(expectedRefusal),`registers (${locale}): the refusal is explained in the language of the screen: ${refusedText}`);
   assert.equal(await page.getByTestId('reg-problem').getAttribute('role'),'alert');
-  assert.equal((await apiJson(`/v1/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items.length,2,'the refused entry was not recorded');
+  assert.equal((await apiJson(`/v2/packaging/${registerPackagingId}/markets`,{headers:adminHeaders2})).body.items.length,2,'the refused entry was not recorded');
 
   // The role that may only read sees the entries and no way to record one.
   await page.getByTestId('sign-out').click();
@@ -999,6 +1118,8 @@ try{
       console.error(`TEARDOWN_WARNING step=${label} reason=${error.message}`);
     }finally{clearTimeout(timer);}
   };
+  clearInterval(assessorTimer);
+  await teardown('assessor',()=>assessor?.stop());
   await teardown('browser',()=>browser?.close());
   await teardown('vite',()=>vite?.close());
   await teardown('api',()=>apiServer&&new Promise((resolveClose)=>{apiServer.closeAllConnections?.();apiServer.close(resolveClose);}));

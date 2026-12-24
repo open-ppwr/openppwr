@@ -20,6 +20,7 @@ import { createPool, migrate, tokenHash } from '@openppwr/database';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
 import { runAssessments } from '../src/assessment-service.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -137,22 +138,25 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   tenantId = bootstrapped.tenantId;
   identities = bootstrapped.identities;
   identity = { tenantId, actorId: identities.compliance_manager.id, credentialHash: tokenHash(identities.compliance_manager.token) };
 
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'k1-duties-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
+  // Version 2 does not take `country`. The rules of this file read the market of a packaging (the legacy country counts as one), so the data
+  // is set the way a tenant updated from 1.4.0 holds it: the country the 1.4.0 file stated.
+  await database.admin.query('UPDATE packaging SET country = $2 WHERE tenant_id = $1', [tenantId, 'DE']);
 
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
-  const loaded = await fetch(`${baseUrl}/v1/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
+  const loaded = await fetch(`${baseUrl}/v2/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
   assert.equal(loaded.status, 201, JSON.stringify(await loaded.json()));
 });
 

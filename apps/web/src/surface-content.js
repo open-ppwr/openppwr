@@ -14,7 +14,7 @@
 //   facts are different on each one.
 //
 // Where a deployment fact genuinely has to be shown, it is read from the running build through
-// `/v1/version` and rendered as the build stamp, so the page and its source of truth are the same
+// `/v2/version` and rendered as the build stamp, so the page and its source of truth are the same
 // value and cannot drift apart. Where it cannot be read, nothing is claimed.
 //
 // This is enforced: `scripts/validation/copy-style-gate.mjs` fails on provider names, edge-access

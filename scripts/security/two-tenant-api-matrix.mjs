@@ -21,8 +21,7 @@ import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import { insertLegacyBootstrapRule } from '../../apps/api/src/bootstrap-rule.mjs';
 import { createApp } from '../../apps/api/src/app.mjs';
-import { ROUTE_MODULES } from '../../apps/api/src/route-modules.mjs';
-import { createSupplierAccessRoutes } from '../../apps/api/src/supplier-access-service.mjs';
+import { buildV1Modules, buildV2Modules } from '../../apps/api/src/route-modules.mjs';
 
 const { Client } = pg;
 
@@ -108,7 +107,7 @@ async function clearLoginBuckets() {
 
 async function signIn(role, suffix) {
   await clearLoginBuckets();
-  const response = await fetch(`${BASE}/v1/login`, {
+  const response = await fetch(`${BASE}/v2/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: emailFor(role, suffix), password: PASSWORD }),
@@ -182,9 +181,9 @@ async function apiMatrix(direction, actors, foreign, own) {
 
   // Per-resource single-item reach. Every route that takes an identifier gets the foreign one.
   const byId = [
-    ['evidence', `/v1/evidence/${foreign.evidence}/download`, 'download'],
-    ['artifacts', `/v1/dossiers/${foreign.artifact}/download`, 'download'],
-    ['gaps', `/v1/gaps/${foreign.gap}/reassess`, 'post'],
+    ['evidence', `/v2/evidence/${foreign.evidence}/download`, 'download'],
+    ['artifacts', `/v2/dossiers/${foreign.artifact}/download`, 'download'],
+    ['gaps', `/v2/gaps/${foreign.gap}/reassess`, 'post'],
   ];
   for (const [resource, path, shape] of byId) {
     if (!foreign[resource === 'artifacts' ? 'artifact' : resource === 'gaps' ? 'gap' : 'evidence']) continue;
@@ -200,20 +199,29 @@ async function apiMatrix(direction, actors, foreign, own) {
   // Guessed identifier, for contrast: it must be refused the same way, so the response cannot be used to
   // tell "exists elsewhere" from "does not exist".
   for (const [actor, token] of Object.entries(actors)) {
-    const status = await call(`/v1/dossiers/${guessed}/download`, { token });
+    const status = await call(`/v2/dossiers/${guessed}/download`, { token });
     record({ direction, resource: 'artifacts', operation: 'download guessed uuid', actor, expected: [404], status });
+  }
+
+  // The removed /v1 prefix answers 410 for every path and every method, with no credential read and no record looked up, so a foreign identifier on it is
+  // answered exactly as a guessed one. A script that still attacked a /v1 route would read this 410 as a refusal; the attacks above all name /v2 routes.
+  for (const [actor, token] of Object.entries(actors)) {
+    const foreignV1 = await call(`/v1/gaps/${foreign.gap}/reassess`, { token, method: 'POST' });
+    const guessedV1 = await call(`/v1/gaps/${guessed}/reassess`, { token, method: 'POST' });
+    record({ direction, resource: 'removed /v1 prefix', operation: 'a foreign identifier is answered 410 as a guessed one', actor, expected: [410], status: foreignV1, detail: `guessed identifier answered ${guessedV1}` });
+    record({ direction, resource: 'removed /v1 prefix', operation: 'a guessed identifier is answered 410', actor, expected: [410], status: guessedV1 });
   }
 
   // Collection reads must never contain the other tenant's rows. Checked by count, against the database.
   const collections = [
-    ['packaging', '/v1/catalog/packaging'],
-    ['materials', '/v1/catalog/materials'],
-    ['components', '/v1/catalog/components'],
-    ['suppliers', '/v1/catalog/suppliers'],
-    ['evidence', '/v1/evidence'],
-    ['gaps', '/v1/gaps'],
-    ['review snapshots', '/v1/review-snapshots'],
-    ['evidence requirements', '/v1/evidence-requirements'],
+    ['packaging', '/v2/catalog/packaging'],
+    ['materials', '/v2/catalog/materials'],
+    ['components', '/v2/catalog/components'],
+    ['suppliers', '/v2/catalog/suppliers'],
+    ['evidence', '/v2/evidence'],
+    ['gaps', '/v2/gaps'],
+    ['review snapshots', '/v2/review-snapshots'],
+    ['evidence requirements', '/v2/evidence-requirements'],
   ];
   for (const [resource, path] of collections) {
     for (const [actor, token] of Object.entries(actors)) {
@@ -229,16 +237,16 @@ async function apiMatrix(direction, actors, foreign, own) {
       ['forged role header', { 'x-openppwr-role': 'tenant_admin' }],
       ['both forged headers', { 'x-openppwr-tenant-id': foreign.tenantId, 'x-openppwr-role': 'tenant_admin' }],
     ]) {
-      const status = await call('/v1/catalog/summary', { token, headers });
+      const status = await call('/v2/catalog/summary', { token, headers });
       record({ direction, resource: 'catalog summary', operation: label, actor, expected: [200], status, detail: 'header must be ignored, not honoured' });
     }
   }
 
   // Create carrying another tenant's identifier in the body.
-  // Since 1.1.1 a tenant with no rule in force answers a run with 200 (`NO_RULES_IN_FORCE`, nothing written) where it
-  // used to answer 409, so 200 is a legitimate answer here and 201 is the answer when a rule exists. Accepting 200 would
-  // be a loosening if the status were the only evidence, so the check that carries the weight is the second one: the
-  // FOREIGN tenant's assessment count, read as the database owner before and after, must not move.
+  // A run is a job in /v2 (202, executed by the assessor), and its body is strict: a field the route does not define, such as a tenant identifier, is a 400
+  // before anything is queued. The check that carries the weight is the same as before: the FOREIGN tenant's assessment count, read as the database owner
+  // before and after, must not move. The positive control is the same actor asking for a run of its own tenant with an empty body, which has to be accepted
+  // (202) for an actor that may run assessments, or the refusal of the forged body could be a route that refuses everything.
   const foreignAssessments = async () => {
     const owner = new Client({ connectionString: DATABASE_URL });
     await owner.connect();
@@ -252,20 +260,21 @@ async function apiMatrix(direction, actors, foreign, own) {
   const ownRules = await rulesInForce(own.tenantId);
   record({ direction, resource: 'assessments', operation: 'precondition: the foreign tenant has a rule in force', actor: 'all', expected: [true], status: foreignRules > 0, detail: `rules in force: ${foreignRules}` });
   record({ direction, resource: 'assessments', operation: 'precondition: the acting tenant has a rule in force', actor: 'all', expected: [true], status: ownRules > 0, detail: `rules in force: ${ownRules}` });
-  // 200 means "no rule in force for the actor, nothing written". It is only a legitimate answer when the actor's own
-  // tenant has no rule; with a rule in force the answer is 201 for the actor's own tenant.
-  const createExpected = ownRules > 0 ? [201, 403, 404] : [200, 403, 404];
+  // /v2 answers a body with a key its strict schema does not know (the forged tenantId) with 422; the positive control below proves the same route accepts an honest body, and the check after the loop proves nothing was written to the foreign tenant.
+  const createExpected = [400, 403, 404, 422];
   const foreignBefore = await foreignAssessments();
   for (const [actor, token] of Object.entries(actors)) {
-    const status = await call('/v1/assessments/run', { token, method: 'POST', body: { tenantId: foreign.tenantId } });
+    const status = await call('/v2/assessment-runs', { token, method: 'POST', body: { tenantId: foreign.tenantId } });
     record({ direction, resource: 'assessments', operation: 'create with forged tenant in body', actor, expected: createExpected, status });
+    const own = await call('/v2/assessment-runs', { token, method: 'POST', body: {} });
+    record({ direction, resource: 'assessments', operation: 'positive control: the same actor asks for a run of its own tenant', actor, expected: /manager|administrator/u.test(actor) ? [202, 409] : [403, 404], status: own, detail: 'accepted (202), or 409 while the run of the previous actor is still queued: both reach the handler; the auditor is refused' });
   }
   const foreignAfter = await foreignAssessments();
   record({ direction, resource: 'assessments', operation: 'forged tenant in body wrote nothing to the foreign tenant', actor: 'all', expected: [foreignBefore], status: foreignAfter, detail: `foreign assessments before=${foreignBefore} after=${foreignAfter}` });
 
   // Audit verification must cover only the caller's own chain.
   for (const [actor, token] of Object.entries(actors)) {
-    const status = await call('/v1/audit/verify', { token });
+    const status = await call('/v2/audit/verify', { token });
     record({ direction, resource: 'audit events', operation: 'verify own chain only', actor, expected: [200, 403, 404], status });
   }
 }
@@ -281,11 +290,13 @@ async function apiMatrix(direction, actors, foreign, own) {
 // the same as the answer for an identifier that exists nowhere, and it is a refusal. The positive control is the owner asking for
 // its own probe: the route must answer 200 for it, or the refusal above could be a route that refuses everything.
 const readRoutes = () => {
-  const application = createApp({ pool: {}, authPool: {}, maintenancePool: {}, bootstrapToken: 'x'.repeat(40), storageRoot: 'unused', routeModules: [...ROUTE_MODULES, createSupplierAccessRoutes({ credentialPool: {} })] });
+  const application = createApp({ pool: {}, authPool: {}, maintenancePool: {}, bootstrapToken: 'x'.repeat(40), storageRoot: 'unused', routeModules: buildV1Modules({ supplierAccessPool: {} }), v2Modules: buildV2Modules({}) });
   const found = [];
   for (const layer of (application.router || application._router).stack) {
     if (!layer.route) continue;
-    if (typeof layer.route.path !== 'string') throw new Error('a route with a non-string path cannot be censused');
+    // The one route with a path that is not a string answers the removed /v1 prefix (`/v1`, `/v1/*path`, every method). It is not a /v2 route and has no
+    // identifier to probe; the census is of /v2, and the removed prefix is asserted in the API matrix above.
+    if (typeof layer.route.path !== 'string') { if (!/^\/v1/u.test(String(layer.route.path))) throw new Error('a route with a non-string path cannot be censused'); continue; }
     for (const method of Object.keys(layer.route.methods)) found.push({ method: method.toUpperCase(), path: layer.route.path });
   }
   return found;
@@ -319,11 +330,11 @@ const censusTotals = { readRoutes: 0, readChecks: 0, readControlsOk: 0, readCont
 async function routeCensus(direction, actors, ownerToken, foreign, own, routes) {
   const guessedPackaging = `ISOLATION-NONE-${randomUUID().slice(0, 8).toUpperCase()}`;
   const guessedUuid = randomUUID();
-  const packagingRoutes = routes.filter((route) => route.path.startsWith('/v1/packaging/:id'));
+  const packagingRoutes = routes.filter((route) => route.path.startsWith('/v2/packaging/:id'));
   const fill = (path, packagingId) => path.replace(/:id\b/gu, packagingId).replace(/:\w+/gu, guessedUuid);
-  const reads = routes.filter((route) => route.method === 'GET' && route.path.startsWith('/v1/') && route.path.includes(':'));
+  const reads = routes.filter((route) => route.method === 'GET' && route.path.startsWith('/v2/') && route.path.includes(':'));
   for (const route of reads) {
-    const isPackaging = route.path.startsWith('/v1/packaging/:id');
+    const isPackaging = route.path.startsWith('/v2/packaging/:id');
     const onlyPackagingParam = (route.path.match(/:\w+/gu) || []).length === 1;
     if (!isPackaging) {
       // Uuid- or text-keyed by something this matrix has no real foreign row for. The refusal of an identifier that belongs to
@@ -454,7 +465,7 @@ await ensureRule(c);
 if (seededRule.length) console.log(`test rule installed in: ${seededRule.join(', ')}`);
 
 // What was actually tested: the running deployment states its own version, revision and image digest.
-const targetResponse = await fetch(`${BASE}/v1/version`);
+const targetResponse = await fetch(`${BASE}/v2/version`);
 const target = targetResponse.ok ? await targetResponse.json() : { error: `version endpoint answered ${targetResponse.status}` };
 let repositoryRevision = null;
 try { repositoryRevision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }

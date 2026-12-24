@@ -42,7 +42,10 @@ export const WORKING_REPORT_MAX_PER_TENANT = 2;
 export const WORKING_REPORT_MAX_PER_ACCOUNT = 1;
 export const WORKING_REPORT_TOTAL_TIMEOUT_MS = 120_000;
 
-const FIELDS = new Set(['format', 'locale', 'packagingIds', 'ruleIds']);
+const FIELDS = new Set(['format', 'locale', 'packagingIds', 'ruleIds', 'subjectKinds', 'country']);
+// The subjects a report can be narrowed to. The report is a document about packagings, so the subjects it can list are the ones that have one:
+// a packaging, and a packaging on one market (its country opens the explanation of the result).
+export const WORKING_REPORT_SUBJECT_KINDS = Object.freeze(['packaging', 'packaging_market']);
 const CONTENT_TYPES = Object.freeze({ pdf: 'application/pdf', json: 'application/json; charset=utf-8', csv: 'text/csv; charset=utf-8' });
 
 function reportError(code, message, status = 400) { return Object.assign(new Error(message), { code, status }); }
@@ -83,7 +86,20 @@ export function readWorkingReportRequest(body, acceptLanguage) {
   const format = body.format ?? 'pdf';
   if (!WORKING_REPORT_FORMATS.includes(format)) throw reportError('WORKING_REPORT_FIELD_INVALID', 'Field "format" must be pdf, json or csv.');
   if (body.locale !== undefined && !WORKING_REPORT_LOCALES.includes(body.locale)) throw reportError('WORKING_REPORT_FIELD_INVALID', 'Field "locale" must be en, pl or de.');
-  return { format, locale: body.locale ?? requestLocale(acceptLanguage), packagingIds: identifierList(body, 'packagingIds'), ruleIds: identifierList(body, 'ruleIds') };
+  const request = { format, locale: body.locale ?? requestLocale(acceptLanguage), packagingIds: identifierList(body, 'packagingIds'), ruleIds: identifierList(body, 'ruleIds') };
+  // The subject filter is optional and absent from the request when it is not asked for: a report made without it is the report of 1.4.0.
+  if (body.subjectKinds !== undefined && body.subjectKinds !== null) {
+    const kinds = body.subjectKinds;
+    if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > WORKING_REPORT_SUBJECT_KINDS.length || kinds.some((kind) => !WORKING_REPORT_SUBJECT_KINDS.includes(kind))) {
+      throw reportError('WORKING_REPORT_FIELD_INVALID', `Field "subjectKinds" must be a list of: ${WORKING_REPORT_SUBJECT_KINDS.join(', ')}.`);
+    }
+    request.subjectKinds = [...new Set(kinds)].sort();
+  }
+  if (body.country !== undefined && body.country !== null) {
+    if (typeof body.country !== 'string' || !/^[A-Z]{2}$/u.test(body.country)) throw reportError('WORKING_REPORT_FIELD_INVALID', 'Field "country" must be a two-letter country code in capitals.');
+    request.country = body.country;
+  }
+  return request;
 }
 
 // ---- gathering --------------------------------------------------------------------------------------------------------------------
@@ -105,7 +121,7 @@ function reasonsFor(outcome, localized) {
   return reasonLines(outcome === 'FAIL' || outcome === 'UNKNOWN' ? (failed.length ? failed : localized) : localized);
 }
 
-export async function gatherWorkingReport(pool, identity, { locale, packagingIds, ruleIds, at = new Date(), now = () => Date.now(), timeoutMs = WORKING_REPORT_TOTAL_TIMEOUT_MS, batchSize = WORKING_REPORT_BATCH_SIZE, maxResultRows = WORKING_REPORT_MAX_RESULT_ROWS }) {
+export async function gatherWorkingReport(pool, identity, { locale, packagingIds, ruleIds, subjectKinds = ['packaging'], country = null, at = new Date(), now = () => Date.now(), timeoutMs = WORKING_REPORT_TOTAL_TIMEOUT_MS, batchSize = WORKING_REPORT_BATCH_SIZE, maxResultRows = WORKING_REPORT_MAX_RESULT_ROWS }) {
   const deadline = now() + timeoutMs;
   const ruleFilter = ruleIds ? new Set(ruleIds) : null;
   const today = dayOf(at.toISOString ? new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString() : at);
@@ -132,6 +148,10 @@ export async function gatherWorkingReport(pool, identity, { locale, packagingIds
     const rows = await withTenantTransaction(pool, identity, async (client) => {
       const parameters = [identity.tenantId, batch, ...(ruleFilter ? [[...ruleFilter]] : [])];
       const rulePart = (column) => (ruleFilter ? `AND ${column} = ANY($3::text[])` : '');
+      // The subject filter binds after the rule filter, so that the statements which do not use it keep their parameters.
+      const subjectParameters = [...parameters, subjectKinds, country];
+      const kindsAt = `$${subjectParameters.length - 1}::text[]`;
+      const countryPart = (alias) => `AND ($${subjectParameters.length}::text IS NULL OR ${alias}.subject->>'country' = $${subjectParameters.length}::text)`;
       return {
         packaging: (await client.query(
           `SELECT p.id, p.name, p.packaging_type, p.country, p.supplier_id, s.name AS supplier_name
@@ -139,17 +159,17 @@ export async function gatherWorkingReport(pool, identity, { locale, packagingIds
             WHERE p.tenant_id = $1 AND p.id = ANY($2::text[]) ORDER BY p.id`, [identity.tenantId, batch])).rows,
         results: (await client.query(
           `SELECT a.packaging_id, p.name AS packaging_name, a.rule_id, a.rule_version, a.evaluated_at, r.outcome, r.explanation, r.missing_inputs, r.missing_evidence,
-                  (a.input_snapshot->>'derived.heavyMetalsSumExceedsLimit') = 'true' AS metals_sum_exceeds_limit
+                  (a.input_snapshot->>'derived.heavyMetalsSumExceedsLimit') = 'true' AS metals_sum_exceeds_limit, a.subject_kind, a.subject->>'country' AS subject_country
              FROM assessments a
              JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
              LEFT JOIN packaging p ON p.tenant_id = a.tenant_id AND p.id = a.packaging_id
-            WHERE a.tenant_id = $1 AND a.packaging_id = ANY($2::text[]) ${rulePart('a.rule_id')}
+            WHERE a.tenant_id = $1 AND a.status IN ('completed', 'superseded') AND a.subject_kind = ANY(${kindsAt}) AND a.packaging_id = ANY($2::text[]) ${rulePart('a.rule_id')} ${countryPart('a')}
               AND NOT EXISTS (SELECT 1 FROM assessments later WHERE later.tenant_id = a.tenant_id AND later.supersedes_id = a.id)
-            ORDER BY a.packaging_id, a.rule_id, a.rule_version, a.id`, parameters)).rows,
+            ORDER BY a.packaging_id, a.rule_id, a.rule_version, a.subject->>'country', a.id`, subjectParameters)).rows,
         gaps: (await client.query(
           `SELECT g.id, g.packaging_id, g.rule_id, g.rule_version, g.status, g.owner_id, g.updated_at
-             FROM gaps g WHERE g.tenant_id = $1 AND g.packaging_id = ANY($2::text[]) AND g.status <> 'closed' ${rulePart('g.rule_id')}
-            ORDER BY g.packaging_id, g.rule_id, g.id`, parameters)).rows,
+             FROM gaps g WHERE g.tenant_id = $1 AND g.subject_kind = ANY(${kindsAt}) AND g.packaging_id = ANY($2::text[]) AND g.status <> 'closed' ${rulePart('g.rule_id')} ${countryPart('g')}
+            ORDER BY g.packaging_id, g.rule_id, g.subject->>'country', g.id`, subjectParameters)).rows,
         evidence: (await client.query(
           `SELECT ${MISSING_EVIDENCE_COLUMNS} FROM ${MISSING_EVIDENCE_FROM}
             WHERE r.tenant_id = $1 AND r.packaging_id = ANY($2::text[]) AND ${MISSING_EVIDENCE_WHERE} ${rulePart('r.rule_id')}
@@ -163,7 +183,7 @@ export async function gatherWorkingReport(pool, identity, { locale, packagingIds
       results.push({
         packagingId: row.packaging_id, packagingName: row.packaging_name, ruleId: row.rule_id, ruleVersion: row.rule_version,
         standing: standing.standing === 'in_force' ? 'in_force' : 'historical', standingReason: standing.reason, outcome: row.outcome, evaluatedAt: iso(row.evaluated_at),
-        explanation: reasonsFor(row.outcome, localized),
+        explanation: [...(row.subject_kind === 'packaging_market' ? [row.subject_country] : []), ...reasonsFor(row.outcome, localized)],
         missingInputs: localizedMissingInputs(row.missing_inputs, locale, { metalsSumExceedsLimit: row.metals_sum_exceeds_limit === true }),
         missingEvidence: Array.isArray(row.missing_evidence) ? row.missing_evidence : [],
       });
@@ -228,7 +248,7 @@ export async function makeWorkingReport(pool, identity, request, { at = new Date
 
 export function registerWorkingReportRoutes(app, deps) {
   const { express, pool, rateLimit, asyncRoute, requirePermission } = deps;
-  app.post('/v1/working-reports', rateLimit('workingReport'), express.json({ limit: '32kb' }), asyncRoute(async (request, response) => {
+  app.post('/v2/working-reports', rateLimit('workingReport'), express.json({ limit: '32kb' }), asyncRoute(async (request, response) => {
     // `read`, the permission of the results. A supplier account holds `read-own` only and is refused as an unknown resource is.
     requirePermission(request.identity, 'read');
     const wanted = readWorkingReportRequest(request.body, request.get('accept-language'));

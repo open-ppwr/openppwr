@@ -17,12 +17,15 @@ import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { importCatalog, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `composition-${randomUUID()}`);
 
 async function jsonRequest(path, options = {}) {
@@ -93,26 +96,38 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'composition-catalog' }, body: JSON.stringify(payload) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(emptySpaceRule) });
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  const imported = await importCatalog(client, payload, { key: 'composition-catalog' });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  // The rule of this file is of format 1 and reads the legacy column packaging_type, which a /v2 file no longer writes: set it as an updated tenant holds it.
+  for (const row of payload.packaging) await database.admin.query('UPDATE packaging SET packaging_type = $1 WHERE id = $2', [row.packagingType, row.id]);
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(emptySpaceRule) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 });
 
 after(async () => {
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
+  await assessor?.stop();
   await pool?.end();
   await database?.stop();
   await rm(storageRoot, { recursive: true, force: true });
 });
 
 async function outcomes() {
-  const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(run.response.status, 201, JSON.stringify(run.body));
-  return new Map(run.body.results.filter((result) => result.ruleId === 'EMPTY-SPACE').map((result) => [result.packagingId, result]));
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body));
+  // The /v2 result names the outcome; the trace of the check (the figure compared) is a stored fact of the result, read from the database.
+  const mine = run.body.results.filter((result) => result.ruleId === 'EMPTY-SPACE');
+  const entries = [];
+  for (const result of mine) {
+    const stored = await database.admin.query('SELECT explanation AS explanation FROM assessment_results WHERE assessment_id = $1', [result.id]);
+    entries.push([result.packagingId, { ...result, trace: stored.rows[0]?.explanation?.trace ?? stored.rows[0]?.explanation }]);
+  }
+  return new Map(entries);
 }
 
 test('volumes normalise to cubic centimetres and keep the unit the operator used', async () => {
@@ -175,9 +190,9 @@ test('the snapshot records the composition aggregates the ratio was computed fro
 
 test('a packaging cannot contain itself', async () => {
   const self = { ...payload, packaging: [packagingRow('PKG-SELF', { composition: [{ packagingId: 'PKG-SELF', quantity: 1 }] })] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `self-${randomUUID()}` }, body: JSON.stringify(self) });
+  const rejected = await importCatalog(client, self, { key: `self-${randomUUID()}` });
   assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'COMPOSITION_SELF_REFERENCE'), true);
+  assert.equal(rejected.body.errors.some((item) => item.code === 'COMPOSITION_SELF_REFERENCE'), true);
 });
 
 test('a longer cycle is refused by the database, and the operator is told which edge cannot exist', async () => {
@@ -192,9 +207,10 @@ test('a longer cycle is refused by the database, and the operator is told which 
       packagingRow('PKG-C2', { composition: [{ packagingId: 'PKG-C1', quantity: 1 }] }),
     ],
   };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `cycle-${randomUUID()}` }, body: JSON.stringify(cycle) });
-  assert.equal(rejected.response.status, 422, JSON.stringify(rejected.body));
-  assert.equal(rejected.body.error.code, 'COMPOSITION_CYCLE');
+  const rejected = await importCatalog(client, cycle, { key: `cycle-${randomUUID()}` });
+  assert.equal(rejected.status, 422, JSON.stringify(rejected.body));
+  assert.equal(rejected.body.error.code, 'IMPORT_REJECTED');
+  assert.equal(rejected.body.errors.some((item) => item.code === 'COMPOSITION_CYCLE'), true, JSON.stringify(rejected.body.errors));
 
   // The whole import is one transaction, so a refused edge takes the packaging rows with it.
   const stored = await database.admin.query("SELECT 1 FROM packaging WHERE id IN ('PKG-C1','PKG-C2')");
@@ -207,22 +223,22 @@ test('nesting deeper than eight levels is refused', async () => {
   const chain = Array.from({ length: 10 }, (_, index) => packagingRow(`PKG-D${index}`, {
     composition: index < 9 ? [{ packagingId: `PKG-D${index + 1}`, quantity: 1 }] : undefined,
   }));
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `depth-${randomUUID()}` }, body: JSON.stringify({ ...payload, packaging: chain }) });
-  assert.equal(rejected.response.status, 422);
-  assert.equal(rejected.body.error.code, 'COMPOSITION_CYCLE');
-  assert.match(rejected.body.error.message ?? '', /deeper than 8|nie|contain/iu);
+  const rejected = await importCatalog(client, { ...payload, packaging: chain }, { key: `depth-${randomUUID()}` });
+  assert.equal(rejected.status, 422);
+  assert.equal(rejected.body.error.code, 'IMPORT_REJECTED');
+  assert.equal(rejected.body.errors.some((item) => item.code === 'COMPOSITION_CYCLE'), true, JSON.stringify(rejected.body.errors));
 });
 
 test('a composition child that does not exist is refused on shape', async () => {
   const orphan = { ...payload, packaging: [packagingRow('PKG-ORPHAN', { composition: [{ packagingId: 'PKG-NOWHERE', quantity: 2 }] })] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `orphan-${randomUUID()}` }, body: JSON.stringify(orphan) });
+  const rejected = await importCatalog(client, orphan, { key: `orphan-${randomUUID()}` });
   assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'COMPOSITION_CHILD_UNKNOWN'), true);
+  assert.equal(rejected.body.errors.some((item) => item.code === 'COMPOSITION_CHILD_UNKNOWN'), true);
 });
 
 test('a fractional quantity is refused: half a box is not a packaging relation', async () => {
   const fractional = { ...payload, packaging: [packagingRow('PKG-FRACTION', { composition: [{ packagingId: 'PKG-UNIT', quantity: 2.5 }] })] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `fraction-${randomUUID()}` }, body: JSON.stringify(fractional) });
+  const rejected = await importCatalog(client, fractional, { key: `fraction-${randomUUID()}` });
   assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'COMPOSITION_QUANTITY_INVALID'), true);
+  assert.equal(rejected.body.errors.some((item) => item.code === 'COMPOSITION_QUANTITY_INVALID'), true);
 });

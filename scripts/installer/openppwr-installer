@@ -26,6 +26,12 @@ compose(){
 # healthy while serving nothing. Recreating the sidecars after every such operation re-attaches them. No-op without the overlay.
 # The set is read from the rendered overlay, so a host that carries only the api/web sidecars and one that also carries the
 # clamd sidecars (openppwr-clamd-tls shares clamav, openppwr-clamd-client shares worker) are both handled.
+# The background assessor exists from 2.0.0 on. A rollback puts the previous release's compose file back under THIS installer, and a service
+# that file does not define must not be named: `compose up` would refuse the whole command. Empty when the compose file in use lacks it.
+with_assessor(){ if compose config --services 2>/dev/null | grep -qx assessor; then printf 'assessor'; fi; }
+# The verifier (the second service of 2.0.0 that checks the assessor's results independently) follows the same rule: named only when the compose file
+# in use defines it, so a rollback to a release without it never asks `compose` for a service that file lacks.
+with_verifier(){ if compose config --services 2>/dev/null | grep -qx verifier; then printf 'verifier'; fi; }
 tls_sidecars(){
   [ -f "$TLS_OVERLAY" ] || return 0
   sidecars=$(compose config --services | grep -E '^openppwr-(api-tls|web-tls|clamd-tls|clamd-client)$' | tr '
@@ -376,7 +382,7 @@ verify_archive(){
 # The validator checked only syntax and checksums, so nobody noticed. The validator now
 # generates the file and checks that every line is a comment or a KEY=value assignment.
 write_env_file(){
-  target="$1"; image="$2"; db="$3"; runtime="$4"; bootstrap="$5"; auth="$6"; maintenance="$7"; worker_db="$8"; worker_token="${9:-UNCONFIGURED}"; host_map="${10:-}"; compose_project="${11:-openppwr-community}"; demo_password="${12:-}"; demo_email_domain="${13:-}"; rotation="${14:-}"; supplier_access="${15:-}"
+  target="$1"; image="$2"; db="$3"; runtime="$4"; bootstrap="$5"; auth="$6"; maintenance="$7"; worker_db="$8"; worker_token="${9:-UNCONFIGURED}"; host_map="${10:-}"; compose_project="${11:-openppwr-community}"; demo_password="${12:-}"; demo_email_domain="${13:-}"; rotation="${14:-}"; supplier_access="${15:-}"; staff_access="${16:-}"; assessor="${17:-}"; verifier="${18:-}"
   {
     printf '# For this OpenPPWR deployment only. Do not share it and do not commit it.\n'
     printf 'OPENPPWR_COMPOSE_PROJECT=%s\n' "$compose_project"
@@ -396,6 +402,15 @@ write_env_file(){
     # Supplier accounts (migration 075): a principal of its own, so that the rotation principal keeps exactly one
     # function. Written unconditionally for the same reason as rotation; EXECUTE is not authority by itself.
     printf '# Creates, blocks and renews supplier accounts. Holds EXECUTE on those three functions and nothing else.\nOPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=%s\n' "$supplier_access"
+    # Staff accounts (migration 098): the named accounts of the people who work in the product, again a principal of its
+    # own. Written unconditionally for the same reason as rotation; an empty value retires the role and closes the routes.
+    printf '# Creates, blocks and renews named staff accounts. Holds EXECUTE on those three functions and nothing else.\nOPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD=%s\n' "$staff_access"
+    # The background assessor (migration 099): the principal of the service that works through assessment and review-freeze
+    # runs. Written unconditionally; an empty value retires the role and a requested run then stays queued.
+    printf '# Claims and works through queued assessment and review-freeze runs. The assessor service connects with it.\nOPENPPWR_ASSESSOR_DATABASE_PASSWORD=%s\n' "$assessor"
+    # The verifier (migration 115): the principal of the service that recomputes every chunk the assessor proposed and only then confirms it. A
+    # principal of its own with a password of its own: a service that held the assessor's password could forge a proposal AND confirm it.
+    printf '# Recomputes and confirms the results the assessor proposed. The verifier service connects with it; no other service may hold it.\nOPENPPWR_VERIFIER_DATABASE_PASSWORD=%s\n' "$verifier"
     if [ -n "$auth" ]; then
       # The demonstration profile has to switch itself on. Without this line the installer wrote the
       # privileged passwords and the API then refused to start with the URLs it had just been given.
@@ -502,7 +517,7 @@ configure(){
     demo_email_domain="${OPENPPWR_DEMO_EMAIL_DOMAIN:-$existing_demo_email_domain}"
     # bootstrap-acme hashes whatever this value is *once*, into demo_users, and there is no re-bootstrap
     # path to re-hash it later. A reconfigure that changed it after bootstrap already ran would make
-    # /v1/demo/accounts advertise a password /v1/login no longer accepts — the accounts would still exist,
+    # /v2/demo/accounts advertise a password /v2/login no longer accepts — the accounts would still exist,
     # signed in with the *original* password, silently. This divergence is one the persistence fix above made
     # reachable rather than one that existed before: nothing previously persisted long enough for a later
     # reconfigure to disagree with it. Refused rather than silently accepted.
@@ -539,7 +554,7 @@ configure(){
     # re-exporting the same override could silently resolve to a *different* deployment's containers.
     compose_project="${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}"
   fi
-  runtime=$(secret); bootstrap=$(secret); worker_db=$(secret); rotation=$(secret); supplier_access=$(secret)
+  runtime=$(secret); bootstrap=$(secret); worker_db=$(secret); rotation=$(secret); supplier_access=$(secret); staff_access=$(secret); assessor=$(secret); verifier=$(secret)
   # The privileged credentials exist only for the demonstration profile. A deployment holding real data
   # neither generates nor loads them: separated grants in the database achieve nothing if both credentials
   # sit in the long-running API process.
@@ -554,7 +569,7 @@ configure(){
   fi
   pending="$ENV_FILE.pending.$$"
   trap 'rm -f "$pending"' 0 1 2 15
-  write_env_file "$pending" "$image" "$db" "$runtime" "$bootstrap" "$auth" "$maintenance" "$worker_db" "$worker_token" "$host_map" "$compose_project" "$demo_password" "$demo_email_domain" "$rotation" "$supplier_access"
+  write_env_file "$pending" "$image" "$db" "$runtime" "$bootstrap" "$auth" "$maintenance" "$worker_db" "$worker_token" "$host_map" "$compose_project" "$demo_password" "$demo_email_domain" "$rotation" "$supplier_access" "$staff_access" "$assessor" "$verifier"
   chmod 0600 "$pending"; chown root:root "$pending"
 
   transitioning=false
@@ -582,14 +597,14 @@ configure(){
       printf 'demo-to-production\n' > "$transition_marker"
       chmod 0600 "$transition_marker"
     fi
-    compose stop api worker
+    compose stop api worker $(with_assessor) $(with_verifier)
     mv -f "$pending" "$ENV_FILE"
     compose up -d postgres clamav
     compose run --rm migrate
     retired=$(compose exec -T postgres psql -U openppwr_migrator -d openppwr -Atqc \
       "SELECT count(*) FROM pg_roles WHERE rolname IN ('openppwr_auth','openppwr_maintenance') AND (rolcanlogin OR rolpassword IS NOT NULL)")
     [ "$retired" = 0 ] || fail 'production transition did not retire privileged database roles; API remains stopped' 43
-    compose up -d api web
+    compose up -d api $(with_assessor) $(with_verifier) web
     if ! grep -q '^OPENPPWR_WORKER_TOKEN=UNCONFIGURED$' "$ENV_FILE"; then compose up -d worker; fi
     tls_sidecars
     [ -n "$(compose ps --status running -q api)" ] || fail 'production API did not restart; privileged roles are retired' 44
@@ -606,7 +621,7 @@ configure(){
 
 start(){
   need_root; [ -f "$ENV_FILE" ] || fail 'run configure first' 50
-  compose up -d postgres clamav migrate api web
+  compose up -d postgres clamav migrate api $(with_assessor) $(with_verifier) web
   # The worker is excluded before bootstrap because it has no token yet. Once bootstrap has
   # configured one, start must bring it back too: after `uninstall` followed by `start` the
   # worker would otherwise stay down and `verify` would fail on an already-bootstrapped
@@ -633,11 +648,11 @@ start(){
 #
 # $1 slug, $2 name, $3 disclaimer, $4 seed demonstration data (true/false).
 # Records the digest of the image this deployment actually runs, into the environment file that
-# `/v1/version` reads.
+# `/v2/version` reads.
 #
 # It used to live inside `upgrade` and nowhere else, so a deployment reported `imageDigest: unknown`
 # from installation until somebody upgraded it -- and a first install is the common case for a
-# self-hoster, while /v1/version is the first thing they would check to confirm what is running. The
+# self-hoster, while /v2/version is the first thing they would check to confirm what is running. The
 # original defect was that this field reported a stale digest; the fix was applied to one of the two
 # paths that set the image, which left the other reporting nothing at all.
 #
@@ -652,6 +667,19 @@ record_image_digest(){
   sed -i '/^OPENPPWR_IMAGE_DIGEST=/d' "$ENV_FILE"
   [ -n "$record_digest" ] || return 0
   printf '# Digest of the image this deployment runs. Refreshed by configure and by every upgrade.\nOPENPPWR_IMAGE_DIGEST=%s\n' "$record_digest" >> "$ENV_FILE"
+}
+
+# Which generation of the HTTP interface the server on this port speaks: 2 when it answers `GET /v2/version`,
+# 1 otherwise. Chosen from the running server and not fixed in the script, because this installer also
+# talks to a deployment that still runs 1.4.0 (a rollback, or an `upgrade` that has not switched yet), and
+# 1.4.0 knows only `/v1` while 2.0.0 answers every `/v1` route with 410. A server that does not answer at
+# all is reported as 1, the older shape, and the request that follows fails with its own message.
+api_generation(){
+  generation_code=$(curl --silent --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/v2/version" 2>/dev/null || true)
+  case $generation_code in
+    200) printf '2\n';;
+    *) printf '1\n';;
+  esac
 }
 
 bootstrap_tenant(){
@@ -686,7 +714,8 @@ bootstrap_tenant(){
     pending="$response.partial"
     rm -f "$pending"
     request=$(printf '{"slug":"%s","name":"%s","disclaimer":"%s"}' "$slug" "$tenant_name" "$tenant_disclaimer")
-    if ! curl --fail --silent --show-error --max-time 30 -H 'content-type: application/json' -H "x-openppwr-bootstrap-token: $bootstrap" --data "$request" "http://127.0.0.1:$port/v1/bootstrap" > "$pending"; then
+    bootstrap_generation=$(api_generation "$port")
+    if ! curl_secret_header x-openppwr-bootstrap-token "$bootstrap" --fail --silent --show-error --max-time 30 -H 'content-type: application/json' --data "$request" "http://127.0.0.1:$port/v$bootstrap_generation/bootstrap" > "$pending"; then
       rm -f "$pending"
       [ -s "$response" ] || fail 'bootstrap request failed and no previous identities exist; if the tenant already exists its tokens cannot be recovered and the database must be reset' 62
       fail 'bootstrap request failed; previous identities were preserved' 62
@@ -788,18 +817,61 @@ seed_demonstration(){
   # --data-binary, not --data: the latter strips newlines, which changes the bytes being imported.
   # The credential travels in a header on a loopback request and is never written to a file or an argument
   # this script keeps.
-  if curl --fail --silent --show-error --max-time 60 -o /dev/null \
-      -H "Authorization: Bearer $editor" -H 'content-type: application/json' -H 'idempotency-key: openppwr-bootstrap-acme-catalogue' \
-      --data-binary "@$sample" "http://127.0.0.1:$port/v1/imports"; then
-    printf 'BOOTSTRAP_SEED_PASS dataset=acme-import-valid.json route=/v1/imports audited=true\n'
+  # 2.0.0 has one import, `POST /v2/imports?kind=&mode=`; the sample is a master-data file and is applied, not
+  # only validated. 1.4.0 has `POST /v1/imports` and nothing else.
+  if [ "$(api_generation "$port")" = 2 ]; then
+    import_route='/v2/imports?kind=master-data&mode=apply'
+  else
+    import_route='/v1/imports'
+  fi
+  if curl_secret_header Authorization "Bearer $editor" --fail --silent --show-error --max-time 60 -o /dev/null \
+      -H 'content-type: application/json' -H 'idempotency-key: openppwr-bootstrap-acme-catalogue' \
+      --data-binary "@$sample" "http://127.0.0.1:$port$import_route"; then
+    printf 'BOOTSTRAP_SEED_PASS dataset=acme-import-valid.json route=%s audited=true\n' "${import_route%%\?*}"
     rm -f "$sample"
     unset editor
+    # 2.0.0 installs no rule, and a run with no rule in force is refused (NO_RULES_IN_FORCE). The demonstration needs the one rule of its guide
+    # before the evidence requirements exist, so it is loaded here, as the administrator, through the route an operator uses.
+    if [ "$(api_generation "$port")" = 2 ] && ! seed_guide_rule "$port" "$image"; then
+      return 0
+    fi
     seed_review_readiness "$port" "$image"
     return 0
   fi
   printf 'BOOTSTRAP_WARN demonstration_data=not_seeded reason=import_refused repair=import-through-the-interface\n' >&2
   rm -f "$sample"
   unset editor
+}
+
+# Loads the rule of the guided demonstration (OPENPPWR-DEMO-GUIDE, format 2) into the tenant, as `tenant_admin`, from the file the web service of this
+# deployment serves for download. The rule is what makes the starting state the walkthrough promises: with the ACME catalogue it gives 20 passes,
+# 1 failure, 1 unknown and 10 not applicable, that is two gaps (a recycled share below 30 %, and a packaging whose share cannot be worked out).
+# Loading it also creates the per-supplier evidence requirements, which is why it comes before the evidence step. Returns 1, after a warning
+# that names the repair, when it cannot be loaded; the catalogue stays and the walkthrough starts from loading the rule by hand.
+seed_guide_rule(){
+  guide_port="$1"; guide_image="$2"
+  guide_admin=$(seed_token "$guide_image" tenant_admin || true)
+  if [ -z "$guide_admin" ]; then
+    printf 'BOOTSTRAP_WARN demonstration_state=catalogue_only reason=no_tenant_admin_identity repair=load-the-guide-rule-from-the-workbench\n' >&2
+    return 1
+  fi
+  guide_file="$STATE_DIR/demonstration-guide-rule-package.json"
+  if ! curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$guide_port/rule-packages/demonstration-guide-rule-package.json" -o "$guide_file"; then
+    rm -f "$guide_file"; unset guide_admin
+    printf 'BOOTSTRAP_WARN demonstration_state=catalogue_only reason=guide_rule_not_served repair=load-the-guide-rule-from-the-workbench\n' >&2
+    return 1
+  fi
+  chmod 0600 "$guide_file"
+  if curl_secret_header Authorization "Bearer $guide_admin" --fail --silent --show-error --max-time 60 -o /dev/null < /dev/null \
+      -H 'content-type: application/json' \
+      --data-binary "@$guide_file" "http://127.0.0.1:$guide_port/v2/rule-packages"; then
+    rm -f "$guide_file"; unset guide_admin
+    printf 'BOOTSTRAP_SEED_RULE package=openppwr-demonstration-guide route=/v2/rule-packages audited=true\n'
+    return 0
+  fi
+  rm -f "$guide_file"; unset guide_admin
+  printf 'BOOTSTRAP_WARN demonstration_state=catalogue_only reason=guide_rule_refused repair=load-the-guide-rule-from-the-workbench\n' >&2
+  return 1
 }
 
 # Reads one identity's bearer token out of the bootstrap response and writes it to stdout.
@@ -810,6 +882,20 @@ seed_demonstration(){
 # token leaves on stdout, into a shell variable: never a process argument, never a file this script leaves
 # behind, never the terminal. The role name in the `-e` script is a literal from this file, never a value
 # read back from the API.
+# curl with ONE header whose value is a credential (a bearer token, the bootstrap token). The value must never be an argument of curl: arguments are
+# visible to every local user in `ps` and /proc/<pid>/cmdline for as long as the call runs. The header goes through a file of mode 0600 (curl reads
+# `-H @file`), created before the call and removed after it, on every path. Usage: curl_secret_header <header-name> <value> <curl arguments...>
+curl_secret_header(){
+  csh_name=$1; csh_value=$2; shift 2
+  csh_file=$(umask 077; mktemp "${STATE_DIR:-/tmp}/.header.XXXXXX") || return 1
+  chmod 0600 "$csh_file"
+  printf '%s: %s\n' "$csh_name" "$csh_value" > "$csh_file"
+  csh_code=0
+  curl -H "@$csh_file" "$@" || csh_code=$?
+  rm -f "$csh_file"
+  return "$csh_code"
+}
+
 seed_token(){
   docker run --rm --user 0:0 --network none --entrypoint /nodejs/bin/node -v "$STATE_DIR:/state:ro" "$1" \
     -e "const x=require('/state/acme-bootstrap.json');const i=(x.identities||{})['$2'];process.stdout.write(i&&i.token?i.token:'')"
@@ -873,6 +959,7 @@ seed_review_readiness(){
     printf 'BOOTSTRAP_WARN demonstration_state=catalogue_only reason=work_directory_unavailable repair=work-through-the-ACME-walkthrough-from-the-evidence-step\n' >&2
     return 0
   fi
+  seed_generation=$(api_generation "$seed_port")
   seed_contributor=$(seed_token "$seed_image" evidence_contributor || true)
   seed_reviewer=$(seed_token "$seed_image" evidence_reviewer || true)
   seed_manager=$(seed_token "$seed_image" compliance_manager || true)
@@ -882,12 +969,12 @@ seed_review_readiness(){
 
   # The requirements the import derived, and the evidence this tenant already holds. Both read with the
   # contributor credential, which holds `read` as well as `evidence:upload`.
-  if ! curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $seed_contributor" \
-      "$seed_api/v1/evidence-requirements" -o "$seed_work/requirements.json"; then
+  if ! curl_secret_header Authorization "Bearer $seed_contributor" --fail --silent --show-error --max-time 30 \
+      "$seed_api/v$seed_generation/evidence-requirements?limit=500" -o "$seed_work/requirements.json"; then
     seed_abandon requirements_unreadable; return 0
   fi
-  if ! curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $seed_contributor" \
-      "$seed_api/v1/evidence" -o "$seed_work/evidence-before.json"; then
+  if ! curl_secret_header Authorization "Bearer $seed_contributor" --fail --silent --show-error --max-time 30 \
+      "$seed_api/v$seed_generation/evidence?limit=500" -o "$seed_work/evidence-before.json"; then
     seed_abandon evidence_unreadable; return 0
   fi
   # One requirement per supplier is enough, and that is a property of the rule rather than a shortcut: an
@@ -928,11 +1015,11 @@ seed_review_readiness(){
       printf '%s\n' 'and nothing in it may be used or presented as a compliance document.'
     } > "$seed_file"
     chmod 0600 "$seed_file"
-    if ! curl --fail --silent --show-error --max-time 60 < /dev/null \
-        -H "Authorization: Bearer $seed_contributor" \
+    if ! curl_secret_header Authorization "Bearer $seed_contributor" --fail --silent --show-error --max-time 60 < /dev/null \
+        \
         -F "requirementId=$seed_requirement" -F "supplierId=$seed_supplier" -F "evidenceType=$seed_type" \
         -F "file=@$seed_file;type=text/plain" \
-        "$seed_api/v1/evidence" -o "$seed_work/upload.json"; then
+        "$seed_api/v$seed_generation/evidence" -o "$seed_work/upload.json"; then
       rm -f "$seed_file"
       seed_abandon evidence_upload_refused; return 0
     fi
@@ -956,8 +1043,8 @@ seed_review_readiness(){
   seed_scan=waiting
   seed_attempt=0
   while [ "$seed_attempt" -lt 60 ]; do
-    if curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $seed_contributor" \
-        "$seed_api/v1/evidence" -o "$seed_work/evidence-now.json"; then
+    if curl_secret_header Authorization "Bearer $seed_contributor" --fail --silent --show-error --max-time 30 \
+        "$seed_api/v$seed_generation/evidence?limit=500" -o "$seed_work/evidence-now.json"; then
       seed_scan=$(seed_read "$seed_image" "$seed_work" \
         "(()=>{const want=read('wanted.txt').split('\n').filter(Boolean);const by=new Map(((json('evidence-now.json').items)||[]).map((e)=>[e.id,e.scan_status]));if(want.some((id)=>by.get(id)==='infected'))return 'infected';return want.length&&want.every((id)=>by.get(id)==='clean')?'clean':'waiting';})()" || true)
       case "$seed_scan" in
@@ -979,9 +1066,9 @@ seed_review_readiness(){
   seed_accepted=0
   while IFS= read -r seed_id; do
     [ -n "$seed_id" ] || continue
-    if ! curl --fail --silent --show-error --max-time 30 -o /dev/null < /dev/null \
-        -H "Authorization: Bearer $seed_reviewer" -H 'content-type: application/json' \
-        --data '{"decision":"accepted"}' "$seed_api/v1/evidence/$seed_id/review"; then
+    if ! curl_secret_header Authorization "Bearer $seed_reviewer" --fail --silent --show-error --max-time 30 -o /dev/null < /dev/null \
+        -H 'content-type: application/json' \
+        --data '{"decision":"accepted"}' "$seed_api/v$seed_generation/evidence/$seed_id/review"; then
       seed_abandon evidence_review_refused; return 0
     fi
     seed_accepted=$((seed_accepted + 1))
@@ -991,25 +1078,52 @@ seed_review_readiness(){
   # The assessment, run once over the whole catalogue. Skipped when this attempt changed nothing and a
   # previous one already produced assessments, so a re-run replays rather than writing a second generation of
   # superseding records.
-  if ! curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $seed_manager" \
-      "$seed_api/v1/assessments?limit=1" -o "$seed_work/assessments.json"; then
+  if ! curl_secret_header Authorization "Bearer $seed_manager" --fail --silent --show-error --max-time 60 \
+      "$seed_api/v$seed_generation/assessments?limit=1" -o "$seed_work/assessments.json"; then
     seed_abandon assessments_unreadable; return 0
   fi
   seed_existing_assessments=$(seed_read "$seed_image" "$seed_work" "(((json('assessments.json').items)||[]).length)" || true)
   if [ "$seed_changed" = 1 ] || [ "${seed_existing_assessments:-0}" = 0 ]; then
-    if ! curl --fail --silent --show-error --max-time 300 < /dev/null \
-        -H "Authorization: Bearer $seed_manager" -H 'content-type: application/json' \
-        --data '{}' "$seed_api/v1/assessments/run" -o "$seed_work/assessment.json"; then
-      seed_abandon assessment_refused; return 0
+    if [ "$seed_generation" = 2 ]; then
+      # 2.0.0 queues the run and the assessor executes it, so the answer is a run to wait for, not a result.
+      # The wait has a deadline, because a run that never starts (no assessor) must end in a reported refusal.
+      if ! curl_secret_header Authorization "Bearer $seed_manager" --fail --silent --show-error --max-time 60 < /dev/null \
+          -H 'content-type: application/json' \
+          --data '{"kind":"full"}' "$seed_api/v2/assessment-runs" -o "$seed_work/assessment.json"; then
+        seed_abandon assessment_refused; return 0
+      fi
+      seed_run=$(seed_read "$seed_image" "$seed_work" "json('assessment.json').id||''" || true)
+      [ -n "$seed_run" ] || { seed_abandon assessment_unidentified; return 0; }
+      seed_attempt=0; seed_run_state=waiting
+      while [ "$seed_attempt" -lt 60 ]; do
+        if curl_secret_header Authorization "Bearer $seed_manager" --fail --silent --show-error --max-time 30 \
+            "$seed_api/v2/assessment-runs/$seed_run" -o "$seed_work/assessment.json"; then
+          seed_run_state=$(seed_read "$seed_image" "$seed_work" "json('assessment.json').status||'waiting'" || true)
+          case "$seed_run_state" in succeeded|failed|cancelled) break;; esac
+        fi
+        seed_attempt=$((seed_attempt + 1))
+        sleep 5
+      done
+      if [ "$seed_run_state" != succeeded ]; then
+        seed_abandon "assessment_run_not_succeeded_after_300s_state_$seed_run_state"; return 0
+      fi
+      seed_outcomes=$(seed_read "$seed_image" "$seed_work" \
+        "['PASS','FAIL','UNKNOWN','NOT_APPLICABLE'].map((k)=>k+':'+(((json('assessment.json').outcomeCounts)||{})[k]||0)).join(',')" || true)
+    else
+      if ! curl_secret_header Authorization "Bearer $seed_manager" --fail --silent --show-error --max-time 300 < /dev/null \
+          -H 'content-type: application/json' \
+          --data '{}' "$seed_api/v1/assessments/run" -o "$seed_work/assessment.json"; then
+        seed_abandon assessment_refused; return 0
+      fi
+      seed_outcomes=$(seed_read "$seed_image" "$seed_work" \
+        "['PASS','FAIL','UNKNOWN','NOT_APPLICABLE'].map((k)=>k+':'+(((json('assessment.json').outcomes)||{})[k]||0)).join(',')" || true)
     fi
-    seed_outcomes=$(seed_read "$seed_image" "$seed_work" \
-      "['PASS','FAIL','UNKNOWN','NOT_APPLICABLE'].map((k)=>k+':'+(((json('assessment.json').outcomes)||{})[k]||0)).join(',')" || true)
   else
     seed_outcomes=replayed
   fi
 
-  if ! curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $seed_manager" \
-      "$seed_api/v1/gaps?limit=500" -o "$seed_work/gaps.json"; then
+  if ! curl_secret_header Authorization "Bearer $seed_manager" --fail --silent --show-error --max-time 60 \
+      "$seed_api/v$seed_generation/gaps?limit=500" -o "$seed_work/gaps.json"; then
     seed_abandon gaps_unreadable; return 0
   fi
   seed_open=$(seed_read "$seed_image" "$seed_work" "(((json('gaps.json').items)||[]).filter((g)=>g.status!=='closed').length)" || true)
@@ -1041,7 +1155,23 @@ verify(){
     sleep 2
   done
   [ "$worker_health" = healthy ] || fail 'worker did not become healthy; inspect worker logs' 71
-  printf 'VERIFY_PASS web=healthy database=ready worker=healthy\n'
+  # The assessor and the verifier exist from 2.0.0 on; a compose file without them is a release that has none to check. A run that is requested
+  # while either is down waits for ever, so a deployment where one is not healthy is not a verified deployment.
+  extra=''
+  for service in assessor verifier; do
+    compose config --services 2>/dev/null | grep -qx "$service" || continue
+    service_id=$(compose ps -q "$service")
+    [ -n "$service_id" ] || fail "$service is not running; run: openppwr-installer start" 71
+    service_health=''
+    for attempt in $(seq 1 30); do
+      service_health=$(docker inspect -f '{{.State.Health.Status}}' "$service_id")
+      [ "$service_health" = healthy ] && break
+      sleep 2
+    done
+    [ "$service_health" = healthy ] || fail "$service did not become healthy; inspect its logs" 71
+    extra="$extra $service=healthy"
+  done
+  printf 'VERIFY_PASS web=healthy database=ready worker=healthy%s\n' "$extra"
 }
 
 # Generates the backup key pair, or adopts one this operator already holds, and proves the pair actually
@@ -1140,6 +1270,23 @@ backup_key(){
   fi
 }
 
+# The evidence volume is read and written through a container, not through its mount point on the host: the mount point is a path of the
+# Docker host's file system, which is not the file system of the machine this script runs on whenever Docker runs in a VM (Docker Desktop),
+# and a path the script composes from the volume name is a path it then deletes below. The helper is the image of the database service,
+# which is already on the host and has tar and busybox; it has no network and only this one volume.
+evidence_helper_image(){
+  helper_container=$(compose ps -aq postgres 2>/dev/null | head -1)
+  [ -n "$helper_container" ] || return 1
+  docker inspect --format '{{.Config.Image}}' "$helper_container"
+}
+evidence_archive_create(){
+  docker run --rm --network none --entrypoint tar -v "$1:/evidence:ro" "$2" -C /evidence -czf - .
+}
+# Empties the volume and unpacks the archive into it. The archive is passed on standard input; the volume is the only thing mounted.
+evidence_archive_replace(){
+  docker run --rm -i --network none --entrypoint sh -v "$1:/evidence" "$2" -c 'find /evidence -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -C /evidence -xzf -' < "$3"
+}
+
 backup(){
   need_root; [ -f "$ENV_FILE" ] || fail 'not configured' 80
   need openssl
@@ -1157,7 +1304,8 @@ backup(){
   # — the volume-inspect guard added below was otherwise reachable only after the writers were already
   # down.
   project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE"); volume="$project-evidence"
-  mount=$(docker volume inspect -f '{{.Mountpoint}}' "$volume")
+  docker volume inspect "$volume" >/dev/null || fail "the evidence volume $volume does not exist" 81
+  helper=$(evidence_helper_image) || fail 'cannot determine an image with tar for the evidence volume (is the database service created?)' 81
   # The database dump and the evidence archive were each internally consistent but not with each other:
   # api and worker kept writing between the two, so an upload, a scan verdict or a retention deletion
   # landing in that window produced a database row and a filesystem state that belonged to two different
@@ -1165,7 +1313,7 @@ backup(){
   # the same trade `restore` already makes — a brief availability gap in exchange for a backup that is
   # actually one point in time. `compose up -d api worker` below is unconditional, reached whether the
   # dump succeeded or not, specifically so a failed backup does not also leave the deployment stopped.
-  compose stop api worker
+  compose stop api worker $(with_assessor) $(with_verifier)
   dump_ok=1
   # Not piped directly into gzip: /bin/sh on Debian is dash, which has no `pipefail`, so a pipeline's exit
   # status is only ever the last command's. A failed pg_dump piped into a gzip that succeeds on an empty
@@ -1174,8 +1322,8 @@ backup(){
   # the writers are restarted below.
   compose exec -T postgres pg_dump -U openppwr_migrator -d openppwr --format=custom > "$target/openppwr.pgdump" || dump_ok=0
   if [ "$dump_ok" = 1 ]; then gzip -9 "$target/openppwr.pgdump" || dump_ok=0; fi
-  if [ "$dump_ok" = 1 ]; then tar -C "$mount" -czf "$target/evidence.tar.gz" . || dump_ok=0; fi
-  compose up -d api worker
+  if [ "$dump_ok" = 1 ]; then evidence_archive_create "$volume" "$helper" > "$target/evidence.tar.gz" || dump_ok=0; fi
+  compose up -d api worker $(with_assessor) $(with_verifier)
   tls_sidecars || printf '%s: TLS sidecars could not be recreated; run: docker compose ... up -d --no-deps --force-recreate openppwr-api-tls openppwr-web-tls\n' "$PROGRAM" >&2
   [ "$dump_ok" = 1 ] || fail 'database dump or evidence archive failed; api and worker have been restarted' 82
   cp "$ENV_FILE" "$target/openppwr.env"; chmod 0600 "$target/openppwr.env"
@@ -1218,6 +1366,92 @@ backup(){
   printf 'BACKUP_PASS path=%s encryption=aes-256-gcm recipient_public_key_sha256=%s\n' "$target" "$fingerprint"
 }
 
+# Free bytes of the file system that holds a path, measured at the nearest directory that already exists: asking the
+# question must not create the directory the answer is about.
+free_bytes_of(){
+  probe=$1
+  while [ ! -d "$probe" ] && [ "$probe" != / ] && [ "$probe" != . ]; do probe=$(dirname "$probe"); done
+  df -Pk "$probe" 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+$/ {printf "%.0f", $4 * 1024}'
+}
+
+# The check before an upgrade. It reads; it never writes to the database, the evidence volume, the environment file, the
+# compose file or the backups. The code that inspects the installation comes from the NEW image, not from the installed one:
+# the installed release cannot know what the new one needs (the names its migrations create, the format of its rule package),
+# and the check has to answer for the release about to be installed. It runs as the migration identity (it must see every
+# tenant), on the data network, with the evidence volume mounted read only.
+#
+# Exit codes: 0 no blocker, 2 at least one blocker, anything else (3) the check could not run or could not finish, which is
+# not a pass. There is deliberately no option that lets a blocker through: the only way past one is to remove its cause.
+#
+# Only the report is written (state/upgrade-check.json, mode 0600), and only when the check answered.
+# SPEC_2.0.0 section 7.2: after the migrations, the audit chain of every tenant and the SHA-256 of every dossier artifact are checked again. A difference
+# means the upgrade has failed: the installer says so and how to go back (rollback restores the backup this upgrade took). Read only.
+run_after_upgrade_check(){
+  after_image=$1
+  after_project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE"); after_project=${after_project:-openppwr-community}
+  after_report="$STATE_DIR/upgrade-after-check.json"; after_partial=$(mktemp "$STATE_DIR/.upgrade-after-check.XXXXXX"); after_code=0
+  ( OPENPPWR_IMAGE=$after_image; export OPENPPWR_IMAGE
+    compose run --rm --no-deps -T -v "$after_project-evidence:/var/lib/openppwr:ro" migrate packages/database/src/upgrade-check.mjs --after ) > "$after_partial" || after_code=$?
+  case $after_code in
+    0) grep -q '"status":"clear"' "$after_partial" || after_code=3;;
+    2) grep -q '"status":"failed"' "$after_partial" || after_code=3;;
+    *) after_code=3;;
+  esac
+  if [ "$after_code" -eq 0 ] || [ "$after_code" -eq 2 ]; then chmod 0600 "$after_partial"; mv -f "$after_partial" "$after_report"; else rm -f "$after_partial"; fi
+  case $after_code in
+    0) printf 'UPGRADE_AFTER_CHECK_PASS report=%s\n' "$after_report";;
+    *) printf 'UPGRADE_AFTER_CHECK_FAILED code=%s report=%s: the upgraded data does not match what the audit chain and the artifact hashes recorded (or the check could not finish). The upgrade has FAILED. Go back with: openppwr-installer rollback (it restores the backup this upgrade took and the previous compose file).\n' "$after_code" "$after_report" >&2;;
+  esac
+  return "$after_code"
+}
+
+run_upgrade_check(){
+  check_image=$1
+  [ -d "$STATE_DIR" ] || fail 'state directory is missing; this host has no installation to check' 96
+  check_project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE"); check_project=${check_project:-openppwr-community}
+  free_backup=$(free_bytes_of "$BACKUP_DIR")
+  docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+  free_docker=$(free_bytes_of "${docker_root:-/var/lib/docker}")
+  [ -n "$free_backup" ] && [ -n "$free_docker" ] || fail 'the free disk space could not be measured; nothing was changed' 95
+  # The smaller of the two: the backup lands in one file system and the tables are rewritten in the other, and the two are
+  # usually the same one. The conservative reading can refuse an upgrade that would have fitted, never the reverse.
+  free_bytes=$free_backup
+  [ "$free_docker" -ge "$free_bytes" ] || free_bytes=$free_docker
+  check_report="$STATE_DIR/upgrade-check.json"
+  check_partial=$(mktemp "$STATE_DIR/.upgrade-check.XXXXXX")
+  check_code=0
+  # A subshell, because a variable assignment in front of a shell function is not guaranteed to be visible to what the
+  # function runs, and the image reference must override the one in the environment file (the installed release's).
+  ( OPENPPWR_IMAGE=$check_image; export OPENPPWR_IMAGE
+    compose run --rm --no-deps -T -e OPENPPWR_CHECK_FREE_BYTES="$free_bytes" -v "$check_project-evidence:/var/lib/openppwr:ro" \
+      migrate packages/database/src/upgrade-check.mjs ) > "$check_partial" || check_code=$?
+  # A container that exits 0 without a report is not a clear check. The exit code and the report have to agree.
+  case $check_code in
+    0) grep -q '"status":"clear"' "$check_partial" || check_code=3;;
+    2) grep -q '"status":"blocked"' "$check_partial" || check_code=3;;
+    *) check_code=3;;
+  esac
+  if [ "$check_code" -eq 0 ] || [ "$check_code" -eq 2 ]; then
+    chmod 0600 "$check_partial"; mv -f "$check_partial" "$check_report"
+  else
+    rm -f "$check_partial"
+  fi
+  case $check_code in
+    0) printf 'UPGRADE_CHECK_PASS image=%s report=%s\n' "$check_image" "$check_report";;
+    2) printf 'UPGRADE_CHECK_BLOCKED image=%s report=%s\n' "$check_image" "$check_report" >&2;;
+    *) printf 'UPGRADE_CHECK_FAILED image=%s: the check could not run or could not finish, which is not a pass; read the output above. Nothing was changed.\n' "$check_image" >&2;;
+  esac
+  return "$check_code"
+}
+
+upgrade_check(){
+  need_root; image=${1:-}; validate_image "$image"
+  [ -f "$ENV_FILE" ] || fail 'not configured' 80
+  need docker
+  command_code=0; run_upgrade_check "$image" || command_code=$?
+  exit "$command_code"
+}
+
 upgrade(){
   need_root; image=${1:-}; validate_image "$image"
   # SOURCE_ROOT is derived from $0's own location, not from any notion of "the release this image belongs
@@ -1230,6 +1464,17 @@ upgrade(){
   # (`cd openppwr-X.Y.Z && sudo ./scripts/installer/openppwr-installer upgrade ...`), not via the PATH-
   # installed binary, precisely because it needs that release's compose file.
   [ -f "$SOURCE_ROOT/deploy/community/docker-compose.yml" ] || fail 'run upgrade from the new release tree, not the installed copy — see docs/deployment/CLEAN_SERVER_INSTALLER.md' 45
+  # The check comes before everything that changes anything: before the backup, before the environment file is touched, before
+  # the first migration. A blocker ends the command here, and nothing in this command's reach can carry it past that point:
+  # there is no option, no environment variable and no second path. Upgrading to 2.0.0 is supported from 1.4.0 only, and a
+  # database at an older release is one of the blockers (B1), so there is no way to reach the migrations from one.
+  [ -f "$ENV_FILE" ] || fail 'not configured' 80
+  need docker
+  check_rc=0; run_upgrade_check "$image" || check_rc=$?
+  if [ "$check_rc" -ne 0 ]; then
+    if [ "$check_rc" -eq 2 ] && grep -q '"reason":"older"' "$STATE_DIR/upgrade-check.json" 2>/dev/null; then printf '%s: this installation is older than 1.4.0; upgrade to 1.4.0 first, then run this upgrade again\n' "$PROGRAM" >&2; fi
+    fail "the upgrade was refused by the check that precedes it (exit $check_rc); no backup was taken and nothing was changed. Remove what the report names and run again. Report: $STATE_DIR/upgrade-check.json" "$check_rc"
+  fi
   # Recorded explicitly so rollback restores *this* generation's data, not whichever backup directory
   # happens to sort last at rollback time. A backup taken for any other reason between this upgrade and a
   # later rollback — a scheduled one, an operator's manual one — previously would have been silently
@@ -1285,6 +1530,22 @@ upgrade(){
   if ! grep -q '^OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=' "$ENV_FILE"; then
     printf '# Rola kont dostawcow; brakowalo jej w konfiguracji sprzed migracji 075.\nOPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
   fi
+  # Staff accounts (migration 098), back-filled the same way, without the demonstration gate: a missing password retires the
+  # role and closes the account routes, so an installation older than the variable would otherwise upgrade to a product in
+  # which the tenant administrator cannot create a named account.
+  if ! grep -q '^OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD=' "$ENV_FILE"; then
+    printf '# Rola kont pracownikow; brakowalo jej w konfiguracji sprzed migracji 098.\nOPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
+  fi
+  # The assessor (migration 099), back-filled the same way: a missing password retires the role and a requested assessment or
+  # review freeze would wait for ever.
+  if ! grep -q '^OPENPPWR_ASSESSOR_DATABASE_PASSWORD=' "$ENV_FILE"; then
+    printf '# Rola asesora; brakowalo jej w konfiguracji sprzed migracji 099.\nOPENPPWR_ASSESSOR_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
+  fi
+  # The verifier (migration 115), back-filled the same way. Its password is generated here and never copied from another principal: the verifier
+  # exists to be independent of the assessor.
+  if ! grep -q '^OPENPPWR_VERIFIER_DATABASE_PASSWORD=' "$ENV_FILE"; then
+    printf '# Rola weryfikatora; brakowalo jej w konfiguracji sprzed migracji 115.\nOPENPPWR_VERIFIER_DATABASE_PASSWORD=%s\n' "$(secret)" >> "$ENV_FILE"
+  fi
   # The PATH copy belongs to the release being installed, exactly as the compose file a few lines below
   # does, and upgrade refreshed neither until each was found missing on a real deployment.
   #
@@ -1298,10 +1559,10 @@ upgrade(){
   # the *old* release's implementation against the new release's deployment.
   install -m 0755 "$0" /usr/local/bin/openppwr-installer
   sed -i "s|^OPENPPWR_IMAGE=.*|OPENPPWR_IMAGE=$image|" "$ENV_FILE"
-  # The digest the deployment reports at /v1/version, refreshed with the image it now runs.
+  # The digest the deployment reports at /v2/version, refreshed with the image it now runs.
   #
   # Nothing set it. It was written by hand at some past deployment and never touched again, so after an
-  # upgrade `/v1/version` answered with the digest of the *previous* image — measured on the reference
+  # upgrade `/v2/version` answered with the digest of the *previous* image — measured on the reference
   # deployment, which reported a 0.2.0-beta.1 digest while running 1.0.0. That is worse than reporting
   # nothing: `unknown` is honest and visibly missing, while a stale digest looks like an answer and is the
   # one field an operator would use to prove which bytes are running.
@@ -1330,10 +1591,31 @@ upgrade(){
   # `install`, which predates the worker service being wired to its own principal at all — silently
   # reverting the entire worker/API credential separation on every upgrade until this line existed.
   install -m 0644 "$SOURCE_ROOT/deploy/community/docker-compose.yml" "$COMPOSE_FILE"
-  compose up -d postgres clamav migrate api web worker
+  # Ordered so that nothing serves traffic on a database the check has not passed: the database comes up, the migrations run to their end
+  # and the check after them runs (SPEC_2.0.0 section 7.2), and only then do api, assessor, web and worker start. Starting them first, as
+  # this used to, left a failed check on a system that was already accepting writes which the rollback then deletes.
+  compose up -d --wait postgres || fail 'the database did not become healthy; nothing else was started. Roll back with: openppwr-installer rollback' 96
+  compose up -d clamav
+  compose run --rm --no-deps -T migrate || fail 'the migrations failed; api and web were not started. Roll back with: openppwr-installer rollback' 96
+  run_after_upgrade_check "$image" || fail 'the check after the migrations failed; api and web were not started. Roll back with: openppwr-installer rollback' 97
+  compose up -d api $(with_assessor) $(with_verifier) web worker
   tls_sidecars
   verify
   printf 'UPGRADE_PASS image=%s rollback=restore-based\n' "$image"
+}
+
+# A service the release being left defines and the release being returned to does not (the assessor, from 2.0.0 on) keeps running
+# after the older compose file is put back: the older file does not name it, so no compose command of it would ever stop it, and it
+# would go on writing to a database that is about to be replaced by one it does not fit. Only containers of THIS deployment's
+# compose project that carry the service label are touched.
+remove_services_unknown_to(){
+  older=$1; project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE" | tr -d '\r'); [ -n "$project" ] || return 0
+  for service in $(compose config --services 2>/dev/null); do
+    grep -q "^  $service:" "$older" && continue
+    for container in $(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service"); do
+      docker rm -f "$container" >/dev/null && printf 'ROLLBACK_REMOVED service=%s (not part of the release being restored)\n' "$service"
+    done
+  done
 }
 
 rollback(){
@@ -1361,6 +1643,7 @@ rollback(){
   # `upgrade` started recording it: rollback still proceeds, since the compose file already on disk may
   # still be compatible, but this is recorded rather than silently assumed.
   if [ -f "$STATE_DIR/previous-compose.yml" ]; then
+    remove_services_unknown_to "$STATE_DIR/previous-compose.yml"
     install -m 0644 "$STATE_DIR/previous-compose.yml" "$COMPOSE_FILE"
     compose_restored=true
   else
@@ -1375,6 +1658,41 @@ rollback(){
   OPENPPWR_CONFIRM_RESTORE=yes restore "$latest" "$STATE_DIR/previous.env"
   rm -f "$STATE_DIR/previous-backup" "$STATE_DIR/previous-compose.yml"
   printf 'ROLLBACK_PASS backup=%s policy=restore-based compose_restored=%s\n' "$latest" "$compose_restored"
+}
+
+# One statement for the maintenance database, as the cluster's bootstrap role (openppwr_migrator is the POSTGRES_USER of the container).
+psql_admin(){ compose exec -T postgres psql -U openppwr_migrator -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
+
+# Replaces the database `openppwr` with the contents of a custom-format dump, and replaces it only if the dump restores completely.
+#
+# `pg_restore --clean --if-exists` into the live database cannot do this for a dump of an OLDER release: the live database carries tables
+# of the newer release (assessment runs, staff accounts, ...) whose foreign keys point at the tables of the older one, the DROP of those
+# tables is refused, pg_restore ends with an error and the script stops with the services down and the database half replaced. So the dump
+# is restored into a NEW database, with --exit-on-error. The old database is touched only after that has succeeded: the two names are
+# swapped (connections of the services are closed first; they are stopped), and the old one is kept under the name printed here until the
+# caller has the services running again. A failure at any step leaves the database `openppwr` as it was and the safety backup untouched.
+# Roles and their passwords belong to the cluster, not to the database, and survive; the owner and the privileges come from the dump.
+# The owners are restored (no --no-owner): the SECURITY DEFINER functions belong to openppwr_security_owner, and a restore that handed them to the
+# restoring superuser would leave every one of them running with the rights of the cluster's bootstrap role. Measured by the rehearsal.
+replace_database(){
+  dump=$1; safety=$2
+  # lower case: an unquoted identifier is folded to lower case by the server, and pg_restore -d takes the name exactly as written
+  stamp=$(date -u +%Y%m%dt%H%M%Sz); fresh_database="openppwr_restoring_$stamp"; replaced_database="openppwr_replaced_$stamp"
+  psql_admin -c "CREATE DATABASE $fresh_database OWNER openppwr_migrator TEMPLATE template0" \
+    || fail "cannot create the database to restore into; nothing has been changed (safety backup: $safety)" 106
+  if ! compose exec -T postgres pg_restore -U openppwr_migrator -d "$fresh_database" --exit-on-error < "$dump"; then
+    psql_admin -c "DROP DATABASE IF EXISTS $fresh_database WITH (FORCE)" || true
+    fail "the dump did not restore completely; the database openppwr has NOT been changed. The services are stopped: start them with: openppwr-installer start. The safety backup is $safety" 106
+  fi
+  psql_admin -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'openppwr' AND pid <> pg_backend_pid()" >/dev/null \
+    || fail "cannot close the connections to openppwr; nothing has been changed (restored copy: $fresh_database, safety backup: $safety)" 106
+  psql_admin -c "ALTER DATABASE openppwr RENAME TO $replaced_database" \
+    || fail "cannot set the old database aside; nothing has been changed (restored copy: $fresh_database, safety backup: $safety)" 106
+  if ! psql_admin -c "ALTER DATABASE $fresh_database RENAME TO openppwr"; then
+    psql_admin -c "ALTER DATABASE $replaced_database RENAME TO openppwr" || true
+    fail "cannot put the restored database in place; the old database was put back (restored copy: $fresh_database, safety backup: $safety)" 106
+  fi
+  printf 'RESTORE_DATABASE_REPLACED previous=%s (kept until the services run again)\n' "$replaced_database"
 }
 
 restore(){
@@ -1426,21 +1744,21 @@ restore(){
     fail 'the restore source contains no database dump. Nothing has been changed' 105
   fi
 
-  backup
-  compose stop api worker web
+  # The safety backup has a name chosen here, so the messages below can point at exactly it.
+  backup_made_by_restore="$BACKUP_DIR/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+  backup "$backup_made_by_restore"
+  compose stop api worker $(with_assessor) $(with_verifier) web
   # Decompressed to a plain file first, not piped, for the same reason as `backup`'s dump side: dash has no
   # `pipefail`, so a failed `gzip -dc` feeding a `pg_restore` that then does nothing on empty input would
   # report success from the pipeline's last command regardless. This way `set -e` catches gzip's
   # own exit code before pg_restore ever runs, on a file rather than a live stream.
   gzip -dc "$set_dir/openppwr.pgdump.gz" > "$restore_dump"
-  compose exec -T postgres pg_restore -U openppwr_migrator -d openppwr --clean --if-exists --no-owner < "$restore_dump"
+  replace_database "$restore_dump" "$(basename "$backup_made_by_restore")"
   rm -f "$restore_dump"
-  project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE"); volume="$project-evidence"; mount=$(docker volume inspect -f '{{.Mountpoint}}' "$volume")
-  safe_mount=$(docker volume inspect -f '{{.Mountpoint}}' "$volume")
-  case "$mount" in /var/lib/docker/volumes/"$volume"/_data) ;; *) fail 'evidence volume target validation failed' 102;; esac
-  [ "$mount" = "$safe_mount" ] || fail 'evidence volume target changed during validation' 102
-  find "$mount" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-  tar -C "$mount" -xzf "$set_dir/evidence.tar.gz"
+  project=$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE"); volume="$project-evidence"
+  [ "$volume" = "$(sed -n 's/^OPENPPWR_COMPOSE_PROJECT=//p' "$ENV_FILE")-evidence" ] && docker volume inspect "$volume" >/dev/null || fail 'evidence volume target validation failed' 102
+  helper=$(evidence_helper_image) || fail 'cannot determine an image with tar for the evidence volume' 102
+  evidence_archive_replace "$volume" "$helper" "$set_dir/evidence.tar.gz" || fail 'the evidence archive could not be restored into the volume' 102
   if [ "$replacement_env" != "$ENV_FILE" ]; then cp "$replacement_env" "$ENV_FILE"; fi
   # The worker's bearer token is application data — its hash lives in the `identities` row this restore
   # just brought back — not a database role credential. A plain `restore <dir>` (the one-argument form
@@ -1464,9 +1782,14 @@ restore(){
   if [ -f "$set_dir/acme-bootstrap.json" ]; then
     cp "$set_dir/acme-bootstrap.json" "$STATE_DIR/acme-bootstrap.json"; chmod 0600 "$STATE_DIR/acme-bootstrap.json"
   fi
-  compose up -d postgres clamav migrate api web worker
+  compose up -d postgres clamav migrate api $(with_assessor) $(with_verifier) web worker
   tls_sidecars
   verify
+  # Only now, with the services running on the restored database, is the database it replaced given up. Until this line a failure
+  # anywhere above leaves it in place under its own name (printed by replace_database) next to the safety backup.
+  if [ -n "${replaced_database:-}" ]; then
+    psql_admin -c "DROP DATABASE IF EXISTS $replaced_database WITH (FORCE)" || printf 'RESTORE_WARN could not drop the replaced database %s; drop it by hand when satisfied\n' "$replaced_database" >&2
+  fi
   printf 'RESTORE_PASS source=%s pre_restore_backup=true\n' "$source_dir"
 }
 
@@ -1482,7 +1805,7 @@ credentials(){
   if [ "${OPENPPWR_SHOW_CREDENTIALS:-}" != yes ]; then
     printf '%s\n' 'Refusing to print bearer credentials without explicit confirmation.' >&2
     printf '%s\n' 'These grant full access to the tenant. One that has been seen is replaced through' >&2
-    printf '%s\n' 'POST /v1/identities/<id>/rotate-credential, not by resetting the database.' >&2
+    printf '%s\n' 'POST /v2/identities/<id>/rotate-credential, not by resetting the database.' >&2
     printf '%s\n' 'Re-run with OPENPPWR_SHOW_CREDENTIALS=yes when nobody can see the terminal.' >&2
     exit 112
   fi
@@ -1501,12 +1824,12 @@ status(){ need_root; compose ps; }
 stop(){ need_root; compose stop; }
 uninstall(){ need_root; compose down; printf 'UNINSTALL_PASS data_preserved=true root=%s\n' "$ROOT"; }
 
-usage(){ printf '%s\n' 'usage: openppwr-installer preflight|install|verify-archive FILE SHA256|configure IMAGE|start|bootstrap SLUG NAME|bootstrap-acme|verify|credentials|backup-key init|backup-key show|journal-retention apply|journal-retention show|backup|restore DIR|upgrade IMAGE|rollback|status|stop|uninstall'; }
+usage(){ printf '%s\n' 'usage: openppwr-installer preflight|install|verify-archive FILE SHA256|configure IMAGE|start|bootstrap SLUG NAME|bootstrap-acme|verify|credentials|backup-key init|backup-key show|journal-retention apply|journal-retention show|backup|restore DIR|upgrade-check IMAGE|upgrade IMAGE|rollback|status|stop|uninstall'; }
 
 # Lets the validator load the functions without running a command.
 [ "${OPENPPWR_INSTALLER_LIB:-}" = 1 ] && return 0 2>/dev/null
 
 command=${1:-}; [ -n "$command" ] || { usage; exit 2; }; shift
 case "$command" in
-  preflight) preflight "$@";; install) install_files "$@";; verify-archive) verify_archive "$@";; configure) configure "$@";; start) start "$@";; bootstrap) bootstrap_own "$@";; bootstrap-acme) bootstrap_acme "$@";; verify) verify "$@";; credentials) credentials "$@";; backup-key) backup_key "$@";; journal-retention) journal_retention "$@";; backup) backup "$@";; restore) restore "$@";; upgrade) upgrade "$@";; rollback) rollback "$@";; status) status "$@";; stop) stop "$@";; uninstall) uninstall "$@";; *) usage; exit 2;;
+  preflight) preflight "$@";; install) install_files "$@";; verify-archive) verify_archive "$@";; configure) configure "$@";; start) start "$@";; bootstrap) bootstrap_own "$@";; bootstrap-acme) bootstrap_acme "$@";; verify) verify "$@";; credentials) credentials "$@";; backup-key) backup_key "$@";; journal-retention) journal_retention "$@";; backup) backup "$@";; restore) restore "$@";; upgrade-check) upgrade_check "$@";; upgrade) upgrade "$@";; rollback) rollback "$@";; status) status "$@";; stop) stop "$@";; uninstall) uninstall "$@";; *) usage; exit 2;;
 esac

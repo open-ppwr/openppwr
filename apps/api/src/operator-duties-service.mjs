@@ -426,12 +426,3 @@ export async function listChangeLogEntries(pool, identity, packagingId, { limit,
     return { items: page.rows.slice(0, limit).map(changeDto), limit, offset, hasMore: page.rows.length > limit };
   });
 }
-
-// ---------------------------------------------------------------------------------------------------
-// Append-only enforcement at the route
-
-// The refusal for PUT and DELETE on a collection of either register. The runtime principal holds no UPDATE and no
-// DELETE on the tables (054, 055); a correction is a new record that names the one it replaces.
-export function rejectOperatorDutyRewrite() {
-  return fail('OPERATOR_DUTY_RECORD_IMMUTABLE', 'A recorded entry is not changed or removed; a correction is recorded as a new entry that names the entry it replaces.', 405);
-}

@@ -13,11 +13,16 @@
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
 import { reconcileEvidenceRequirements } from './evidence-requirements-service.mjs';
 import {
+  DEFAULT_SUBJECT_KIND,
+  applicabilityForEvaluation,
   describeRuleCollisions,
+  describeRulePackageFormat,
   rulePackageDigest,
   rulePackageSupportState,
+  ruleSubjectKind,
   selectApplicableRules,
   validateRulePackage,
+  assertInputsInContract,
   verifyRulePackageSignature,
 } from '@openppwr/rule-packages';
 
@@ -43,6 +48,7 @@ function candidate(row) {
     effectiveFrom: row.effective_from.toISOString().slice(0, 10),
     effectiveTo: row.effective_to?.toISOString().slice(0, 10) || null,
     precedence: row.precedence ?? 0,
+    subjectKind: row.subject_kind ?? DEFAULT_SUBJECT_KIND,
     row,
   };
 }
@@ -52,25 +58,52 @@ function candidate(row) {
 // reviewer status may legitimately be restated, but a threshold, an input, a required document or an
 // applicability scope may not, because an assessment already stored under that version was decided by
 // exactly these.
-function decidingContent(rule) {
-  return JSON.stringify({
+//
+// The subject kind decides what a verdict is about, so it belongs to the deciding content: the same version stated with another subject
+// kind is another rule and is refused. A version stored before subject kinds existed is a rule about a packaging.
+//
+// Both sides are written with sorted keys. A jsonb column hands its objects back in its own key order (shorter keys first), which is not
+// the order a package was written in; comparing the two as written would refuse a rule that is the same.
+function sortedJson(value) {
+  if (Array.isArray(value)) return `[${value.map(sortedJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => `${JSON.stringify(key)}:${sortedJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+// An empty `packagingTypes` scopes nothing; format 2 has no such key at all. Both spellings are the same content, so a version carried from
+// format 1 into format 2 is the same version. A non-empty list is content and stays.
+function withoutEmptyPackagingTypes(applicability) {
+  if (!applicability || typeof applicability !== 'object' || !Array.isArray(applicability.packagingTypes) || applicability.packagingTypes.length > 0) return applicability;
+  const { packagingTypes, ...rest } = applicability;
+  return rest;
+}
+
+export function decidingContent(rule) {
+  return sortedJson({
+    subjectKind: ruleSubjectKind(rule),
     requiredInputs: rule.requiredInputs,
     requiredEvidence: rule.requiredEvidence,
-    applicability: rule.applicability,
+    applicability: withoutEmptyPackagingTypes(applicabilityForEvaluation(rule.applicability)),
     checks: rule.checks,
     effectiveFrom: rule.effectiveFrom,
     effectiveTo: rule.effectiveTo,
   });
 }
 
-function storedDecidingContent(row) {
-  return JSON.stringify({
+// A `date` column comes back from the driver as local midnight; the calendar day is read in the same zone, not through UTC (which moves it by a day east of Greenwich).
+const dayOf = (value) => (value instanceof Date ? `${String(value.getFullYear()).padStart(4, '0')}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` : value);
+
+export function storedDecidingContent(row) {
+  return sortedJson({
+    subjectKind: row.subject_kind ?? DEFAULT_SUBJECT_KIND,
     requiredInputs: row.required_inputs,
     requiredEvidence: row.required_evidence,
-    applicability: row.applicability,
+    applicability: withoutEmptyPackagingTypes(row.applicability),
     checks: row.checks,
-    effectiveFrom: row.effective_from.toISOString().slice(0, 10),
-    effectiveTo: row.effective_to?.toISOString().slice(0, 10) || null,
+    effectiveFrom: dayOf(row.effective_from),
+    effectiveTo: dayOf(row.effective_to) || null,
   });
 }
 
@@ -79,11 +112,14 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
   let signature;
   try {
     validated = validateRulePackage(document);
+    assertInputsInContract(validated);
     signature = verifyRulePackageSignature(validated, publicKeyPem);
   } catch (error) {
     throw asSubmissionError(error);
   }
   const digest = rulePackageDigest(validated);
+  // Format 1 is read as rules about a packaging; the answer says so, so that nobody takes it for a package looked at per subject.
+  const format = describeRulePackageFormat(validated);
 
   return withTenantTransaction(pool, identity, async (client) => {
     const already = await client.query('SELECT digest FROM rule_packages WHERE package_id=$1 AND package_version=$2', [validated.packageId, validated.packageVersion]);
@@ -93,7 +129,7 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
       // the same package version is refused: the version would then name two different things, and every
       // assessment that cites it would become ambiguous.
       if (already.rows[0].digest === digest) {
-        return { packageId: validated.packageId, packageVersion: validated.packageVersion, digest, imported: false, rulesAdded: 0, rulesUnchanged: validated.rules.length, signature };
+        return { packageId: validated.packageId, packageVersion: validated.packageVersion, schemaVersion: validated.schemaVersion, digest, imported: false, rulesAdded: 0, rulesUnchanged: validated.rules.length, signature, warnings: format.warnings };
       }
       throw serviceError('RULE_PACKAGE_VERSION_CONFLICT', `Rule package ${validated.packageId} ${validated.packageVersion} is already loaded with different content.`, 409);
     }
@@ -109,14 +145,20 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
         unchanged += 1;
         continue;
       }
+      // The subject kind is written only when it is not the default of the column, so that a package of rules about packaging loads the
+      // same way on a database that has the column and on one that has not yet received it; a rule about another subject needs the column.
+      const subjectKind = ruleSubjectKind(rule);
+      const withSubject = subjectKind !== DEFAULT_SUBJECT_KIND;
       await client.query(
-        `INSERT INTO rule_versions (tenant_id,rule_id,version,source_reference,publication_date,effective_from,effective_to,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks,explanation_keys,precedence,legal_basis,package_id,package_version)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16::jsonb,$17,$18)`,
+        `INSERT INTO rule_versions (tenant_id,rule_id,version,source_reference,publication_date,effective_from,effective_to,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks,explanation_keys,precedence,legal_basis,package_id,package_version${withSubject ? ',subject_kind' : ''})
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16::jsonb,$17,$18${withSubject ? ',$19' : ''})`,
         [
           identity.tenantId, rule.ruleId, rule.version, rule.sourceReference, rule.publicationDate, rule.effectiveFrom, rule.effectiveTo,
           rule.lifecycleStatus, rule.reviewerStatus, JSON.stringify(rule.requiredInputs), JSON.stringify(rule.requiredEvidence),
-          JSON.stringify(rule.applicability), JSON.stringify(rule.checks), JSON.stringify(rule.explanationKeys),
+          // Stored with the conditions of its structural scope, which are what the engine reads; the authored keys stay beside them.
+          JSON.stringify(applicabilityForEvaluation(rule.applicability)), JSON.stringify(rule.checks), JSON.stringify(rule.explanationKeys),
           rule.precedence, JSON.stringify(rule.legalBasis), validated.packageId, validated.packageVersion,
+          ...(withSubject ? [subjectKind] : []),
         ],
       );
       added += 1;
@@ -144,11 +186,11 @@ export async function importRulePackage(pool, identity, { document, publicKeyPem
       entityId: `${validated.packageId}@${validated.packageVersion}`,
       // The digest is the point of this record: it is what makes "which content decided this" answerable
       // later without trusting the file still on disk.
-      payload: { digest, issuer: validated.issuer, jurisdiction: validated.jurisdiction, ruleCount: validated.rules.length, rulesAdded: added, evidenceRequirementsCreated: requirements.created, signatureState: signature.signed ? 'verified' : 'unsigned', signatureKeySha256: signature.publicKeySha256 },
+      payload: { digest, schemaVersion: validated.schemaVersion, subjectKinds: format.subjectKinds, issuer: validated.issuer, jurisdiction: validated.jurisdiction, ruleCount: validated.rules.length, rulesAdded: added, evidenceRequirementsCreated: requirements.created, signatureState: signature.signed ? 'verified' : 'unsigned', signatureKeySha256: signature.publicKeySha256 },
       occurredAt: at.toISOString(),
     });
 
-    return { packageId: validated.packageId, packageVersion: validated.packageVersion, digest, imported: true, rulesAdded: added, rulesUnchanged: unchanged, evidenceRequirementsCreated: requirements.created, signature };
+    return { packageId: validated.packageId, packageVersion: validated.packageVersion, schemaVersion: validated.schemaVersion, digest, imported: true, rulesAdded: added, rulesUnchanged: unchanged, evidenceRequirementsCreated: requirements.created, signature, warnings: format.warnings };
   });
 }
 
@@ -169,6 +211,7 @@ export async function listRules(pool, identity, { at = new Date() } = {}) {
         lifecycleStatus: row.lifecycle_status,
         reviewerStatus: row.reviewer_status,
         precedence: row.precedence ?? 0,
+        subjectKind: row.subject_kind ?? DEFAULT_SUBJECT_KIND,
         packageId: row.package_id,
         packageVersion: row.package_version,
         requiredInputs: row.required_inputs,

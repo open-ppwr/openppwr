@@ -4,10 +4,11 @@ import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createPool, hashPassword, migrate } from '@openppwr/database';
 import { MACHINE_ROLE_NAMES } from '../src/permissions.mjs';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -22,7 +23,7 @@ async function jsonRequest(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, options);
   return { response, body: await response.json().catch(() => null) };
 }
-const login = (email, password) => jsonRequest('/v1/login', {
+const login = (email, password) => jsonRequest('/v2/login', {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
 });
 
@@ -55,7 +56,7 @@ before(async () => {
   });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
 });
 
@@ -76,7 +77,7 @@ test('a user can sign in with email and password and receives a working session 
   assert.match(body.token, /^opp_sess_/);
   assert.ok(Date.parse(body.expiresAt) > Date.now());
 
-  const session = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${body.token}` } });
+  const session = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${body.token}` } });
   assert.equal(session.response.status, 200);
   assert.equal(session.body.role, 'compliance_manager');
 });
@@ -86,7 +87,7 @@ test('a user can sign in with email and password and receives a working session 
 // attributed to the identity that just signed in.
 test('a successful sign-in appends an audit event attributed to the identity that signed in', async () => {
   const { body } = await login(`demo@${DOMAIN}`, 'demo');
-  const whoAmI = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${body.token}` } });
+  const whoAmI = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${body.token}` } });
   assert.equal(whoAmI.response.status, 200);
 
   const rows = (await database.admin.query(
@@ -109,7 +110,7 @@ test('a failed sign-in appends no audit event — there is no identity yet to at
 });
 
 test('sign-in sets no cookie, so the bearer-only CSRF assessment still holds', async () => {
-  const response = await fetch(`${baseUrl}/v1/login`, {
+  const response = await fetch(`${baseUrl}/v2/login`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: `demo@${DOMAIN}`, password: 'demo' }),
   });
   assert.equal(response.headers.get('set-cookie'), null);
@@ -126,7 +127,7 @@ test('a wrong password and an unknown address are indistinguishable', async () =
 
 test('an empty or missing credential is rejected without a server error', async () => {
   for (const payload of ['{}', JSON.stringify({ email: `demo@${DOMAIN}` }), JSON.stringify({ email: '', password: '' })]) {
-    const { response } = await jsonRequest('/v1/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload });
+    const { response } = await jsonRequest('/v2/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload });
     assert.equal(response.status, 401);
   }
 });
@@ -134,7 +135,7 @@ test('an empty or missing credential is rejected without a server error', async 
 test('a session token carries only the role it was issued for', async () => {
   const auditor = await login(`read-only-auditor@${DOMAIN}`, 'demo');
   assert.equal(auditor.body.role, 'read_only_auditor');
-  const denied = await jsonRequest('/v1/imports', {
+  const denied = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${auditor.body.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ schemaVersion: '1.0', packaging: [] }),
@@ -150,7 +151,7 @@ test('the password is never echoed and no session response leaks a stored hash',
 });
 
 test('bootstrap-issued identity tokens keep working alongside sessions', async () => {
-  const legacy = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const legacy = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(legacy.response.status, 200);
   assert.equal(legacy.body.role, 'tenant_admin');
 });
@@ -159,16 +160,16 @@ test('demo reset clears domain data, preserves identities, and is refused for a 
   const admin = await login(`tenant-admin@${DOMAIN}`, 'demo');
   const auditor = await login(`read-only-auditor@${DOMAIN}`, 'demo');
 
-  const denied = await jsonRequest('/v1/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${auditor.body.token}` } });
+  const denied = await jsonRequest('/v2/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${auditor.body.token}` } });
   assert.equal(denied.response.status, 404, 'a read-only auditor must not be able to wipe the tenant');
 
-  const allowed = await jsonRequest('/v1/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${admin.body.token}` } });
+  const allowed = await jsonRequest('/v2/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${admin.body.token}` } });
   assert.equal(allowed.response.status, 200);
   assert.equal(allowed.body.packagingRemaining, 0);
 
   // The credential used to perform the reset must still work afterwards, otherwise the reset
   // locks the user out of the environment it just restored.
-  const stillValid = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${admin.body.token}` } });
+  const stillValid = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${admin.body.token}` } });
   assert.equal(stillValid.response.status, 200);
 });
 
@@ -197,10 +198,10 @@ const resetGapRule = {
     effectiveFrom: '2026-08-12',
     lifecycleStatus: 'approved',
     reviewerStatus: 'internal_data_quality_check',
-    requiredInputs: ['packaging.recycledContentPct'],
+    requiredInputs: ['recycledContentPct'],
     requiredEvidence: [],
     applicability: { countries: [], packagingTypes: ['sales'] },
-    checks: [{ id: 'recycled-declared', input: 'packaging.recycledContentPct', operator: 'gte', value: 101, explanationKey: 'assessment.recycled_content.minimum' }],
+    checks: [{ id: 'recycled-declared', input: 'recycledContentPct', operator: 'gte', value: 101, explanationKey: 'assessment.recycled_content.minimum' }],
   }],
 };
 
@@ -209,12 +210,12 @@ test('demo reset works on a tenant that has produced assessments and gaps', asyn
   const editorToken = identities.packaging_editor.token;
   const managerToken = identities.compliance_manager.token;
 
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${editorToken}`, 'content-type': 'application/json', 'idempotency-key': `reset-${randomUUID()}` },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
-  assert.equal(imported.status, 201);
+  assert.equal(imported.status, 200, 'the unified import answers 200 with the run (the import of 1.4.0 answered 201)');
 
   // A rule has to be in force for this test to mean anything. Until 1.1.0 bootstrap installed one, so an
   // assessment produced results and gaps on a fresh deployment. Migration 044 withdrew that rule because it
@@ -222,63 +223,63 @@ test('demo reset works on a tenant that has produced assessments and gaps', asyn
   // NO_RULES_IN_FORCE and produces nothing at all. From then until now this test asserted a reset of an
   // effectively empty tenant while its name claimed a tenant holding gaps — the same weakness that let the
   // deletion-order defect of migration 006 ship in the first place.
-  const ruleLoaded = await jsonRequest('/v1/rule-packages', {
+  const ruleLoaded = await jsonRequest('/v2/rule-packages', {
     method: 'POST',
     headers: { authorization: `Bearer ${admin.body.token}`, 'content-type': 'application/json' },
     body: JSON.stringify(resetGapRule),
   });
   assert.equal(ruleLoaded.response.status, 201, 'the reset test needs a rule in force to produce gaps');
 
-  const assessed = await jsonRequest('/v1/assessments/run', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${managerToken}`, 'content-type': 'application/json' },
-    body: '{}',
-  });
-  assert.equal(assessed.response.status, 201);
+  // The run is a job the assessor service executes (`POST /v2/assessment-runs`, 202); the helper drives the assessor and reads the results.
+  const assessor = startTestAssessor(database);
+  try {
+    const assessed = await runAssessment(makeClient({ baseUrl, tokenOf: () => managerToken }), assessor);
+    assert.equal(assessed.status, 201, JSON.stringify(assessed.body));
+  } finally { await assessor.stop(); }
 
-  const gaps = await jsonRequest('/v1/gaps', { headers: { authorization: `Bearer ${managerToken}` } });
+  const gaps = await jsonRequest('/v2/gaps', { headers: { authorization: `Bearer ${managerToken}` } });
   assert.ok(gaps.body.items.length > 0, 'this test is only meaningful if the assessment produced gaps');
 
-  const reset = await jsonRequest('/v1/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${admin.body.token}` } });
+  const reset = await jsonRequest('/v2/demo/reset', { method: 'POST', headers: { authorization: `Bearer ${admin.body.token}` } });
   assert.equal(reset.response.status, 200, 'a tenant with gaps must be resettable');
   assert.equal(reset.body.packagingRemaining, 0);
 
-  const remaining = await jsonRequest('/v1/gaps', { headers: { authorization: `Bearer ${managerToken}` } });
+  const remaining = await jsonRequest('/v2/gaps', { headers: { authorization: `Bearer ${managerToken}` } });
   assert.equal(remaining.body.items.length, 0);
 });
 
 test('signing out revokes the session on the server, not only in the browser', async () => {
   const { body: session } = await login(`demo@${DOMAIN}`, 'demo');
   const authorized = { authorization: `Bearer ${session.token}` };
-  const before = await fetch(`${baseUrl}/v1/session`, { headers: authorized });
+  const before = await fetch(`${baseUrl}/v2/session`, { headers: authorized });
   assert.equal(before.status, 200);
 
-  const loggedOut = await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: authorized });
+  const loggedOut = await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: authorized });
   assert.equal(loggedOut.status, 204);
 
   // The credential is dead immediately. Clearing it only in the browser would leave it usable for
   // the remaining twelve hours by anyone who captured it.
-  const after = await fetch(`${baseUrl}/v1/session`, { headers: authorized });
+  const after = await fetch(`${baseUrl}/v2/session`, { headers: authorized });
   assert.equal(after.status, 401);
 });
 
 test('signing out twice is not an error and reports that nothing was revoked', async () => {
   const { body: session } = await login(`demo@${DOMAIN}`, 'demo');
   const authorized = { authorization: `Bearer ${session.token}` };
-  assert.equal((await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: authorized })).status, 204);
+  assert.equal((await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: authorized })).status, 204);
   // The second attempt cannot authenticate at all, because the first one worked.
-  assert.equal((await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: authorized })).status, 401);
+  assert.equal((await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: authorized })).status, 401);
 });
 
 // Sign-out mutates state too — it revokes a session — and produces exactly one audit event, for the
 // transition that actually happened rather than for every request that names it.
 test('signing out appends exactly one audit event, attributed to the identity that signed out', async () => {
   const { body: session } = await login(`packaging-editor@${DOMAIN}`, 'demo');
-  const whoAmI = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${session.token}` } });
+  const whoAmI = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(whoAmI.response.status, 200);
 
   const before = (await database.admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action = 'session.revoked'")).rows[0].n;
-  const loggedOut = await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: { authorization: `Bearer ${session.token}` } });
+  const loggedOut = await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(loggedOut.status, 204);
 
   const rows = (await database.admin.query(
@@ -291,7 +292,7 @@ test('signing out appends exactly one audit event, attributed to the identity th
 
   // A second sign-out cannot authenticate — the credential is already dead — so it must add no further
   // event. Signing out twice stays a no-op all the way down to the audit chain.
-  const secondAttempt = await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: { authorization: `Bearer ${session.token}` } });
+  const secondAttempt = await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(secondAttempt.status, 401);
   const after = (await database.admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action = 'session.revoked'")).rows[0].n;
   assert.equal(after, before + 1, 'a second sign-out attempt must not append a second event');
@@ -301,7 +302,7 @@ test('signing out appends exactly one audit event, attributed to the identity th
 // sign-out that did not happen — and it must not produce an event describing a revocation that never occurred.
 test('logout on a static operator credential appends no session.revoked event', async () => {
   const before = (await database.admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action = 'session.revoked'")).rows[0].n;
-  const response = await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const response = await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(response.status, 200);
   const after = (await database.admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action = 'session.revoked'")).rows[0].n;
   assert.equal(after, before, 'a static credential has no session to revoke and no event to append');
@@ -311,31 +312,31 @@ test('signing out ends one session and leaves the identity able to sign in again
   const first = (await login(`demo@${DOMAIN}`, 'demo')).body;
   const second = (await login(`demo@${DOMAIN}`, 'demo')).body;
   assert.notEqual(first.token, second.token);
-  assert.equal((await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: { authorization: `Bearer ${first.token}` } })).status, 204);
+  assert.equal((await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: { authorization: `Bearer ${first.token}` } })).status, 204);
   // Revoking one session must not revoke every session the identity holds: a user signing out on
   // one machine has not asked to be signed out everywhere.
-  assert.equal((await fetch(`${baseUrl}/v1/session`, { headers: { authorization: `Bearer ${second.token}` } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/v2/session`, { headers: { authorization: `Bearer ${second.token}` } })).status, 200);
   const again = await login(`demo@${DOMAIN}`, 'demo');
   assert.equal(again.response.status, 200);
 });
 
 test('a static operator credential reports honestly that it cannot be revoked', async () => {
-  const response = await fetch(`${baseUrl}/v1/logout`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const response = await fetch(`${baseUrl}/v2/logout`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.revoked, false);
   assert.equal(body.reason, 'STATIC_CREDENTIAL_NOT_REVOCABLE');
   // Claiming a sign-out that did not happen would be worse than the limitation itself.
-  assert.equal((await fetch(`${baseUrl}/v1/session`, { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/v2/session`, { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } })).status, 200);
 });
 
 test('signing out requires a credential, so a guessed session identifier revokes nothing', async () => {
-  assert.equal((await fetch(`${baseUrl}/v1/logout`, { method: 'POST' })).status, 401);
+  assert.equal((await fetch(`${baseUrl}/v2/logout`, { method: 'POST' })).status, 401);
 });
 
 test('a session reports its own capabilities and expiry so the interface can stop inviting refusals', async () => {
   const { body: session } = await login(`demo@${DOMAIN}`, 'demo');
-  const { response, body } = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${session.token}` } });
+  const { response, body } = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(response.status, 200);
   assert.equal(body.role, 'compliance_manager');
   assert.ok(Array.isArray(body.permissions));
@@ -347,7 +348,7 @@ test('a session reports its own capabilities and expiry so the interface can sto
 
 test('the audit chain can be verified by the role that runs the review, and reports what it covered', async () => {
   const { body: session } = await login(`demo@${DOMAIN}`, 'demo');
-  const { response, body } = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${session.token}` } });
+  const { response, body } = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(response.status, 200, 'the compliance manager must be able to verify the audit chain');
   assert.equal(body.valid, true);
   assert.ok(body.count > 0);
@@ -358,13 +359,13 @@ test('the audit chain can be verified by the role that runs the review, and repo
 
 test('a role with no review responsibility is refused audit verification without confirming it exists', async () => {
   const { body: session } = await login(`packaging-editor@${DOMAIN}`, 'demo');
-  const { response, body } = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${session.token}` } });
+  const { response, body } = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${session.token}` } });
   assert.equal(response.status, 404);
   assert.equal(body.error.code, 'RESOURCE_NOT_FOUND');
 });
 
 test('build metadata is reported without a credential and names no infrastructure', async () => {
-  const { response, body } = await jsonRequest('/v1/version');
+  const { response, body } = await jsonRequest('/v2/version');
   assert.equal(response.status, 200);
   assert.equal(body.product, 'OpenPPWR Community');
   for (const field of ['version', 'revision', 'revisionShort', 'builtAt', 'channel', 'imageDigest', 'migrationLevel', 'docsVersion']) {
@@ -388,7 +389,7 @@ test('disabling demonstration sign-in denies new logins and existing sessions, a
   process.env.OPENPPWR_DEMO_LOGIN = 'true';
 
   const email = `demo@${DOMAIN}`;
-  const signedIn = await jsonRequest('/v1/login', {
+  const signedIn = await jsonRequest('/v2/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
@@ -397,7 +398,7 @@ test('disabling demonstration sign-in denies new logins and existing sessions, a
   const sessionToken = signedIn.body.token;
 
   // The session works while the flag is on.
-  const before = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${sessionToken}` } });
+  const before = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${sessionToken}` } });
   assert.equal(before.response.status, 200);
 
   try {
@@ -405,7 +406,7 @@ test('disabling demonstration sign-in denies new logins and existing sessions, a
 
     // A new sign-in is refused as not-found: with the flag off the route does not exist, and "disabled here"
     // would confirm the accounts are present.
-    const denied = await jsonRequest('/v1/login', {
+    const denied = await jsonRequest('/v2/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
@@ -415,17 +416,17 @@ test('disabling demonstration sign-in denies new logins and existing sessions, a
 
     // The session issued while it was on stops working immediately. Blocking new sign-ins alone would have
     // left it valid for its full lifetime, so disabling the feature would not disable the access it granted.
-    const after = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${sessionToken}` } });
+    const after = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${sessionToken}` } });
     assert.equal(after.response.status, 401, 'an existing demo session must stop working');
     assert.equal(after.body.error.code, 'AUTHENTICATION_FAILED');
 
     // The credentials panel is gone too, and so is the demo reset.
-    const accounts = await jsonRequest('/v1/demo/accounts');
+    const accounts = await jsonRequest('/v2/demo/accounts');
     assert.equal(accounts.response.status, 404);
 
     // Operator bearer tokens are a different credential and must be unaffected: they are how a deployment is
     // administered, and taking them out with the demo flag would be an outage.
-    const operator = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+    const operator = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
     assert.equal(operator.response.status, 200, 'an operator token must not be affected by the demo flag');
     assert.equal(operator.body.role, 'tenant_admin');
   } finally {
@@ -524,7 +525,7 @@ test('the database and the permission registry name the same machine roles', asy
 
 // The seven that are offered must still work, so the fix above cannot be satisfied by provisioning nobody.
 test('every role the demonstration offers can sign in', async () => {
-  const { body: offered } = await jsonRequest('/v1/demo/accounts');
+  const { body: offered } = await jsonRequest('/v2/demo/accounts');
   assert.equal(offered.accounts.length, 7);
   for (const account of offered.accounts) {
     const attempt = await login(account.email, 'demo');
@@ -540,13 +541,13 @@ test('re-enabling demonstration sign-in allows a fresh login and does not revive
   process.env.OPENPPWR_DEMO_LOGIN = 'true';
   try {
     const email = `read-only-auditor@${DOMAIN}`;
-    const again = await jsonRequest('/v1/login', {
+    const again = await jsonRequest('/v2/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
     });
     assert.equal(again.response.status, 200);
-    const fresh = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${again.body.token}` } });
+    const fresh = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${again.body.token}` } });
     assert.equal(fresh.response.status, 200);
     assert.equal(fresh.body.role, 'read_only_auditor');
   } finally {

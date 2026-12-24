@@ -15,6 +15,8 @@ const { Client }=pg;
 // bearer credential and does nothing else (migration 035). `openppwr_supplier_access` creates, blocks and renews the
 // accounts of one supplier and does nothing else (migration 075); it is a principal of its own so that the rotation
 // role keeps exactly one function.
+// `openppwr_staff_access` does the same for the named accounts of staff in the six staff roles (migration 098), again as a
+// principal of its own.
 //
 // Auth and maintenance are optional. A deployment holding real data wants neither password sign-in nor a
 // reset, and absent means the capability does not exist rather than that it is available with a default.
@@ -36,6 +38,15 @@ const PRINCIPALS=Object.freeze([
   // Optional and retired when absent, like rotation: a deployment that sets no password has no supplier accounts
   // to administer through the product, and the credential cannot log in.
   {role:'openppwr_supplier_access',variable:'OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD',required:false},
+  // Optional and retired when absent, like supplier access: without it there are no named staff accounts to administer through
+  // the product (migration 098), and the credential cannot log in.
+  {role:'openppwr_staff_access',variable:'OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD',required:false},
+  // Optional and retired when absent: the background assessor that works through assessment and review-freeze runs (migration 099).
+  // Without it a requested run stays queued; the credential cannot log in. Its password may not repeat any other principal's.
+  {role:'openppwr_assessor',variable:'OPENPPWR_ASSESSOR_DATABASE_PASSWORD',required:false},
+  // Optional and retired when absent: the verifier that recomputes the assessor's proposals and is the only principal that confirms them
+  // (migration 115). Without it a proposed result is never confirmed and no run completes. Its password may not repeat any other principal's.
+  {role:'openppwr_verifier',variable:'OPENPPWR_VERIFIER_DATABASE_PASSWORD',required:false},
 ]);
 
 const MINIMUM_PASSWORD_LENGTH=32;

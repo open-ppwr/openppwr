@@ -22,7 +22,6 @@ const GENERIC = {
     ALREADY_RECORDED: 'A record for this subject already exists. Correct it by naming it in "supersedesId" instead of adding a second one.',
     REFERENCE_NOT_FOUND: 'Field "{field}" names a record that does not exist.',
     RECORD_SHAPE_INVALID: 'The values of the request do not form a record this register accepts.',
-    RECORD_IMMUTABLE: 'This record cannot be changed or removed. A correction is a new record naming the one it replaces.',
   },
   pl: {
     FIELD_REQUIRED: 'Brakuje pola „{field}”.',
@@ -37,7 +36,6 @@ const GENERIC = {
     ALREADY_RECORDED: 'Zapis dla tego przedmiotu już istnieje. Popraw go, wskazując w „supersedesId”, zamiast dodawać drugi.',
     REFERENCE_NOT_FOUND: 'Pole „{field}” wskazuje zapis, który nie istnieje.',
     RECORD_SHAPE_INVALID: 'Wartości żądania nie tworzą zapisu, który ten rejestr przyjmuje.',
-    RECORD_IMMUTABLE: 'Tego zapisu nie można zmienić ani usunąć. Poprawka jest nowym zapisem wskazującym ten, który zastępuje.',
   },
   de: {
     FIELD_REQUIRED: 'Das Feld „{field}” fehlt.',
@@ -52,7 +50,6 @@ const GENERIC = {
     ALREADY_RECORDED: 'Für diesen Gegenstand ist bereits ein Eintrag erfasst. Er wird korrigiert, indem er in „supersedesId” genannt wird, statt einen zweiten anzulegen.',
     REFERENCE_NOT_FOUND: 'Das Feld „{field}” nennt einen Eintrag, der nicht vorhanden ist.',
     RECORD_SHAPE_INVALID: 'Die Werte der Anfrage bilden keinen Eintrag, den dieses Register annimmt.',
-    RECORD_IMMUTABLE: 'Dieser Eintrag kann weder geändert noch entfernt werden. Eine Korrektur ist ein neuer Eintrag, der den ersetzten benennt.',
   },
 };
 

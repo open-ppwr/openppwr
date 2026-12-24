@@ -29,8 +29,6 @@ export const EVIDENCE_NOT_CLEAN = 'EVIDENCE_NOT_CLEAN';
 export const EVIDENCE_NOT_ACCEPTED = 'EVIDENCE_NOT_ACCEPTED';
 export const EVIDENCE_EXPIRED = 'EVIDENCE_EXPIRED';
 export const EVIDENCE_REPLACED = 'EVIDENCE_REPLACED';
-export const EVIDENCE_REFUSAL_CODES = Object.freeze([EVIDENCE_OTHER_PACKAGING, EVIDENCE_OTHER_OPERATOR, EVIDENCE_NOT_CLEAN, EVIDENCE_NOT_ACCEPTED, EVIDENCE_EXPIRED, EVIDENCE_REPLACED]);
-
 const REFUSAL_TEXT = {
   [EVIDENCE_OTHER_PACKAGING]: 'names a stored file that does not belong to the packaging of this record.',
   [EVIDENCE_OTHER_OPERATOR]: 'names a stored file that does not belong to the operator of this record.',

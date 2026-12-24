@@ -155,10 +155,10 @@ export const REGISTERS = [
   // ---- Parties -------------------------------------------------------------------------------------
   {
     id: 'operators', group: 'parties', scope: 'tenant', view: 'rows',
-    list: { route: '/v1/economic-operators' },
+    list: { route: '/v2/economic-operators' },
     columns: [col('legalName'), col('address', 'address'), col('contactEmail'), col('roles', 'roles', { fact: true }), col('producerRegistry', 'registry', { fact: true }), col('externalIdentifier', 'id')],
     write: {
-      method: 'POST', route: '/v1/economic-operators', permission: 'packaging:write',
+      method: 'POST', route: '/v2/economic-operators', permission: 'packaging:write',
       fields: [
         text('legalName', { required: true }), text('registeredTradeName'), text('trademark'),
         group('address', [text('line'), text('postalCode'), text('city'), country('countryCode')]),
@@ -169,10 +169,10 @@ export const REGISTERS = [
   },
   {
     id: 'operator-roles', group: 'parties', scope: 'operator', view: 'rows',
-    list: { route: '/v1/economic-operators', derive: 'roles' },
+    list: { route: '/v2/economic-operators', derive: 'roles' },
     columns: [col('role', 'enum')],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/roles', permission: 'packaging:write',
+      method: 'POST', route: '/v2/economic-operators/:id/roles', permission: 'packaging:write',
       fields: [
         choice('role', OPERATOR_ROLES, { required: true }),
         group('mandate', [
@@ -184,10 +184,10 @@ export const REGISTERS = [
   },
   {
     id: 'operator-mandates', group: 'parties', scope: 'operator', view: 'rows',
-    list: { route: '/v1/economic-operators', derive: 'mandates' },
+    list: { route: '/v2/economic-operators', derive: 'mandates' },
     columns: [col('representedOperatorName'), col('representativeOperatorName'), col('scope'), col('writtenMandateReference'), col('excludesReservedTasks', 'tri', { fact: true }), col('validFrom', 'date'), col('validTo', 'date', { fact: true })],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/mandates', permission: 'packaging:write',
+      method: 'POST', route: '/v2/economic-operators/:id/mandates', permission: 'packaging:write',
       fields: [
         operator('representedOperatorId', { required: true }), area('scope', { required: true }),
         text('writtenMandateReference', { required: true }), date('validFrom', { required: true }), date('validTo'), tri('excludesReservedTasks'),
@@ -196,19 +196,19 @@ export const REGISTERS = [
   },
   {
     id: 'contact-point', group: 'parties', scope: 'operator', view: 'rows',
-    list: { route: '/v1/economic-operators/:id/contact-point', derive: 'history' },
+    list: { route: '/v2/economic-operators/:id/contact-point', derive: 'history' },
     columns: [col('singlePointOfContact', 'tri'), col('createdAt', 'datetime')],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/contact-point', permission: 'packaging:write',
+      method: 'POST', route: '/v2/economic-operators/:id/contact-point', permission: 'packaging:write',
       fields: [tri('singlePointOfContact', { required: true })],
     },
   },
   {
     id: 'packaging-operators', group: 'parties', scope: 'packaging', view: 'rows',
-    list: { route: '/v1/packaging/:id/operators' },
+    list: { route: '/v2/packaging/:id/operators' },
     columns: [col('operatorName'), col('role', 'enum'), col('validFrom', 'date'), col('validTo', 'date', { fact: true }), col('marking', 'marking', { fact: true }), col('importerDetailsLocation', 'enum', { fact: true })],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/operators', permission: 'packaging:write',
+      method: 'POST', route: '/v2/packaging/:id/operators', permission: 'packaging:write',
       fields: [
         operator('operatorId', { required: true }), choice('role', OPERATOR_ROLES, { required: true }),
         date('validFrom', { required: true }), date('validTo'),
@@ -223,19 +223,19 @@ export const REGISTERS = [
   },
   {
     id: 'chain-of-custody', group: 'parties', scope: 'packaging', view: 'rows',
-    list: { route: '/v1/packaging/:id/chain-of-custody' },
+    list: { route: '/v2/packaging/:id/chain-of-custody' },
     columns: [col('fromOperatorName'), col('toOperatorName'), col('transferredOn', 'date'), col('documentReference', 'id'), col('reusability', 'enum', { fact: true }), col('retainUntil', 'date', { fact: true })],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/chain-of-custody', permission: 'packaging:write',
+      method: 'POST', route: '/v2/packaging/:id/chain-of-custody', permission: 'packaging:write',
       fields: [operator('fromOperatorId', { required: true }), operator('toOperatorId', { required: true }), date('transferredOn', { required: true }), text('documentReference'), choice('reusability', REUSABILITY)],
     },
   },
   {
     id: 'markets', group: 'parties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/markets' },
+    list: { route: '/v2/packaging/:id/markets' },
     columns: [col('countryCode'), col('marketRole', 'enum', { fact: true }), col('firstMadeAvailableOn', 'date', { fact: true }), col('withdrawnOn', 'date', { fact: true }), col('origin', 'enum'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/markets', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/markets', permission: 'gap:manage', correction: true,
       fields: [country('countryCode', { required: true }), choice('marketRole', MARKET_ROLES), date('firstMadeAvailableOn'), date('withdrawnOn'), supersedes()],
     },
   },
@@ -243,10 +243,10 @@ export const REGISTERS = [
   // ---- Identification ------------------------------------------------------------------------------
   {
     id: 'identification', group: 'identification', scope: 'packaging', view: 'rows',
-    list: { route: '/v1/packaging/:id/identification' },
+    list: { route: '/v2/packaging/:id/identification' },
     columns: [col('element', 'id'), col('elementKind', 'enum'), col('medium', 'enum'), col('accompanyingDocumentReason', 'text')],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/identification', permission: 'packaging:write',
+      method: 'POST', route: '/v2/packaging/:id/identification', permission: 'packaging:write',
       fields: [
         text('element', { required: true }), choice('elementKind', IDENTIFICATION_KINDS, { required: true }),
         choice('medium', IDENTIFICATION_MEDIA, { required: true }),
@@ -258,12 +258,12 @@ export const REGISTERS = [
   // ---- Substances ----------------------------------------------------------------------------------
   {
     id: 'substance-facts', group: 'substances', scope: 'packaging', view: 'record',
-    list: { route: '/v1/packaging/:id/substance-facts' },
+    list: { route: '/v2/packaging/:id/substance-facts' },
     columns: [col('foodContact', 'tri'), col('foodContactBasis', 'enum', { fact: true }), col('crystalGlass', 'enum', { fact: true }), col('crystalGlassConditionsMet', 'tri'), col('crystalGlassManufacturedOn', 'date', { fact: true })],
     // The one register that is a record rather than a log: the API updates the packaging's own facts in place and
     // audits the change. It is a PATCH, so "not sent" and "sent as not established" are different things.
     write: {
-      method: 'PATCH', route: '/v1/packaging/:id/substance-facts', permission: 'packaging:write', patch: true,
+      method: 'PATCH', route: '/v2/packaging/:id/substance-facts', permission: 'packaging:write', patch: true,
       fields: [
         tri('foodContact', { patch: true }), choice('foodContactBasis', FOOD_CONTACT_BASES, { patch: true }),
         choice('crystalGlass', CRYSTAL_GLASS_VALUES, { patch: true }), tri('crystalGlassConditionsMet', { patch: true }),
@@ -273,10 +273,10 @@ export const REGISTERS = [
   },
   {
     id: 'heavy-metals', group: 'substances', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/heavy-metal-results' },
+    list: { route: '/v2/packaging/:id/heavy-metal-results' },
     columns: [col('componentId', 'id'), col('metal', 'enum'), col('value', 'result'), col('valueQualifier', 'enum'), col('measuredOn', 'date', { fact: true }), col('expiresOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/heavy-metal-results', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/heavy-metal-results', permission: 'packaging:write', correction: true,
       fields: [
         text('componentId', { required: true }), choice('metal', HEAVY_METALS, { required: true }),
         choice('valueQualifier', VALUE_QUALIFIERS, { required: true }), number('value'), choice('valueUnit', CONCENTRATION_UNITS, { required: true }),
@@ -286,10 +286,10 @@ export const REGISTERS = [
   },
   {
     id: 'pfas', group: 'substances', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/pfas-results' },
+    list: { route: '/v2/packaging/:id/pfas-results' },
     columns: [col('sampleId', 'id'), col('analysisType', 'enum'), col('substanceName', 'text'), col('value', 'result'), col('valueQualifier', 'enum'), col('laboratoryAccredited', 'tri'), col('measuredOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/pfas-results', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/pfas-results', permission: 'packaging:write', correction: true,
       fields: [
         text('sampleId', { required: true }), choice('analysisType', PFAS_ANALYSIS_TYPES, { required: true }),
         text('componentId'),
@@ -304,10 +304,10 @@ export const REGISTERS = [
   },
   {
     id: 'claims', group: 'substances', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/environmental-claims' },
+    list: { route: '/v2/packaging/:id/environmental-claims' },
     columns: [col('claimText', 'text'), col('characteristic', 'text'), col('scope', 'enum', { fact: true }), col('declaredBeyondMinimum', 'tri'), col('withdrawn', 'withdrawn'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/environmental-claims', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/environmental-claims', permission: 'packaging:write', correction: true,
       fields: [
         area('claimText', { required: true }), text('characteristic'), choice('scope', CLAIM_SCOPES),
         text('partReference', { showIf: isValue('scope', 'part_of_packaging_unit') }),
@@ -317,7 +317,7 @@ export const REGISTERS = [
     // A withdrawal is its own POST, not a DELETE: the claim stays on the record and reads as withdrawn.
     actions: [
       {
-        id: 'withdrawal', method: 'POST', route: '/v1/packaging/:id/environmental-claims/:claimId/withdrawal', permission: 'packaging:write',
+        id: 'withdrawal', method: 'POST', route: '/v2/packaging/:id/environmental-claims/:claimId/withdrawal', permission: 'packaging:write',
         rowParam: 'claimId', fields: [area('reason', { required: true })],
         applies: (row) => !row.superseded && !row.withdrawn,
       },
@@ -325,18 +325,18 @@ export const REGISTERS = [
   },
   {
     id: 'claims-reviews', group: 'substances', scope: 'packaging', view: 'rows',
-    list: { route: '/v1/packaging/:id/claims-reviews' },
+    list: { route: '/v2/packaging/:id/claims-reviews' },
     columns: [col('reviewedBy', 'id'), col('reviewedAt', 'datetime')],
     // An attestation with an empty body: the person and the time come from the sign-in and the clock.
-    write: { method: 'POST', route: '/v1/packaging/:id/claims-reviews', permission: 'gap:manage', fields: [], emptyBody: true },
+    write: { method: 'POST', route: '/v2/packaging/:id/claims-reviews', permission: 'gap:manage', fields: [], emptyBody: true },
   },
 
   // ---- Documentation -------------------------------------------------------------------------------
   {
     id: 'technical-documentation', group: 'documentation', scope: 'packaging', view: 'document',
-    list: { route: '/v1/packaging/:id/technical-documentation' },
+    list: { route: '/v2/packaging/:id/technical-documentation' },
     write: {
-      method: 'POST', route: '/v1/packaging/:id/technical-documentation', permission: 'packaging:write',
+      method: 'POST', route: '/v2/packaging/:id/technical-documentation', permission: 'packaging:write',
       fields: [
         operator('manufacturerOperatorId', { required: true }),
         group('authorisedRepresentative', [operator('operatorId', { required: true }), { ...uuid('mandateId', { required: true }), type: 'mandate' }]),
@@ -357,9 +357,9 @@ export const REGISTERS = [
   },
   {
     id: 'declaration', group: 'documentation', scope: 'packaging', view: 'document',
-    list: { route: '/v1/packaging/:id/declaration-of-conformity' },
+    list: { route: '/v2/packaging/:id/declaration-of-conformity' },
     write: {
-      method: 'POST', route: '/v1/packaging/:id/declaration-of-conformity', permission: 'gap:manage',
+      method: 'POST', route: '/v2/packaging/:id/declaration-of-conformity', permission: 'gap:manage',
       fields: [
         { ...uuid('documentationId', { required: true }), type: 'documentation' }, operator('manufacturerOperatorId', { required: true }),
         operator('authorisedRepresentativeOperatorId'),
@@ -380,9 +380,9 @@ export const REGISTERS = [
   },
   {
     id: 'declaration-signatures', group: 'documentation', scope: 'packaging', view: 'document',
-    list: { route: '/v1/packaging/:id/declaration-of-conformity' },
+    list: { route: '/v2/packaging/:id/declaration-of-conformity' },
     write: {
-      method: 'POST', route: '/v1/packaging/:id/declaration-of-conformity/signatures', permission: 'gap:manage',
+      method: 'POST', route: '/v2/packaging/:id/declaration-of-conformity/signatures', permission: 'gap:manage',
       fields: [
         integer('version', { required: true, min: 1 }), text('signedOnBehalfOf', { required: true }), text('placeOfIssue', { required: true }),
         date('dateOfIssue', { required: true }), text('signatoryName', { required: true }), text('signatoryFunction', { required: true }),
@@ -394,10 +394,10 @@ export const REGISTERS = [
   // ---- Corrective measures and authority requests ----------------------------------------------------
   {
     id: 'corrective-measures', group: 'corrective', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/corrective-measures' },
+    list: { route: '/v2/packaging/:id/corrective-measures' },
     columns: [col('nonconformityDescription', 'text'), col('measureKind', 'enum'), col('nonconformityIdentifiedOn', 'date'), col('measureTakenOn', 'date', { fact: true }), col('authorityNotifiedOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/corrective-measures', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/corrective-measures', permission: 'gap:manage', correction: true,
       fields: [
         area('nonconformityDescription', { required: true }), text('requirementReference'), date('nonconformityIdentifiedOn', { required: true }),
         choice('measureKind', MEASURE_KINDS, { required: true }), area('measureDescription'), date('measureTakenOn'),
@@ -409,10 +409,10 @@ export const REGISTERS = [
   {
     id: 'measure-notifications', group: 'corrective', scope: 'child', view: 'rows', current: true,
     parent: { register: 'corrective-measures', param: 'measureId', label: 'nonconformityDescription' },
-    list: { route: '/v1/packaging/:id/corrective-measures/:measureId/notifications' },
+    list: { route: '/v2/packaging/:id/corrective-measures/:measureId/notifications' },
     columns: [col('authorityMemberState'), col('authorityName', 'text'), col('notifiedOn', 'date'), col('informedOfNonCompliance', 'tri'), col('informedOfMeasures', 'tri'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/corrective-measures/:measureId/notifications', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/corrective-measures/:measureId/notifications', permission: 'gap:manage', correction: true,
       fields: [
         country('authorityMemberState', { required: true }), text('authorityName'), date('notifiedOn', { required: true }), text('notificationReference'),
         tri('informedOfNonCompliance', { required: true }), tri('informedOfMeasures', { required: true }), evidence(), supersedes(),
@@ -421,11 +421,11 @@ export const REGISTERS = [
   },
   {
     id: 'authority-requests', group: 'corrective', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/authority-requests' },
+    list: { route: '/v2/packaging/:id/authority-requests' },
     columns: [col('authorityName', 'text'), col('authorityMemberState'), col('receivedOn', 'date'), col('responseDueOn', 'date'), col('response', 'requestStatus', { fact: true }), ...stateColumns],
     // The response deadline is never a field: it follows from the date of receipt and the schema computes it.
     write: {
-      method: 'POST', route: '/v1/packaging/:id/authority-requests', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/authority-requests', permission: 'gap:manage', correction: true,
       fields: [
         date('receivedOn', { required: true }), text('authorityName', { required: true }), country('authorityMemberState', { required: true }),
         text('requestReference'), area('subjectDescription', { required: true }), area('requestReasons'), languages('authorityLanguages'), choice('actingRole', ACTING_ROLES), supersedes(),
@@ -435,10 +435,10 @@ export const REGISTERS = [
   {
     id: 'authority-responses', group: 'corrective', scope: 'child', view: 'rows', current: true,
     parent: { register: 'authority-requests', param: 'requestId', label: 'subjectDescription' },
-    list: { route: '/v1/packaging/:id/authority-requests/:requestId/responses' },
+    list: { route: '/v2/packaging/:id/authority-requests/:requestId/responses' },
     columns: [col('respondedOn', 'date'), col('completeness', 'enum'), col('deliveryForm', 'enum'), col('responseLanguages', 'languages', { fact: true }), col('description', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/authority-requests/:requestId/responses', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/authority-requests/:requestId/responses', permission: 'gap:manage', correction: true,
       fields: [
         date('respondedOn', { required: true }), choice('completeness', RESPONSE_COMPLETENESS, { required: true }),
         choice('deliveryForm', DELIVERY_FORMS, { required: true }), languages('responseLanguages'), area('description', { required: true }), evidence(), supersedes(),
@@ -449,10 +449,10 @@ export const REGISTERS = [
   // ---- Importer, distributor, change log -------------------------------------------------------------
   {
     id: 'operator-verifications', group: 'duties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/operator-verifications' },
+    list: { route: '/v2/packaging/:id/operator-verifications' },
     columns: [col('operatorId', 'operatorRef'), col('operatorRole', 'enum'), col('verificationKind', 'enum'), col('verifiedOn', 'date'), col('outcome', 'enum'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/operator-verifications', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/operator-verifications', permission: 'gap:manage', correction: true,
       fields: [
         operator('operatorId', { required: true }), choice('operatorRole', DUTY_OPERATOR_ROLES, { required: true }),
         // The list of kinds depends on the role: the API refuses a kind that belongs to the other one.
@@ -463,10 +463,10 @@ export const REGISTERS = [
   },
   {
     id: 'change-log', group: 'duties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/change-log' },
+    list: { route: '/v2/packaging/:id/change-log' },
     columns: [col('changedAt', 'date'), col('changeKind', 'enum'), col('changeDescription', 'text'), col('conformityMayBeAffected', 'tri'), col('reassessmentRequired', 'tri'), col('reassessmentAssessmentId', 'id'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/change-log', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/change-log', permission: 'gap:manage', correction: true,
       fields: [
         date('changedAt', { required: true }), choice('changeKind', CHANGE_KINDS, { required: true }), area('changeDescription', { required: true }),
         tri('conformityMayBeAffected', { required: true }), tri('reassessmentRequired', { required: true }),
@@ -478,10 +478,10 @@ export const REGISTERS = [
   // ---- Articles 21, 22, 11, 12(9), 7, 5(1), 25 and Annex V (migrations 057 to 061) -------------------------------
   {
     id: 'deemed-manufacturer-facts', group: 'parties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/deemed-manufacturer-facts' },
+    list: { route: '/v2/packaging/:id/deemed-manufacturer-facts' },
     columns: [col('operatorId', 'operatorRef'), col('operatorRole', 'enum'), col('triggerKind', 'enum'), col('occurredOn', 'date', { fact: true }), col('modificationCouldAffectCompliance', 'tri'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/deemed-manufacturer-facts', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/deemed-manufacturer-facts', permission: 'gap:manage', correction: true,
       fields: [
         operator('operatorId', { required: true }), choice('operatorRole', DUTY_OPERATOR_ROLES, { required: true }),
         choice('triggerKind', DEEMED_MANUFACTURER_TRIGGERS, { required: true }), date('occurredOn'),
@@ -493,19 +493,19 @@ export const REGISTERS = [
   },
   {
     id: 'micro-enterprise-statements', group: 'parties', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/micro-enterprise-statements' },
+    list: { route: '/v2/economic-operators/:id/micro-enterprise-statements' },
     columns: [col('isMicroEnterprise', 'tri'), col('validFrom', 'date'), col('validTo', 'date', { fact: true }), col('basisReference', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/micro-enterprise-statements', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/micro-enterprise-statements', permission: 'gap:manage', correction: true,
       fields: [tri('isMicroEnterprise', { required: true }), date('validFrom', { required: true }), date('validTo'), text('basisReference'), evidence(), supersedes()],
     },
   },
   {
     id: 'epr-references', group: 'identification', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/epr-references' },
+    list: { route: '/v2/packaging/:id/epr-references' },
     columns: [col('countryCode'), col('producerOperatorId', 'operatorRef', { fact: true }), col('registrationReference', 'text', { fact: true }), col('identifiedByDataCarrier', 'tri'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/epr-references', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/epr-references', permission: 'packaging:write', correction: true,
       fields: [
         // The market is found from the country when it is not named; no screen asks a person for a market identifier.
         field('marketId', 'uuid', { hidden: true }), country('countryCode', { required: true }), operator('producerOperatorId'),
@@ -515,29 +515,29 @@ export const REGISTERS = [
   },
   {
     id: 'beverage-bottle-fact', group: 'substances', scope: 'packaging', view: 'record',
-    list: { route: '/v1/packaging/:id/beverage-bottle-fact' },
+    list: { route: '/v2/packaging/:id/beverage-bottle-fact' },
     columns: [col('singleUseBeverageBottle', 'tri')],
     write: {
-      method: 'PATCH', route: '/v1/packaging/:id/beverage-bottle-fact', permission: 'packaging:write', patch: true,
+      method: 'PATCH', route: '/v2/packaging/:id/beverage-bottle-fact', permission: 'packaging:write', patch: true,
       fields: [tri('singleUseBeverageBottle', { patch: true })],
     },
   },
   {
     id: 'substances-assessments', group: 'substances', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/substances-assessments' },
+    list: { route: '/v2/packaging/:id/substances-assessments' },
     columns: [col('assessedOn', 'date'), col('outcome', 'enum'), col('assessorOperatorId', 'operatorRef', { fact: true }), col('measuresDescription', 'text'), col('substances', 'substances'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/substances-assessments', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/substances-assessments', permission: 'packaging:write', correction: true,
       fields: [date('assessedOn', { required: true }), operator('assessorOperatorId'), choice('outcome', ASSESSMENT_OUTCOMES, { required: true }), area('measuresDescription'), evidence(), supersedes()],
     },
   },
   {
     id: 'substance-entries', group: 'substances', scope: 'child', view: 'rows', current: true,
     parent: { register: 'substances-assessments', param: 'assessmentId', label: 'assessedOn' },
-    list: { route: '/v1/packaging/:id/substances-assessments/:assessmentId/items' },
+    list: { route: '/v2/packaging/:id/substances-assessments/:assessmentId/items' },
     columns: [col('substanceName', 'text'), col('casNumber', 'text', { fact: true }), col('ecNumber', 'text', { fact: true }), col('componentId', 'text'), col('concentrationValue', 'amount', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/substances-assessments/:assessmentId/items', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/substances-assessments/:assessmentId/items', permission: 'packaging:write', correction: true,
       fields: [
         text('substanceName', { required: true }), text('casNumber'), text('ecNumber'), text('componentId'),
         number('concentrationValue'), choice('concentrationUnit', CONCENTRATION_UNITS), supersedes(),
@@ -546,39 +546,39 @@ export const REGISTERS = [
   },
   {
     id: 'reuse-systems', group: 'reuse', scope: 'tenant', view: 'rows', current: true,
-    list: { route: '/v1/reuse-systems' },
+    list: { route: '/v2/reuse-systems' },
     columns: [col('systemName', 'text'), col('loopType', 'enum', { fact: true }), col('systemOperatorId', 'operatorRef', { fact: true }), col('description', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/reuse-systems', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/reuse-systems', permission: 'packaging:write', correction: true,
       fields: [text('systemName', { required: true }), choice('loopType', LOOP_TYPES), operator('systemOperatorId'), area('description'), evidence(), supersedes()],
     },
   },
   {
     id: 'reuse-declarations', group: 'reuse', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/reuse-declarations' },
+    list: { route: '/v2/packaging/:id/reuse-declarations' },
     columns: [col('reuseSystemId', 'reuseSystemRef', { fact: true }), col('rotationsDeclared', 'text', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/reuse-declarations', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/reuse-declarations', permission: 'packaging:write', correction: true,
       fields: [{ ...uuid('reuseSystemId'), type: 'reuseSystem' }, integer('rotationsDeclared'), evidence(), supersedes()],
     },
   },
   {
     id: 'reuse-conditions', group: 'reuse', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/reuse-conditions' },
+    list: { route: '/v2/packaging/:id/reuse-conditions' },
     columns: [col('conditionKind', 'enum'), col('conditionMet', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/reuse-conditions', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/reuse-conditions', permission: 'packaging:write', correction: true,
       fields: [choice('conditionKind', REUSE_CONDITION_KINDS, { required: true }), tri('conditionMet', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'format-classifications', group: 'formats', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/format-classifications' },
+    list: { route: '/v2/packaging/:id/format-classifications' },
     columns: [col('formatClass', 'enum'), col('statedOn', 'date'), col('formatFeatures', 'formatFeatures'), ...stateColumns],
     // Only the features of the chosen row are asked for and sent; the others stay unestablished, because the API refuses
     // a feature that belongs to another row of Annex V.
     write: {
-      method: 'POST', route: '/v1/packaging/:id/format-classifications', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/format-classifications', permission: 'packaging:write', correction: true,
       fields: [
         choice('formatClass', FORMAT_CLASSES, { required: true }), date('statedOn', { required: true }),
         tri('groupedForConveniencePurchase', { showIf: isValue('formatClass', 'annex_v_1_single_use_plastic_grouped') }), tri('groupedNecessaryForHandling', { showIf: isValue('formatClass', 'annex_v_1_single_use_plastic_grouped') }),
@@ -593,11 +593,11 @@ export const REGISTERS = [
   },
   {
     id: 'format-derogations', group: 'formats', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/format-derogations' },
+    list: { route: '/v2/packaging/:id/format-derogations' },
     columns: [col('countryCode'), col('derogationKind', 'enum'), col('annexVRow', 'text'), col('derogationEffect', 'enum'), col('inForceFrom', 'date', { fact: true }), col('inForceTo', 'date', { fact: true }), ...stateColumns],
     // A derogation is a statement of a Member State. `derogationEffect` is computed by the database from the kind and never sent.
     write: {
-      method: 'POST', route: '/v1/packaging/:id/format-derogations', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/format-derogations', permission: 'gap:manage', correction: true,
       fields: [
         field('marketId', 'uuid', { hidden: true }), country('countryCode', { required: true }), choice('derogationKind', DEROGATION_KINDS, { required: true }),
         choice('annexVRow', ANNEX_V_ROWS, { required: true, asInteger: true }), text('memberStateInstrumentReference'),
@@ -616,20 +616,20 @@ export const REGISTERS = [
   // ---- Extended producer responsibility (migrations 067 to 069; routes of `epr-routes.mjs`) --------------------------
   {
     id: 'epr-categories', group: 'epr', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/epr-categories' },
+    list: { route: '/v2/packaging/:id/epr-categories' },
     columns: [col('annexIICategory', 'text'), col('evidenceId', 'id', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/epr-categories', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/epr-categories', permission: 'packaging:write', correction: true,
       fields: [integer('annexIICategory', { required: true, min: 1 }), evidence(), supersedes()],
     },
   },
   {
     id: 'market-quantities', group: 'epr', scope: 'packaging', view: 'rows', current: true, extras: 'quantity-import',
-    list: { route: '/v1/packaging/:id/market-quantities' },
+    list: { route: '/v2/packaging/:id/market-quantities' },
     columns: [col('countryCode'), col('periodStart', 'date'), col('periodEnd', 'date'), col('quantity', 'text'), col('quantityUnit', 'enum'), col('source', 'enum'), ...stateColumns],
-    extraRoutes: ['POST /v1/market-quantities/import'],
+    extraRoutes: ['POST /v2/market-quantities/import'],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/market-quantities', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/market-quantities', permission: 'packaging:write', correction: true,
       fields: [
         country('countryCode', { required: true }), date('periodStart', { required: true }), date('periodEnd', { required: true }),
         number('quantity', { required: true, min: 0 }), choice('quantityUnit', QUANTITY_UNITS, { required: true }), choice('source', QUANTITY_SOURCES, { required: true }),
@@ -639,10 +639,10 @@ export const REGISTERS = [
   },
   {
     id: 'epr-status', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-status' },
+    list: { route: '/v2/economic-operators/:id/epr-status' },
     columns: [col('countryCode'), col('basis', 'enum'), col('registrationNumber', 'text', { fact: true }), col('registeredOn', 'date', { fact: true }), col('fulfilmentMode', 'enum', { fact: true }), ...EPR_STATUS_REGISTRATION_COLUMNS, ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-status', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-status', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), choice('basis', PRODUCER_BASES, { required: true }), text('brandNames'),
         text('nationalIdentificationCode'), text('taxIdentificationNumber'), text('registrationNumber'), date('registeredOn'),
@@ -657,10 +657,10 @@ export const REGISTERS = [
   },
   {
     id: 'epr-mandates', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-mandates' },
+    list: { route: '/v2/economic-operators/:id/epr-mandates' },
     columns: [col('representativeOperatorId', 'operatorRef'), col('countryCode'), col('writtenMandateReference', 'text'), col('validFrom', 'date'), col('validTo', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-mandates', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-mandates', permission: 'gap:manage', correction: true,
       fields: [
         operator('representativeOperatorId', { required: true }), country('countryCode', { required: true }), text('writtenMandateReference', { required: true }),
         date('validFrom', { required: true }), date('validTo'), evidence(), supersedes(),
@@ -669,29 +669,29 @@ export const REGISTERS = [
   },
   {
     id: 'epr-change-notifications', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/registration-change-notifications' },
+    list: { route: '/v2/economic-operators/:id/registration-change-notifications' },
     columns: [col('countryCode'), col('changedOn', 'date'), col('notifiedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/registration-change-notifications', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/registration-change-notifications', permission: 'gap:manage', correction: true,
       fields: [country('countryCode', { required: true }), date('changedOn', { required: true }), date('notifiedOn'), evidence(), supersedes()],
     },
   },
   // ---- Registers added by migrations 082 to 084 ------------------------------------------
   {
     id: 'own-name-arrangements', group: 'parties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/own-name-arrangements' },
+    list: { route: '/v2/packaging/:id/own-name-arrangements' },
     columns: [col('brandOwnerOperatorId', 'operatorRef'), col('supplierOperatorId', 'operatorRef'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/own-name-arrangements', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/own-name-arrangements', permission: 'packaging:write', correction: true,
       fields: [operator('brandOwnerOperatorId', { required: true }), operator('supplierOperatorId', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'importer-retention-records', group: 'duties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/importer-retention-records' },
+    list: { route: '/v2/packaging/:id/importer-retention-records' },
     columns: [col('importerOperatorId', 'operatorRef'), col('reusability', 'enum'), col('placedOnMarketOn', 'date'), col('declarationCopyHeld', 'tri'), col('documentationAccessEnsured', 'tri'), col('keptUntil', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/importer-retention-records', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/importer-retention-records', permission: 'packaging:write', correction: true,
       fields: [
         operator('importerOperatorId', { required: true }), choice('reusability', REUSABILITY, { required: true }), date('placedOnMarketOn', { required: true }),
         tri('declarationCopyHeld', { required: true }), tri('documentationAccessEnsured', { required: true }), date('keptUntil', { required: true }),
@@ -701,19 +701,19 @@ export const REGISTERS = [
   },
   {
     id: 'recipient-completeness-statements', group: 'parties', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/recipient-completeness-statements' },
+    list: { route: '/v2/packaging/:id/recipient-completeness-statements' },
     columns: [col('operatorId', 'operatorRef'), col('recipientsComplete', 'tri'), col('basisDescription', 'text'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/recipient-completeness-statements', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/recipient-completeness-statements', permission: 'packaging:write', correction: true,
       fields: [operator('operatorId', { required: true }), tri('recipientsComplete', { required: true }), area('basisDescription'), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'epr-authorisations', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-authorisations' },
+    list: { route: '/v2/economic-operators/:id/epr-authorisations' },
     columns: [col('countryCode'), col('authorisationStatus', 'enum'), col('authorityName', 'text'), col('authorisationReference', 'text'), col('appliedOn', 'date', { fact: true }), col('grantedOn', 'date', { fact: true }), col('validUntil', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-authorisations', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-authorisations', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), choice('authorisationStatus', AUTHORISATION_STATUSES, { required: true }),
         text('authorityName'), text('authorisationReference', { showIf: isValue('authorisationStatus', 'granted') }),
@@ -725,10 +725,10 @@ export const REGISTERS = [
   },
   {
     id: 'epr-authorisation-changes', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-authorisation-changes' },
+    list: { route: '/v2/economic-operators/:id/epr-authorisation-changes' },
     columns: [col('countryCode'), col('changeKind', 'enum'), col('changedOn', 'date'), col('notificationState', 'enum'), col('notifiedOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-authorisation-changes', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-authorisation-changes', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), choice('changeKind', AUTHORISATION_CHANGE_KINDS, { required: true }), date('changedOn', { required: true }),
         choice('notificationState', AUTHORISATION_NOTIFICATION_STATES, { required: true }), date('notifiedOn', { showIf: isValue('notificationState', 'notified') }), evidence(), supersedes(),
@@ -737,10 +737,10 @@ export const REGISTERS = [
   },
   {
     id: 'epr-data-transfers', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-data-transfers' },
+    list: { route: '/v2/economic-operators/:id/epr-data-transfers' },
     columns: [col('recipientKind', 'enum'), col('recipientName', 'text'), col('countryCode'), col('transferredOn', 'date'), col('registrationReference', 'text', { fact: true }), col('selfCertifiedOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-data-transfers', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-data-transfers', permission: 'gap:manage', correction: true,
       fields: [
         choice('recipientKind', TRANSFER_RECIPIENT_KINDS, { required: true }), text('recipientName', { required: true }), operator('recipientOperatorId'),
         country('countryCode', { required: true }), date('transferredOn', { required: true }),
@@ -751,10 +751,10 @@ export const REGISTERS = [
   },
   {
     id: 'epr-end-user-information', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-end-user-information' },
+    list: { route: '/v2/economic-operators/:id/epr-end-user-information' },
     columns: [col('countryCode'), col('item', 'enum'), col('state', 'enum'), col('providedBy', 'enum', { fact: true }), col('channel', 'enum', { fact: true }), col('informationUpdatedOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-end-user-information', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-end-user-information', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), choice('item', END_USER_ITEMS, { required: true }), choice('state', END_USER_STATES, { required: true }),
         choice('providedBy', END_USER_PROVIDERS),
@@ -767,31 +767,31 @@ export const REGISTERS = [
   },
   {
     id: 'epr-annual-statement', group: 'epr', scope: 'tenant', view: 'custom', custom: 'epr-statement',
-    list: { route: '/v1/epr/annual-statement' },
+    list: { route: '/v2/epr/annual-statement' },
     columns: [],
   },
   {
     id: 'epr-rule-inputs', group: 'epr', scope: 'packaging', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/packaging/:id/epr-rule-inputs' },
+    list: { route: '/v2/packaging/:id/epr-rule-inputs' },
     columns: [],
   },
 
   // ---- Re-use systems, minimisation, premises and transport packaging (migrations 070 to 073) --------------------------
   {
     id: 'reuse-system-facts', group: 'reuse', scope: 'reuseSystem', view: 'rows', current: true,
-    list: { route: '/v1/reuse-systems/:systemId/facts' },
+    list: { route: '/v2/reuse-systems/:systemId/facts' },
     columns: [col('hasSystemOperator', 'tri'), col('establishedBeforeEntryIntoForce', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/reuse-systems/:systemId/facts', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/reuse-systems/:systemId/facts', permission: 'packaging:write', correction: true,
       fields: [tri('hasSystemOperator'), tri('establishedBeforeEntryIntoForce'), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'reuse-system-markets', group: 'reuse', scope: 'reuseSystem', view: 'rows', current: true,
-    list: { route: '/v1/reuse-systems/:systemId/markets' },
+    list: { route: '/v2/reuse-systems/:systemId/markets' },
     columns: [col('countryCode'), col('usesExistingSystem', 'tri'), col('hasCollectionIncentive', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/reuse-systems/:systemId/markets', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/reuse-systems/:systemId/markets', permission: 'packaging:write', correction: true,
       fields: [
         country('countryCode', { required: true }), tri('usesExistingSystem'), tri('hasCollectionIncentive'),
         area('incentiveDescription', { showIf: isValue('hasCollectionIncentive', 'true') }), date('statedOn', { required: true }), evidence(), supersedes(),
@@ -800,19 +800,19 @@ export const REGISTERS = [
   },
   {
     id: 'reuse-system-requirements', group: 'reuse', scope: 'reuseSystem', view: 'rows', current: true,
-    list: { route: '/v1/reuse-systems/:systemId/requirements' },
+    list: { route: '/v2/reuse-systems/:systemId/requirements' },
     columns: [col('requirementPoint', 'enum'), col('isMet', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/reuse-systems/:systemId/requirements', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/reuse-systems/:systemId/requirements', permission: 'packaging:write', correction: true,
       fields: [choice('requirementPoint', REQUIREMENT_POINTS, { required: true }), tri('isMet', { required: true }), area('basisDescription'), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'reuse-system-confirmations', group: 'reuse', scope: 'reuseSystem', view: 'rows', current: true,
-    list: { route: '/v1/reuse-systems/:systemId/confirmations' },
+    list: { route: '/v2/reuse-systems/:systemId/confirmations' },
     columns: [col('participantOperatorId', 'operatorRef'), col('participantAction', 'enum'), col('confirmationStatus', 'enum'), col('requestedOn', 'date'), col('confirmedOn', 'date', { fact: true }), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/reuse-systems/:systemId/confirmations', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/reuse-systems/:systemId/confirmations', permission: 'packaging:write', correction: true,
       fields: [
         operator('participantOperatorId', { required: true }), choice('participantAction', PARTICIPANT_ACTIONS, { required: true }),
         choice('confirmationStatus', CONFIRMATION_STATUSES, { required: true }), date('requestedOn', { required: true }),
@@ -822,20 +822,20 @@ export const REGISTERS = [
   },
   {
     id: 'reuse-system-obligations', group: 'reuse', scope: 'packaging', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/packaging/:id/reuse-system-obligations' },
+    list: { route: '/v2/packaging/:id/reuse-system-obligations' },
     columns: [],
   },
   {
     id: 'annex-vi-points', group: 'reuse', scope: 'reuseSystem', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/reuse-systems/:systemId/annex-vi-points' },
+    list: { route: '/v2/reuse-systems/:systemId/annex-vi-points' },
     columns: [],
   },
   {
     id: 'transport-classifications', group: 'reuse', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/transport-classifications' },
+    list: { route: '/v2/packaging/:id/transport-classifications' },
     columns: [col('flowKind', 'enum'), col('transportFormat', 'enum'), col('transportUse', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/transport-classifications', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/transport-classifications', permission: 'packaging:write', correction: true,
       fields: [
         choice('flowKind', TRANSPORT_FLOWS, { required: true }), choice('transportFormat', TRANSPORT_FORMATS, { required: true }), tri('transportUse'),
         tri('palletStabilisationUse', { showIf: isValue('transportFormat', 'pallet_wrapping_or_strap') }), tri('dangerousGoods'), tri('customDesignedMachinery'),
@@ -847,15 +847,15 @@ export const REGISTERS = [
   },
   {
     id: 'reuse-targets', group: 'reuse', scope: 'packaging', view: 'custom', custom: 'reuse-targets',
-    list: { route: '/v1/packaging/:id/reuse-targets' },
+    list: { route: '/v2/packaging/:id/reuse-targets' },
     columns: [],
   },
   {
     id: 'minimisation-assessments', group: 'minimisation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/minimisation-assessments' },
+    list: { route: '/v2/packaging/:id/minimisation-assessments' },
     columns: [col('assessedOn', 'date'), col('minimumWeightG', 'text', { fact: true }), col('minimumVolumeCm3', 'text', { fact: true }), col('perceivedVolumeFeature', 'tri'), col('designOrTrademarkProtected', 'tri'), col('geographicalIndicationOrQualityScheme', 'tri'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/minimisation-assessments', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/minimisation-assessments', permission: 'packaging:write', correction: true,
       fields: [
         date('assessedOn', { required: true }), number('minimumWeightG', { min: 0 }), number('minimumVolumeCm3', { min: 0 }),
         area('calculationDescription'), area('batchVariationDescription'), area('assessmentMethodDescription'), area('testResultsDescription'),
@@ -872,10 +872,10 @@ export const REGISTERS = [
   },
   {
     id: 'minimisation-criteria', group: 'minimisation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/minimisation-criteria' },
+    list: { route: '/v2/packaging/:id/minimisation-criteria' },
     columns: [col('criterion', 'enum'), col('designRequirementDescription', 'text'), col('reductionOpportunitiesInvestigated', 'tri'), col('reliesOnMaterialSubstitutionOnly', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/minimisation-criteria', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/minimisation-criteria', permission: 'packaging:write', correction: true,
       fields: [
         choice('criterion', MINIMISATION_CRITERIA, { required: true }), area('designRequirementDescription'), area('identificationMethodDescription'), area('reasonsDescription'),
         tri('reductionOpportunitiesInvestigated'), tri('reliesOnMaterialSubstitutionOnly'), date('statedOn', { required: true }), evidence(), supersedes(),
@@ -884,15 +884,15 @@ export const REGISTERS = [
   },
   {
     id: 'minimisation-result', group: 'minimisation', scope: 'packaging', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/packaging/:id/minimisation' },
+    list: { route: '/v2/packaging/:id/minimisation' },
     columns: [],
   },
   {
     id: 'distribution-sites', group: 'premises', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/distribution-sites' },
+    list: { route: '/v2/economic-operators/:id/distribution-sites' },
     columns: [col('siteReference', 'id'), col('countryCode'), col('horecaSector', 'tri'), col('salesAreaM2', 'text', { fact: true }), col('makesBeveragesTakeAway', 'tri'), col('makesReadyFoodTakeAway', 'tri'), col('offersRefill', 'tri'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/distribution-sites', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/distribution-sites', permission: 'packaging:write', correction: true,
       fields: [
         text('siteReference', { required: true }), country('countryCode', { required: true }), tri('horecaSector'), number('salesAreaM2', { min: 0 }),
         tri('makesBeveragesTakeAway'), tri('makesReadyFoodTakeAway'), tri('offersRefill'), date('statedOn', { required: true }), evidence(), supersedes(),
@@ -901,10 +901,10 @@ export const REGISTERS = [
   },
   {
     id: 'site-duty-statements', group: 'premises', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/site-duty-statements' },
+    list: { route: '/v2/economic-operators/:id/site-duty-statements' },
     columns: [col('siteReference', 'id'), col('dutyKind', 'enum'), col('outcome', 'enum'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/site-duty-statements', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/site-duty-statements', permission: 'gap:manage', correction: true,
       fields: [
         text('siteReference', { required: true }), choice('dutyKind', SITE_DUTY_KINDS, { required: true }), choice('outcome', SITE_DUTY_OUTCOMES, { required: true }),
         date('rulesUpdatedOn', { showIf: isValue('dutyKind', 'art_28_1_refill_rules_informed') }), date('statedOn', { required: true }), evidence(), supersedes(),
@@ -913,66 +913,66 @@ export const REGISTERS = [
   },
   {
     id: 'site-duty-results', group: 'premises', scope: 'operator', view: 'custom', custom: 'site-duty-results',
-    list: { route: '/v1/economic-operators/:id/site-duty-results' },
+    list: { route: '/v2/economic-operators/:id/site-duty-results' },
     columns: [],
   },
   {
     id: 'heavy-metal-derogation-facts', group: 'substances', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/heavy-metal-derogation-facts' },
+    list: { route: '/v2/packaging/:id/heavy-metal-derogation-facts' },
     columns: [col('factKind', 'enum'), col('factValue', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/heavy-metal-derogation-facts', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/heavy-metal-derogation-facts', permission: 'packaging:write', correction: true,
       fields: [choice('factKind', DEROGATION_FACT_KINDS, { required: true }), tri('factValue', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'exemption-facts', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/exemption-facts' },
+    list: { route: '/v2/packaging/:id/exemption-facts' },
     columns: [col('groundKind', 'enum'), col('applies', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/exemption-facts', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/exemption-facts', permission: 'packaging:write', correction: true,
       fields: [choice('groundKind', EXEMPTION_GROUND_KINDS, { required: true }), tri('applies', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'statements', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/statements' },
+    list: { route: '/v2/packaging/:id/statements' },
     columns: [col('statementKind', 'enum'), col('statementValue', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/statements', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/statements', permission: 'packaging:write', correction: true,
       fields: [choice('statementKind', PACKAGING_STATEMENT_KINDS, { required: true }), tri('statementValue', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'annex-vii-exclusions', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/annex-vii-exclusions' },
+    list: { route: '/v2/packaging/:id/annex-vii-exclusions' },
     columns: [col('element', 'enum'), col('justification', 'text'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/annex-vii-exclusions', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/annex-vii-exclusions', permission: 'packaging:write', correction: true,
       fields: [choice('element', ANNEX_VII_ELEMENTS, { required: true }), area('justification', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'innovative-notification', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/innovative-notification' },
+    list: { route: '/v2/packaging/:id/innovative-notification' },
     columns: [col('placedOnMarketOn', 'date', { fact: true }), col('notifiedOn', 'date', { fact: true }), col('timelineIncluded', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/innovative-notification', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/innovative-notification', permission: 'packaging:write', correction: true,
       fields: [date('placedOnMarketOn'), date('notifiedOn'), tri('timelineIncluded'), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'directive-2019-904', group: 'formats', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/directive-2019-904-classifications' },
+    list: { route: '/v2/packaging/:id/directive-2019-904-classifications' },
     columns: [col('partBItem', 'enum'), col('applies', 'tri'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/directive-2019-904-classifications', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/directive-2019-904-classifications', permission: 'packaging:write', correction: true,
       fields: [choice('partBItem', DIRECTIVE_2019_904_PART_B_ITEMS, { required: true }), tri('applies', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   // Migrations 090-096: registration records of Article 44, compostability, plants, re-use counts, act criteria.
-  { id: 'epr-registration-inputs', group: 'epr', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v1/packaging/:id/epr-registration-inputs' }, columns: [] },
-  { id: 'component-facts', group: 'documentation', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v1/packaging/:id/component-facts' }, columns: [] },
+  { id: 'epr-registration-inputs', group: 'epr', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v2/packaging/:id/epr-registration-inputs' }, columns: [] },
+  { id: 'component-facts', group: 'documentation', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v2/packaging/:id/component-facts' }, columns: [] },
   ...EPR_REGISTRATION_REGISTERS,
   ...PREPARED_ACTS_REGISTERS,
 ];
@@ -987,19 +987,21 @@ export const REGISTER_BY_ID = new Map(REGISTERS.map((register) => [register.id, 
 // record cannot be made at all in this release. The test of the routes keeps this list from growing unseen: a route in it that the API
 // stops serving is reported.
 export const ROUTES_WITHOUT_OWN_SCREEN = Object.freeze([
-  'GET /v1/epr/report-variant', // information for a year and a Member State: a query form, not a register
-  'POST /v1/compostability/none-of-the-formats', // the several-packagings form of Article 9(1) is the bulk import of the exchange screen
-  'GET /v1/components/:id/kind-statements', 'POST /v1/components/:id/kind-statements', // scope: one component
-  'GET /v1/components/:id/recycled-origin', 'POST /v1/components/:id/recycled-origin', // scope: one component
-  'GET /v1/manufacturing-plants/:plantCode/recycled-content-average', // scope: one manufacturing plant
-  'POST /v1/economic-operators/:id/beverage-sales/import', // the CSV import of the exchange screen
-  'GET /v1/packaging/:id/act-assessments', 'POST /v1/packaging/:id/act-assessments', // no act is adopted, so no assessment can be recorded
+  'GET /v2/epr/report-variant', // information for a year and a Member State: a query form, not a register
+  'POST /v2/compostability/none-of-the-formats', // the several-packagings form of Article 9(1) is the bulk import of the exchange screen
+  'GET /v2/components/:id/kind-statements', 'POST /v2/components/:id/kind-statements', // scope: one component
+  'GET /v2/components/:id/recycled-origin', 'POST /v2/components/:id/recycled-origin', // scope: one component
+  'GET /v2/manufacturing-plants/:plantCode/recycled-content-average', // scope: one manufacturing plant
+  'POST /v2/economic-operators/:id/beverage-sales/import', // the CSV import of the exchange screen
+  'GET /v2/packaging/:id/act-assessments', 'POST /v2/packaging/:id/act-assessments', // no act is adopted, so no assessment can be recorded
 ]);
 
 export function declaredRoutes() {
   const routes = new Set();
   for (const register of REGISTERS) {
     routes.add(`GET ${register.list.route}`);
+    // A document is the JSON of its route and, as files, the same route with `.pdf` and `.txt`.
+    if (register.view === 'document') { routes.add(`GET ${register.list.route}.pdf`); routes.add(`GET ${register.list.route}.txt`); }
     if (register.write) routes.add(`${register.write.method} ${register.write.route}`);
     for (const extra of register.extraRoutes || []) routes.add(extra);
     for (const action of register.actions || []) routes.add(`${action.method} ${action.route}`);
@@ -1009,7 +1011,7 @@ export function declaredRoutes() {
   for (const route of DOCUMENT_UPLOAD_ROUTES) routes.add(route);
   for (const route of EXCHANGE_ROUTES) if (!route.includes('/suppliers/') && !route.includes('/supplier-accounts/')) routes.add(route);
   // The working report (`WorkingReportPanel.jsx`), offered at the results and at the refusal of the freeze.
-  routes.add('POST /v1/working-reports');
+  for (const format of ['pdf', 'json', 'csv']) routes.add(`POST /v2/working-reports.${format}`);
   for (const route of ROUTES_WITHOUT_OWN_SCREEN) routes.add(route);
   return routes;
 }

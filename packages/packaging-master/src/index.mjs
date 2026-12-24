@@ -1,3 +1,5 @@
+import { recordInstant } from './instants.mjs';
+export { instantMicros, recordInstant } from './instants.mjs';
 export const UNIT_TO_BASE={mg:{kind:'mass',factor:0.000001},g:{kind:'mass',factor:0.001},kg:{kind:'mass',factor:1},ml:{kind:'volume',factor:0.001},l:{kind:'volume',factor:1},cm3:{kind:'volume',factor:0.000001},m3:{kind:'volume',factor:1},piece:{kind:'count',factor:1},pack:{kind:'count',factor:1},carton:{kind:'count',factor:1},pallet:{kind:'count',factor:1}};
 export function convert(value,from,to){const a=UNIT_TO_BASE[from],b=UNIT_TO_BASE[to];if(!a||!b||a.kind!==b.kind)throw new Error('UNIT_CONVERSION_NOT_SUPPORTED');return Number((value*a.factor/b.factor).toFixed(9));}
 
@@ -571,19 +573,19 @@ function pfasFigure(rows, unit, limit, groupKey, upperBoundOnly = () => false) {
 //                     part of the unit counts as stated even with no named part, because the text requires only
 //                     that the claim specify whether it relates to the unit, a part or all packaging
 export function computeEnvironmentalClaims({ claims = [], reviews = [], changes = [] } = {}) {
-  const times = reviews.map((review) => new Date(review?.reviewedAt ?? review?.reviewed_at ?? NaN).valueOf()).filter(Number.isFinite);
-  const latestReview = times.length ? Math.max(...times) : null;
+  // Microseconds, as the database stored them (see instants.mjs). A claim recorded in the same instant as the review, or one the figures cannot place after
+  // it, is not shown to be earlier: the review is stale and the answer is UNKNOWN. A date the figures cannot read at all counts as later, for the same reason.
+  const times = reviews.map((review) => recordInstant(review, 'reviewedAt', 'reviewed_at')).filter((time) => time !== null);
+  const latestReview = times.length ? times.reduce((latest, time) => (time > latest ? time : latest)) : null;
   // `claims` holds the claims that still stand; `changes` carries the moment each withdrawal happened. Both
   // make a review stale, because a review attests to what was claimed at the time it was made. Withdrawals have
   // to be passed in separately: a withdrawn claim is by definition not among the current ones, so its timestamp
   // is nowhere in `claims`, and a packaging whose only claim was withdrawn would otherwise keep reporting the
   // review that examined the claim it no longer makes.
-  const changedAt = changes
-    .map((change) => new Date(change?.changedAt ?? change?.changed_at ?? NaN).valueOf())
-    .filter(Number.isFinite);
+  const notEarlier = (time) => time === null || time >= latestReview;
   const stale = latestReview !== null && (
-    claims.some((claim) => new Date(claim?.createdAt ?? claim?.created_at ?? NaN).valueOf() > latestReview)
-    || changedAt.some((time) => time > latestReview)
+    claims.some((claim) => notEarlier(recordInstant(claim, 'createdAt', 'created_at')))
+    || changes.some((change) => notEarlier(recordInstant(change, 'changedAt', 'changed_at')))
   );
   // A claim the operator records as NOT beyond the minimum is a fact whether or not the register was reviewed and whether or not a file exists:
   // these two figures never depend on the review, so a stale or missing review cannot hide the statement (the rule that reads them has no file).
@@ -831,7 +833,7 @@ export function computeFailingFindings({ results = [], excludeRuleIds = [], arti
   }
   const findings = [];
   for (const [ruleId, rows] of byRule) {
-    rows.sort((a, b) => (new Date(a.evaluatedAt).valueOf() - new Date(b.evaluatedAt).valueOf()));
+    rows.sort((a, b) => { const x = recordInstant(a, 'evaluatedAt', 'evaluated_at') ?? 0n; const y = recordInstant(b, 'evaluatedAt', 'evaluated_at') ?? 0n; return x < y ? -1 : x > y ? 1 : 0; });
     if (rows[rows.length - 1].outcome !== 'FAIL') continue;
     let start = rows.length - 1;
     while (start > 0 && rows[start - 1].outcome === 'FAIL') start -= 1;

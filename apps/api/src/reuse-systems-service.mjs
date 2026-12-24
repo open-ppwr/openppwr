@@ -14,6 +14,7 @@
 import { defineRegister, notFound } from './append-only-register.mjs';
 import { newestPerIdentity, readAssessmentDate, registerAppendOnlyRoutes, standingRows } from './reuse-route-kit.mjs';
 import { computeAnnexViPoints, computeReuseSystemObligations, reuseSystemInputs, REUSE_REQUIREMENT_POINTS } from '../../../packages/packaging-master/src/reuse-systems.mjs';
+import { RECORDED_MARKETS_CURRENT } from './market-origin.mjs';
 
 export const CONFIRMATION_STATUSES = Object.freeze(['requested', 'received', 'refused']);
 export const PARTICIPANT_ACTIONS = Object.freeze(['system_operator', 'collects', 'reconditions', 'distributes', 'transports', 'fills', 'packs', 'offers_to_end_users']);
@@ -175,7 +176,7 @@ export async function loadReuseSystemResult(client, tenantId, packagingId, { at 
     'SELECT reuse_system_id FROM packaging_reuse_declarations_current WHERE tenant_id = $1 AND packaging_id = $2 AND reuse_system_id IS NOT NULL ORDER BY seq DESC LIMIT 1',
     [tenantId, packagingId])).rows[0];
   const markets = (await client.query(
-    `SELECT DISTINCT country_code FROM packaging_markets_current
+    `SELECT DISTINCT country_code FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets
       WHERE tenant_id = $1 AND packaging_id = $2 AND (first_made_available_on IS NULL OR first_made_available_on <= $3::date) AND (withdrawn_on IS NULL OR withdrawn_on > $3::date)`,
     [tenantId, packagingId, day])).rows.map((row) => row.country_code);
   const loaded = declaration ? await loadSystem(client, tenantId, declaration.reuse_system_id) : null;
@@ -189,10 +190,10 @@ export function registerReuseSystemsRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requirePkgId, requireUuid, withTenantTransaction } = deps;
   const scopeOf = (request) => requireUuid(request.params.systemId);
   for (const [segment, register] of [['facts', reuseSystemFacts], ['markets', reuseSystemMarkets], ['requirements', reuseSystemRequirements], ['confirmations', reuseSystemConfirmations]]) {
-    registerAppendOnlyRoutes(app, deps, { path: `/v1/reuse-systems/:systemId/${segment}`, register, scopeOf });
+    registerAppendOnlyRoutes(app, deps, { path: `/v2/reuse-systems/:systemId/${segment}`, register, scopeOf });
   }
   // The points of Annex VI for one system, with the exemptions that apply and the reason of every status.
-  app.get('/v1/reuse-systems/:systemId/annex-vi-points', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/reuse-systems/:systemId/annex-vi-points', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const systemId = requireUuid(request.params.systemId);
     const at = readAssessmentDate(request.query);
@@ -202,7 +203,7 @@ export function registerReuseSystemsRoutes(app, deps) {
     }));
   }));
   // What the rules of Articles 26 and 27 read about the re-use system of one packaging.
-  app.get('/v1/packaging/:id/reuse-system-obligations', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/packaging/:id/reuse-system-obligations', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const packagingId = requirePkgId(request.params.id);
     const at = readAssessmentDate(request.query);

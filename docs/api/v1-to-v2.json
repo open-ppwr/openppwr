@@ -1,0 +1,2053 @@
+{
+  "note": "Fate of every /v1 route in /v2. Hand-maintained data; docs/api/V1_TO_V2.md (EN) and the PL and DE variants are generated from it by scripts/validation/api-replacements-doc.mjs. Fates: same (served under /v2 with a contract), replaced (a different /v2 route does the job), removed (no /v2 equivalent, with the reason), pending-s1 (waiting for stream S1), deferred (not yet in /v2).",
+  "routes": [
+    {
+      "method": "GET",
+      "v1": "/v1/act-criteria",
+      "fate": "same",
+      "v2": "/v2/act-criteria"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/assessments",
+      "fate": "replaced",
+      "reason": "Results carry the subject they are about, with a cursor.",
+      "replacedBy": "GET /v2/assessments"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/assessments/run",
+      "fate": "replaced",
+      "replacedBy": "POST /v2/assessment-runs",
+      "reason": "The synchronous run is a queued run with progress and a result of its own."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/audit/verify",
+      "fate": "same",
+      "v2": "/v2/audit/verify"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/bootstrap",
+      "fate": "same",
+      "v2": "/v2/bootstrap"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/bulk/exports",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/exports",
+      "reason": "The list of exports."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/bulk/exports/:resource",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/exports/:kind",
+      "reason": "Exports are one route with a kind."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/bulk/registers",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/imports/kinds",
+      "reason": "The registers an import accepts are listed as the kinds of the import."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/bulk/registers/:key/import",
+      "fate": "replaced",
+      "replacedBy": "POST /v2/imports",
+      "reason": "A register import is an import with the kind named in the request."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/bulk/registers/:key/template.csv",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/imports/kinds/master-data/files/:file/template",
+      "reason": "The template of one entity file of the master data import."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/catalog/:resource",
+      "fate": "same",
+      "v2": "/v2/catalog/:resource"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/catalog/summary",
+      "fate": "same",
+      "v2": "/v2/catalog/summary"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/components/:id/kind-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/components/:id/kind-statements",
+      "fate": "same",
+      "v2": "/v2/components/:id/kind-statements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/components/:id/kind-statements",
+      "fate": "same",
+      "v2": "/v2/components/:id/kind-statements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/components/:id/kind-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/components/:id/recycled-origin",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/components/:id/recycled-origin",
+      "fate": "same",
+      "v2": "/v2/components/:id/recycled-origin"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/components/:id/recycled-origin",
+      "fate": "same",
+      "v2": "/v2/components/:id/recycled-origin"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/components/:id/recycled-origin",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/compostability/none-of-the-formats",
+      "fate": "same",
+      "v2": "/v2/compostability/none-of-the-formats"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/demo/accounts",
+      "fate": "same",
+      "v2": "/v2/demo/accounts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/demo/reset",
+      "fate": "same",
+      "v2": "/v2/demo/reset"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/dossiers/:id/download",
+      "fate": "replaced",
+      "reason": "The same artifact download under /v2.",
+      "replacedBy": "GET /v2/dossiers/:id/download"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators",
+      "fate": "same",
+      "v2": "/v2/economic-operators"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators",
+      "fate": "same",
+      "v2": "/v2/economic-operators"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/beverage-sales",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/beverage-sales",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/beverage-sales"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/beverage-sales",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/beverage-sales"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/beverage-sales",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/beverage-sales/import",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/beverage-sales/import"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/beverage-sales/totals",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/beverage-sales/totals"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/contact-point",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/contact-point"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/contact-point",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/contact-point"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/distribution-sites",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/distribution-sites",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/distribution-sites"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/distribution-sites",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/distribution-sites"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/distribution-sites",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/documents",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/documents"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-authorisation-changes"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-authorisation-changes"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-authorisations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-authorisations",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-authorisations"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-authorisations",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-authorisations"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-authorisations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-data-transfers",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-data-transfers",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-data-transfers"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-data-transfers",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-data-transfers"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-data-transfers",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-end-user-information",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-end-user-information",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-end-user-information"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-end-user-information",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-end-user-information"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-end-user-information",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-mandates",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-mandates",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-mandates"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-mandates",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-mandates"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-mandates",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-report-submissions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-report-submissions",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-report-submissions"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-report-submissions",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-report-submissions"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-report-submissions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/epr-status",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/epr-status",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-status"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/epr-status",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/epr-status"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/epr-status",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/final-distributor-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/final-distributor-facts",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/final-distributor-facts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/final-distributor-facts",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/final-distributor-facts"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/final-distributor-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/mandates",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/mandates"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/manufacturing-plants",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/manufacturing-plants",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/manufacturing-plants"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/manufacturing-plants",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/manufacturing-plants"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/manufacturing-plants",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/micro-enterprise-statements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/micro-enterprise-statements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/registration-change-notifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/registration-change-notifications",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/registration-change-notifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/registration-change-notifications",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/registration-change-notifications"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/registration-change-notifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/roles",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/roles"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/site-duty-results",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/site-duty-results"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/economic-operators/:id/site-duty-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/economic-operators/:id/site-duty-statements",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/site-duty-statements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/economic-operators/:id/site-duty-statements",
+      "fate": "same",
+      "v2": "/v2/economic-operators/:id/site-duty-statements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/economic-operators/:id/site-duty-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/epr-simplified-thresholds",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/epr-simplified-thresholds",
+      "fate": "same",
+      "v2": "/v2/epr-simplified-thresholds"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/epr-simplified-thresholds",
+      "fate": "same",
+      "v2": "/v2/epr-simplified-thresholds"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/epr-simplified-thresholds",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/epr/annual-statement",
+      "fate": "same",
+      "v2": "/v2/epr/annual-statement"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/epr/report-variant",
+      "fate": "same",
+      "v2": "/v2/epr/report-variant"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/evidence",
+      "fate": "same",
+      "v2": "/v2/evidence"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/evidence",
+      "fate": "same",
+      "v2": "/v2/evidence"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/evidence-requirements",
+      "fate": "same",
+      "v2": "/v2/evidence-requirements"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/evidence/:id/download",
+      "fate": "same",
+      "v2": "/v2/evidence/:id/download"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/evidence/:id/review",
+      "fate": "same",
+      "v2": "/v2/evidence/:id/review"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/gaps",
+      "fate": "replaced",
+      "reason": "Gaps carry the subject they are about, with a cursor.",
+      "replacedBy": "GET /v2/gaps"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/gaps/:id/assign",
+      "fate": "replaced",
+      "reason": "The same operation on a gap of any subject.",
+      "replacedBy": "POST /v2/gaps/:id/assign"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/gaps/:id/reassess",
+      "fate": "replaced",
+      "reason": "The same operation on a gap of any subject.",
+      "replacedBy": "POST /v2/gaps/:id/reassess"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/gaps/:id/remediate",
+      "fate": "replaced",
+      "reason": "The same operation on a gap of any subject.",
+      "replacedBy": "POST /v2/gaps/:id/remediate"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/identities/:id/rotate-credential",
+      "fate": "same",
+      "v2": "/v2/identities/:id/rotate-credential"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/imports",
+      "fate": "replaced",
+      "replacedBy": "POST /v2/imports",
+      "reason": "One import endpoint with a kind, replacing the four per-kind imports."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/login",
+      "fate": "same",
+      "v2": "/v2/login"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/logout",
+      "fate": "same",
+      "v2": "/v2/logout"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/manufacturing-plants/:plantCode/recycled-content-average",
+      "fate": "same",
+      "v2": "/v2/manufacturing-plants/:plantCode/recycled-content-average"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/market-quantities/import",
+      "fate": "same",
+      "v2": "/v2/market-quantities/import"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/master-data/files",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/imports/kinds/master-data/files",
+      "reason": "The entity files of the master data import, with their columns and limits."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/master-data/files/:kind/template.csv",
+      "fate": "replaced",
+      "replacedBy": "GET /v2/imports/kinds/:kind/template",
+      "reason": "The template belongs to the kind of the import."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/master-data/imports",
+      "fate": "replaced",
+      "replacedBy": "POST /v2/imports",
+      "reason": "Replaced by the single import endpoint of /v2."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/national-producer-registers",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/national-producer-registers",
+      "fate": "same",
+      "v2": "/v2/national-producer-registers"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/national-producer-registers",
+      "fate": "same",
+      "v2": "/v2/national-producer-registers"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/national-producer-registers",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/act-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/act-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/act-assessments"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/act-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/act-assessments"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/act-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/annex-vii-exclusions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/annex-vii-exclusions",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/annex-vii-exclusions"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/annex-vii-exclusions",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/annex-vii-exclusions"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/annex-vii-exclusions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/art91-formats",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/art91-formats",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/art91-formats"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/art91-formats",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/art91-formats"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/art91-formats",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/authority-requests",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/authority-requests",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/authority-requests"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/authority-requests",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/authority-requests"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/authority-requests",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/authority-requests/:requestId/responses",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/authority-requests/:requestId/responses"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/authority-requests/:requestId/responses",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/authority-requests/:requestId/responses"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/beverage-bottle-fact",
+      "fate": "removed",
+      "reason": "Always refused with 405 in /v1 (the fact is changed with PATCH only; a rewrite or a delete is not offered); /v2 does not carry a route that only refuses."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/beverage-bottle-fact",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/beverage-bottle-fact"
+    },
+    {
+      "method": "PATCH",
+      "v1": "/v1/packaging/:id/beverage-bottle-fact",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/beverage-bottle-fact"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/beverage-bottle-fact",
+      "fate": "removed",
+      "reason": "Always refused with 405 in /v1 (the fact is changed with PATCH only; a rewrite or a delete is not offered); /v2 does not carry a route that only refuses."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/chain-of-custody",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/chain-of-custody",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/chain-of-custody"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/chain-of-custody",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/chain-of-custody"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/chain-of-custody",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/change-log",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/change-log",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/change-log"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/change-log",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/change-log"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/change-log",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/claims-reviews",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/claims-reviews"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/claims-reviews",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/claims-reviews"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/component-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/component-facts"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/compostability",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/compostability"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/corrective-measures",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/corrective-measures",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/corrective-measures"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/corrective-measures",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/corrective-measures"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/corrective-measures",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/corrective-measures/:measureId/notifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/corrective-measures/:measureId/notifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/corrective-measures/:measureId/notifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/corrective-measures/:measureId/notifications"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/declaration-of-conformity",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/declaration-of-conformity"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/declaration-of-conformity",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/declaration-of-conformity"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/declaration-of-conformity/signatures",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/declaration-of-conformity/signatures"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/deemed-manufacturer-facts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/deemed-manufacturer-facts"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/directive-2019-904-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/directive-2019-904-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/directive-2019-904-classifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/directive-2019-904-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/directive-2019-904-classifications"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/directive-2019-904-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/documents",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/documents"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/environmental-claims",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/environmental-claims"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/environmental-claims",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/environmental-claims"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/environmental-claims/:claimId/withdrawal",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/environmental-claims/:claimId/withdrawal"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/epr-categories",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/epr-categories",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-categories"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/epr-categories",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-categories"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/epr-categories",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/epr-references",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/epr-references",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-references"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/epr-references",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-references"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/epr-references",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/epr-registration-inputs",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-registration-inputs"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/epr-rule-inputs",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/epr-rule-inputs"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/exemption-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/exemption-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/exemption-facts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/exemption-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/exemption-facts"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/exemption-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/format-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/format-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/format-classifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/format-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/format-classifications"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/format-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/format-derogations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/format-derogations",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/format-derogations"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/format-derogations",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/format-derogations"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/format-derogations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/heavy-metal-derogation-facts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/heavy-metal-derogation-facts"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/heavy-metal-results",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/heavy-metal-results",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/heavy-metal-results"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/heavy-metal-results",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/heavy-metal-results"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/heavy-metal-results",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/home-composting",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/home-composting",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/home-composting"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/home-composting",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/home-composting"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/home-composting",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/home-composting-requirements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/home-composting-requirements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/home-composting-requirements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/home-composting-requirements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/home-composting-requirements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/home-composting-requirements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/identification",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/identification"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/identification",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/identification"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/importer-retention-records",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/importer-retention-records",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/importer-retention-records"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/importer-retention-records",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/importer-retention-records"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/importer-retention-records",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/industrial-compostability",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/industrial-compostability",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/industrial-compostability"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/industrial-compostability",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/industrial-compostability"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/industrial-compostability",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/innovative-notification",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/innovative-notification",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/innovative-notification"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/innovative-notification",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/innovative-notification"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/innovative-notification",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/market-quantities",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/market-quantities",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/market-quantities"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/market-quantities",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/market-quantities"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/market-quantities",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/markets",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/markets",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/markets"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/markets",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/markets"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/markets",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/minimisation",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/minimisation"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/minimisation-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/minimisation-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/minimisation-assessments"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/minimisation-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/minimisation-assessments"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/minimisation-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/minimisation-criteria",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/minimisation-criteria",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/minimisation-criteria"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/minimisation-criteria",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/minimisation-criteria"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/minimisation-criteria",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/operator-verifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/operator-verifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/operator-verifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/operator-verifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/operator-verifications"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/operator-verifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/operators",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/operators"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/operators",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/operators"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/own-name-arrangements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/own-name-arrangements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/own-name-arrangements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/own-name-arrangements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/own-name-arrangements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/own-name-arrangements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/pfas-results",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/pfas-results",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/pfas-results"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/pfas-results",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/pfas-results"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/pfas-results",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/plant-production",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/plant-production",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/plant-production"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/plant-production",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/plant-production"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/plant-production",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/recipient-completeness-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/recipient-completeness-statements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/recipient-completeness-statements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/recipient-completeness-statements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/recipient-completeness-statements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/recipient-completeness-statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/reuse-conditions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/reuse-conditions",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-conditions"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/reuse-conditions",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-conditions"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/reuse-conditions",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/reuse-declarations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/reuse-declarations",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-declarations"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/reuse-declarations",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-declarations"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/reuse-declarations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/reuse-system-obligations",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-system-obligations"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/reuse-targets",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/reuse-targets"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/statements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/statements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/statements",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/statements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/statements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/substance-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substance-facts"
+    },
+    {
+      "method": "PATCH",
+      "v1": "/v1/packaging/:id/substance-facts",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substance-facts"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/substances-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/substances-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substances-assessments"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/substances-assessments",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substances-assessments"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/substances-assessments",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substances-assessments/:assessmentId/items"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/substances-assessments/:assessmentId/items"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/technical-documentation",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/technical-documentation"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/technical-documentation",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/technical-documentation"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/transport-annual-units",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/transport-annual-units",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/transport-annual-units"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/transport-annual-units",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/transport-annual-units"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/transport-annual-units",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/packaging/:id/transport-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/packaging/:id/transport-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/transport-classifications"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/packaging/:id/transport-classifications",
+      "fate": "same",
+      "v2": "/v2/packaging/:id/transport-classifications"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/packaging/:id/transport-classifications",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/permissions",
+      "fate": "same",
+      "v2": "/v2/permissions"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-counts/transport",
+      "fate": "same",
+      "v2": "/v2/reuse-counts/transport"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/reuse-systems",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems",
+      "fate": "same",
+      "v2": "/v2/reuse-systems"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/reuse-systems",
+      "fate": "same",
+      "v2": "/v2/reuse-systems"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/reuse-systems",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems/:systemId/annex-vi-points",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/annex-vi-points"
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/reuse-systems/:systemId/confirmations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems/:systemId/confirmations",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/confirmations"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/reuse-systems/:systemId/confirmations",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/confirmations"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/reuse-systems/:systemId/confirmations",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/reuse-systems/:systemId/facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems/:systemId/facts",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/facts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/reuse-systems/:systemId/facts",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/facts"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/reuse-systems/:systemId/facts",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/reuse-systems/:systemId/markets",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems/:systemId/markets",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/markets"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/reuse-systems/:systemId/markets",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/markets"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/reuse-systems/:systemId/markets",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "DELETE",
+      "v1": "/v1/reuse-systems/:systemId/requirements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/reuse-systems/:systemId/requirements",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/requirements"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/reuse-systems/:systemId/requirements",
+      "fate": "same",
+      "v2": "/v2/reuse-systems/:systemId/requirements"
+    },
+    {
+      "method": "PUT",
+      "v1": "/v1/reuse-systems/:systemId/requirements",
+      "fate": "removed",
+      "reason": "Refusal-only route: the register is append-only and /v1 answers 405 RECORD_IMMUTABLE. /v2 omits it; a correction is a new entry naming the one it replaces."
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/review-snapshots",
+      "fate": "replaced",
+      "reason": "The frozen reviews with the version of their schema and the kinds of subject in them.",
+      "replacedBy": "GET /v2/review-snapshots"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/review-snapshots",
+      "fate": "replaced",
+      "replacedBy": "POST /v2/review-freeze-runs",
+      "reason": "Freezing is a run with a state of its own."
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/review-snapshots/:id/dossier",
+      "fate": "replaced",
+      "reason": "The frozen reviews with the version of their schema and the kinds of subject in them.",
+      "replacedBy": "POST /v2/review-snapshots/:id/dossier"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/rule-packages",
+      "fate": "same",
+      "v2": "/v2/rule-packages"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/rule-packages",
+      "fate": "same",
+      "v2": "/v2/rule-packages"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/rules",
+      "fate": "same",
+      "v2": "/v2/rules"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/rules/:ruleId/versions/:version/withdraw",
+      "fate": "same",
+      "v2": "/v2/rules/:ruleId/versions/:version/withdraw"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/scan-jobs",
+      "fate": "same",
+      "v2": "/v2/scan-jobs"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/scan-jobs/:id/requeue",
+      "fate": "same",
+      "v2": "/v2/scan-jobs/:id/requeue"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/session",
+      "fate": "same",
+      "v2": "/v2/session"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/supplier-accounts/:id/block",
+      "fate": "same",
+      "v2": "/v2/supplier-accounts/:id/block"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/supplier-accounts/:id/renew",
+      "fate": "same",
+      "v2": "/v2/supplier-accounts/:id/renew"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/suppliers/:supplierId/accounts",
+      "fate": "same",
+      "v2": "/v2/suppliers/:supplierId/accounts"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/suppliers/:supplierId/accounts",
+      "fate": "same",
+      "v2": "/v2/suppliers/:supplierId/accounts"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/suppliers/:supplierId/evidence-requests",
+      "fate": "same",
+      "v2": "/v2/suppliers/:supplierId/evidence-requests"
+    },
+    {
+      "method": "GET",
+      "v1": "/v1/version",
+      "fate": "same",
+      "v2": "/v2/version"
+    },
+    {
+      "method": "POST",
+      "v1": "/v1/working-reports",
+      "fate": "replaced",
+      "reason": "One route per format: POST /v2/working-reports.json, POST /v2/working-reports.pdf and POST /v2/working-reports.csv take the same body without the format field (locale, packagingIds, ruleIds) and answer with that format only.",
+      "replacedBy": "POST /v2/working-reports.pdf"
+    }
+  ]
+}

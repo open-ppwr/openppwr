@@ -9,30 +9,38 @@ import { test } from 'node:test';
 const logic = await import('../src/results-logic.js');
 
 test('withQuery drops empty values and encodes the rest', () => {
-  assert.equal(logic.withQuery('/v1/assessments', { packagingId: '', outcome: 'FAIL', current: true, ruleId: 'A B' }), '/v1/assessments?outcome=FAIL&current=true&ruleId=A%20B');
-  assert.equal(logic.withQuery('/v1/assessments', { current: false, ruleId: null }), '/v1/assessments');
-  assert.equal(logic.withQuery('/v1/gaps?status=open', { ruleId: 'X' }), '/v1/gaps?status=open&ruleId=X');
+  assert.equal(logic.withQuery('/v2/assessments', { packagingId: '', outcome: 'FAIL', current: true, ruleId: 'A B' }), '/v2/assessments?outcome=FAIL&current=true&ruleId=A%20B');
+  assert.equal(logic.withQuery('/v2/assessments', { current: false, ruleId: null }), '/v2/assessments');
+  assert.equal(logic.withQuery('/v2/gaps?status=open', { ruleId: 'X' }), '/v2/gaps?status=open&ruleId=X');
 });
 
 test('a failed row explains itself with the failing checks only, a passed row with all of them', () => {
-  const trace = [{ passed: true, message: 'Mass present' }, { passed: false, message: 'Heavy metals not declared' }];
-  assert.deepEqual(logic.explanationLines({ outcome: 'FAIL', localized_explanation: trace }), ['Heavy metals not declared']);
-  assert.deepEqual(logic.explanationLines({ outcome: 'PASS', localized_explanation: trace }), ['Mass present', 'Heavy metals not declared']);
-  assert.deepEqual(logic.explanationLines({ outcome: 'UNKNOWN', localized_explanation: [{ passed: true, message: 'only passed' }] }), ['only passed']);
+  const trace = [{ passed: true }, { passed: false }];
+  const messages = ['Mass present', 'Heavy metals not declared'];
+  const explanationJson = JSON.stringify(trace);
+  assert.deepEqual(logic.explanationLines({ outcome: 'FAIL', messages, explanationJson }), ['Heavy metals not declared']);
+  assert.deepEqual(logic.explanationLines({ outcome: 'PASS', messages, explanationJson }), ['Mass present', 'Heavy metals not declared']);
+  assert.deepEqual(logic.explanationLines({ outcome: 'UNKNOWN', messages: ['only passed'], explanationJson: JSON.stringify([{ passed: true }]) }), ['only passed']);
   assert.deepEqual(logic.explanationLines({ outcome: 'FAIL' }), []);
+  // A gap carries the sentences and no trace: all of them are shown. So are the sentences of a result whose trace does not line up.
+  assert.deepEqual(logic.explanationLines({ outcome: 'FAIL', messages }), messages);
+  assert.deepEqual(logic.explanationLines({ outcome: 'FAIL', messages, explanationJson: JSON.stringify([{ passed: false }]) }), messages);
+  assert.deepEqual(logic.explanationLines({ outcome: 'FAIL', messages, explanationJson: '{not json' }), messages);
 });
 
 test('missing items are reported as inputs and evidence', () => {
-  assert.deepEqual(logic.missingItems({ missing_inputs: ['a'], missing_evidence: ['b', 'c'] }), { inputs: ['a'], evidence: ['b', 'c'], any: true });
-  assert.equal(logic.missingItems({ missing_inputs: [], missing_evidence: [] }).any, false);
+  assert.deepEqual(logic.missingItems({ missingInputs: [{ name: 'a', label: 'A' }], missingEvidence: ['b', 'c'] }), { inputs: ['a'], evidence: ['b', 'c'], any: true });
+  assert.equal(logic.missingItems({ missingInputs: [], missingEvidence: [] }).any, false);
   assert.equal(logic.missingItems({}).any, false);
-  assert.deepEqual(logic.missingInputDetails({ missing_inputs: ['x'], localized_missing_inputs: [{ name: 'x', label: 'Readable', note: 'n' }] }), [{ name: 'x', label: 'Readable', note: 'n' }]);
-  assert.deepEqual(logic.missingInputDetails({ missing_inputs: ['x'] }), [{ name: 'x', label: 'x', note: null }]);
+  assert.deepEqual(logic.missingInputDetails({ missingInputs: [{ name: 'x', label: 'Readable', note: 'n' }] }), [{ name: 'x', label: 'Readable', note: 'n' }]);
+  assert.deepEqual(logic.missingInputDetails({ missingInputs: [{ name: 'x' }] }), [{ name: 'x', label: 'x', note: null }]);
   assert.deepEqual(logic.missingInputDetails({}), []);
-  assert.equal(logic.daysSinceIdentified({ days_since_identified: 12 }), 12);
-  assert.equal(logic.daysSinceIdentified({ days_since_identified: 0 }), 0);
-  assert.equal(logic.daysSinceIdentified({ days_since_identified: null }), null);
-  assert.equal(logic.daysSinceIdentified({ days_since_identified: -1 }), null);
+  // The old snake_case fields are not read any more.
+  assert.equal(logic.missingItems({ missing_inputs: ['a'], missing_evidence: ['b'] }).any, false);
+  assert.equal(logic.daysSinceIdentified({ daysSinceIdentified: 12 }), 12);
+  assert.equal(logic.daysSinceIdentified({ daysSinceIdentified: 0 }), 0);
+  assert.equal(logic.daysSinceIdentified({ daysSinceIdentified: null }), null);
+  assert.equal(logic.daysSinceIdentified({ daysSinceIdentified: -1 }), null);
   assert.equal(logic.daysSinceIdentified({}), null);
 });
 
@@ -45,10 +53,8 @@ test('the article is written in the language of the screen', () => {
   assert.equal(logic.articleOf({}, 'en'), null);
 });
 
-test('offsets follow the page number', () => {
-  assert.equal(logic.offsetOf(0, 25), 0);
-  assert.equal(logic.offsetOf(3, 25), 75);
-  assert.equal(logic.offsetOf(-2, 25), 0);
+test('there is no offset arithmetic left: paging is by cursor', () => {
+  assert.equal(logic.offsetOf, undefined);
 });
 
 test('the document notice is blocking for a gap, an unsigned declaration and a mismatching signature, and only then ok', () => {

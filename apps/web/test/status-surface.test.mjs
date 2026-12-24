@@ -1,6 +1,6 @@
 // The status page in the only condition it exists for: the deployment not answering.
 //
-// `/v1/version` is the single source the page reads. When that fetch fails the build stays null, and the
+// `/v2/version` is the single source the page reads. When that fetch fails the build stays null, and the
 // page rendered an em-dash — a blank field where a reader looking for "is this thing running" needed a
 // sentence. The sentence was already written and translated in `surface-content.js` and referenced
 // nowhere.

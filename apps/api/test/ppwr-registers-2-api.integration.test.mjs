@@ -17,6 +17,7 @@ import { createPool, migrate } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -93,18 +94,22 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'registers-2-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   tenantId = (await admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   actorId = identities.compliance_manager.id;
+  // Version 2 does not take `country`; the country the 1.4.0 file stated is set the way a tenant updated from 1.4.0 holds it.
+  await admin(`UPDATE packaging SET country = 'DE'`);
+  // The shared /v2 test document turns an absent `reusable` into false; the packaging that states nothing holds no statement (NULL), as in 1.4.0.
+  await admin(`UPDATE packaging SET reusable = NULL WHERE id NOT IN ('PKG-A', 'PKG-B')`);
   // Migration 056 copies packaging.country only when it runs; the copy it would have made on a deployment that already
   // held packaging is made here, in the exact shape its CHECK allows.
   await admin(`INSERT INTO packaging_markets (tenant_id, id, packaging_id, country_code, origin)
@@ -117,10 +122,10 @@ before(async () => {
   context.socEvidence = await evidenceFile(SOC_TYPE, tenantId, 'PKG-A');
   context.wrongTypeD = await evidenceFile('OTHER_EVIDENCE', tenantId, 'PKG-D');
   // The standing system and assessment the dependent registers refer to are created first, by the same routes.
-  const system = await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional pooling system', loopType: 'open_loop' } });
+  const system = await call('/v2/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional pooling system', loopType: 'open_loop' } });
   assert.equal(system.status, 201, JSON.stringify(system.body));
   context.reuseSystemId = system.body.id;
-  const assessment = await call('/v1/packaging/PKG-A/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-01', outcome: 'substances_identified' } });
+  const assessment = await call('/v2/packaging/PKG-A/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-01', outcome: 'substances_identified' } });
   assert.equal(assessment.status, 201, JSON.stringify(assessment.body));
   context.assessmentId = assessment.body.id;
 });
@@ -139,61 +144,61 @@ after(async () => {
 // `parent` is the path of the collection for a packaging that exists; `missing` the same path for a parent that does not.
 const families = [
   {
-    name: 'deemed manufacturer facts', parent: () => '/v1/packaging/PKG-A/deemed-manufacturer-facts', missing: () => '/v1/packaging/NO-SUCH/deemed-manufacturer-facts',
+    name: 'deemed manufacturer facts', parent: () => '/v2/packaging/PKG-A/deemed-manufacturer-facts', missing: () => '/v2/packaging/NO-SUCH/deemed-manufacturer-facts',
     writer: 'compliance_manager', denied: 'packaging_editor', prefix: 'DEEMED_MANUFACTURER_FACT',
     valid: () => ({ operatorId: operators.importer, operatorRole: 'importer', triggerKind: 'own_name_or_trademark', occurredOn: '2026-03-01', evidenceId: context.evidence }),
     invalid: () => ({ operatorId: operators.importer, operatorRole: 'manufacturer', triggerKind: 'own_name_or_trademark' }), invalidCode: 'FIELD_INVALID',
   },
   {
-    name: 'micro-enterprise statements', parent: () => `/v1/economic-operators/${operators.importer}/micro-enterprise-statements`, missing: () => `/v1/economic-operators/${randomUUID()}/micro-enterprise-statements`,
+    name: 'micro-enterprise statements', parent: () => `/v2/economic-operators/${operators.importer}/micro-enterprise-statements`, missing: () => `/v2/economic-operators/${randomUUID()}/micro-enterprise-statements`,
     writer: 'compliance_manager', denied: 'packaging_editor', prefix: 'MICRO_ENTERPRISE_STATEMENT', oneOriginal: true,
     valid: () => ({ isMicroEnterprise: true, validFrom: '2025-02-11', basisReference: 'Register extract (fictional)' }),
     invalid: () => ({ isMicroEnterprise: true, validFrom: '2025-02-11', validTo: '2025-01-01' }), invalidCode: 'PERIOD_INVALID',
   },
   {
-    name: 'reuse systems', parent: () => '/v1/reuse-systems', missing: null,
+    name: 'reuse systems', parent: () => '/v2/reuse-systems', missing: null,
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'REUSE_SYSTEM',
     valid: () => ({ systemName: 'Fictional deposit scheme', loopType: 'closed_loop', systemOperatorId: operators.manufacturer, description: 'Crates return to the filler.' }),
     invalid: () => ({ loopType: 'closed_loop' }), invalidCode: 'FIELD_REQUIRED',
   },
   {
-    name: 'reuse declarations', parent: () => '/v1/packaging/PKG-A/reuse-declarations', missing: () => '/v1/packaging/NO-SUCH/reuse-declarations',
+    name: 'reuse declarations', parent: () => '/v2/packaging/PKG-A/reuse-declarations', missing: () => '/v2/packaging/NO-SUCH/reuse-declarations',
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'REUSE_DECLARATION', oneOriginal: true,
     valid: () => ({ reuseSystemId: context.reuseSystemId, rotationsDeclared: 25 }),
     invalid: () => ({}), invalidCode: 'NOTHING_STATED',
   },
   {
-    name: 'reuse conditions', parent: () => '/v1/packaging/PKG-A/reuse-conditions', missing: () => '/v1/packaging/NO-SUCH/reuse-conditions',
+    name: 'reuse conditions', parent: () => '/v2/packaging/PKG-A/reuse-conditions', missing: () => '/v2/packaging/NO-SUCH/reuse-conditions',
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'REUSE_CONDITION', oneOriginal: true,
     valid: () => ({ conditionKind: 'art_11_1_a_reuse_objective', conditionMet: true, statedOn: '2026-05-01', evidenceId: context.evidence }),
     invalid: () => ({ conditionKind: 'art_11_1_a_reuse_objective', statedOn: '2026-05-01' }), invalidCode: 'FIELD_REQUIRED',
   },
   {
-    name: 'EPR references', parent: () => '/v1/packaging/PKG-A/epr-references', missing: () => '/v1/packaging/NO-SUCH/epr-references',
+    name: 'EPR references', parent: () => '/v2/packaging/PKG-A/epr-references', missing: () => '/v2/packaging/NO-SUCH/epr-references',
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'EPR_REFERENCE', oneOriginal: true,
     valid: () => ({ countryCode: 'DE', registrationReference: 'EPR-DE-0001', identifiedByDataCarrier: true, producerOperatorId: operators.manufacturer }),
     invalid: () => ({ countryCode: 'DE' }), invalidCode: 'NOTHING_STATED',
   },
   {
-    name: 'substances assessments', parent: () => '/v1/packaging/PKG-A/substances-assessments', missing: () => '/v1/packaging/NO-SUCH/substances-assessments',
+    name: 'substances assessments', parent: () => '/v2/packaging/PKG-A/substances-assessments', missing: () => '/v2/packaging/NO-SUCH/substances-assessments',
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'SUBSTANCES_ASSESSMENT',
     valid: () => ({ assessedOn: '2026-12-01', assessorOperatorId: operators.manufacturer, outcome: 'substances_identified', measuresDescription: 'Supplier asked for a substitute.', evidenceId: context.socEvidence }),
     invalid: () => ({ assessedOn: '2026-12-01', outcome: 'minimised' }), invalidCode: 'FIELD_INVALID',
   },
   {
-    name: 'substance entries', parent: () => `/v1/packaging/PKG-A/substances-assessments/${context.assessmentId}/items`, missing: () => `/v1/packaging/PKG-A/substances-assessments/${randomUUID()}/items`,
+    name: 'substance entries', parent: () => `/v2/packaging/PKG-A/substances-assessments/${context.assessmentId}/items`, missing: () => `/v2/packaging/PKG-A/substances-assessments/${randomUUID()}/items`,
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'SUBSTANCE_OF_CONCERN',
     valid: () => ({ substanceName: 'Formaldehyde', casNumber: '50-00-0', ecNumber: '200-001-8', componentId: 'CMP-A', concentrationValue: 12.5, concentrationUnit: 'mg/kg' }),
     invalid: () => ({ substanceName: 'Formaldehyde', concentrationValue: 12.5 }), invalidCode: 'AMOUNT_INCOMPLETE',
   },
   {
-    name: 'format classifications', parent: () => '/v1/packaging/PKG-A/format-classifications', missing: () => '/v1/packaging/NO-SUCH/format-classifications',
+    name: 'format classifications', parent: () => '/v2/packaging/PKG-A/format-classifications', missing: () => '/v2/packaging/NO-SUCH/format-classifications',
     writer: 'packaging_editor', denied: 'read_only_auditor', prefix: 'FORMAT_CLASSIFICATION',
     valid: () => ({ formatClass: 'annex_v_6_very_lightweight_carrier_bag', statedOn: '2026-12-01', wallThicknessMicrons: 12, requiredForHygiene: false }),
     invalid: () => ({ formatClass: 'annex_v_6_very_lightweight_carrier_bag', statedOn: '2026-12-01', prepackedContentMassG: 100 }), invalidCode: 'FIELD_NOT_APPLICABLE',
   },
   {
-    name: 'format derogations', parent: () => '/v1/packaging/PKG-A/format-derogations', missing: () => '/v1/packaging/NO-SUCH/format-derogations',
+    name: 'format derogations', parent: () => '/v2/packaging/PKG-A/format-derogations', missing: () => '/v2/packaging/NO-SUCH/format-derogations',
     writer: 'compliance_manager', denied: 'packaging_editor', prefix: 'FORMAT_DEROGATION', oneOriginal: true,
     valid: () => ({ countryCode: 'DE', derogationKind: 'art_25_2_maintained_restriction', annexVRow: 1, instrumentAdoptedOn: '2024-06-01', memberStateInstrumentReference: 'Decree (fictional)', restrictedMaterialDescription: 'paper' }),
     invalid: () => ({ countryCode: 'DE', derogationKind: 'art_25_4_micro_enterprise_allowance', annexVRow: 2, microEnterpriseOperatorId: operators.importer }), invalidCode: 'ROW_KIND_MISMATCH',
@@ -216,7 +221,8 @@ for (const family of families) {
     const listed = await call(path, { as: 'read_only_auditor' });
     assert.equal(listed.status, 200, JSON.stringify(listed.body));
     assert.ok(listed.body.items.some((item) => item.id === created.body.id));
-    assert.equal(typeof listed.body.hasMore, 'boolean');
+    // /v2 pages by cursor: `hasMore` of 1.4.0 is a `nextCursor` key that is present (null on the last page).
+    assert.ok('nextCursor' in listed.body && (listed.body.nextCursor === null || typeof listed.body.nextCursor === 'string'));
 
     // A duplicate original is refused where the table keeps one original per subject.
     if (family.oneOriginal) {
@@ -257,8 +263,9 @@ for (const family of families) {
     // 405: nothing is rewritten, and the refusal is the register's own.
     for (const method of ['PUT', 'DELETE']) {
       const refusedRewrite = await call(path, { method, as: family.writer, body: {} });
-      assert.equal(refusedRewrite.status, 405, method);
-      assert.equal(codeOf(refusedRewrite), `${family.prefix}_RECORD_IMMUTABLE`);
+      // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+      assert.equal(refusedRewrite.status, 404, method);
+      assert.equal(codeOf(refusedRewrite), 'RESOURCE_NOT_FOUND');
     }
 
     // The permission split: a role without the permission is answered 404, as everywhere in the API; the auditor reads.
@@ -291,7 +298,7 @@ for (const family of families) {
 // Rules of one register
 
 test('Article 21: the operator must hold the role it is recorded under, and every reference is looked up in this tenant', async () => {
-  const path = '/v1/packaging/PKG-B/deemed-manufacturer-facts';
+  const path = '/v2/packaging/PKG-B/deemed-manufacturer-facts';
   const base = { operatorId: operators.importer, operatorRole: 'importer', triggerKind: 'own_name_or_trademark' };
   const wrongRole = await call(path, { method: 'POST', body: { ...base, operatorRole: 'distributor' } });
   assert.equal(wrongRole.status, 422);
@@ -306,7 +313,7 @@ test('Article 21: the operator must hold the role it is recorded under, and ever
   const foreignEvidence = await evidenceFile('OTHER_EVIDENCE', otherTenant);
   assert.equal(codeOf(await call(path, { method: 'POST', body: { ...base, operatorId: foreignOperator } })), 'DEEMED_MANUFACTURER_FACT_REFERENCE_NOT_FOUND');
   assert.equal(codeOf(await call(path, { method: 'POST', body: { ...base, evidenceId: foreignEvidence } })), 'DEEMED_MANUFACTURER_FACT_REFERENCE_NOT_FOUND');
-  const foreignRead = await call(`/v1/economic-operators/${foreignOperator}/micro-enterprise-statements`);
+  const foreignRead = await call(`/v2/economic-operators/${foreignOperator}/micro-enterprise-statements`);
   assert.equal(foreignRead.status, 404, 'an operator of another tenant is not visible');
   // The modification trigger carries a description and a judgement; the own-name trigger does not.
   const modification = await call(path, {
@@ -329,7 +336,7 @@ test('Article 21: the operator must hold the role it is recorded under, and ever
 });
 
 test('Article 21 second subparagraph: one original per operator and start date, and a different start date is a different statement', async () => {
-  const path = `/v1/economic-operators/${operators.distributor}/micro-enterprise-statements`;
+  const path = `/v2/economic-operators/${operators.distributor}/micro-enterprise-statements`;
   const first = await call(path, { method: 'POST', body: { isMicroEnterprise: false, validFrom: '2025-02-11' } });
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.isMicroEnterprise, false, 'false is a statement');
@@ -340,7 +347,7 @@ test('Article 21 second subparagraph: one original per operator and start date, 
   assert.equal(duplicate.status, 409);
   assert.equal(codeOf(duplicate), 'MICRO_ENTERPRISE_STATEMENT_ALREADY_RECORDED');
   // A statement of one operator cannot be replaced from the path of another.
-  const otherOperator = await call(`/v1/economic-operators/${operators.importer}/micro-enterprise-statements`, { method: 'POST', body: { isMicroEnterprise: true, validFrom: '2025-02-11', supersedesId: first.body.id } });
+  const otherOperator = await call(`/v2/economic-operators/${operators.importer}/micro-enterprise-statements`, { method: 'POST', body: { isMicroEnterprise: true, validFrom: '2025-02-11', supersedesId: first.body.id } });
   assert.equal(codeOf(otherOperator), 'MICRO_ENTERPRISE_STATEMENT_SUPERSEDES_MISMATCH');
   assert.equal(codeOf(await call(path, { method: 'POST', body: { isMicroEnterprise: true } })), 'MICRO_ENTERPRISE_STATEMENT_FIELD_REQUIRED');
   assert.equal(codeOf(await call(path, { method: 'POST', body: { isMicroEnterprise: 'yes', validFrom: '2025-02-11' } })), 'MICRO_ENTERPRISE_STATEMENT_FIELD_INVALID');
@@ -349,7 +356,7 @@ test('Article 21 second subparagraph: one original per operator and start date, 
 
 test('Article 22(2): a transfer carries the reusability its retention period depends on, and the database computes the date', async () => {
   const transfer = (date, extra = {}) => ({ fromOperatorId: operators.manufacturer, toOperatorId: operators.importer, transferredOn: date, ...extra });
-  const post = (packagingId, body) => call(`/v1/packaging/${packagingId}/chain-of-custody`, { method: 'POST', as: 'packaging_editor', body });
+  const post = (packagingId, body) => call(`/v2/packaging/${packagingId}/chain-of-custody`, { method: 'POST', as: 'packaging_editor', body });
 
   // Taken from the packaging's own statement when the request states nothing.
   const reusable = await post('PKG-A', transfer('2026-01-15'));
@@ -377,13 +384,14 @@ test('Article 22(2): a transfer carries the reusability its retention period dep
   assert.equal((await post('PKG-C', transfer('2026-01-15'))).status, 409);
   assert.equal((await post('NO-SUCH', transfer('2026-01-15'))).status, 404);
   for (const method of ['PUT', 'DELETE']) {
-    const refused = await call('/v1/packaging/PKG-A/chain-of-custody', { method, as: 'packaging_editor', body: {} });
-    assert.equal(refused.status, 405);
-    assert.equal(codeOf(refused), 'CUSTODY_RECORD_IMMUTABLE');
-    assert.equal((await call('/v1/packaging/PKG-A/chain-of-custody', { method, as: 'read_only_auditor', body: {} })).status, 404);
+    const refused = await call('/v2/packaging/PKG-A/chain-of-custody', { method, as: 'packaging_editor', body: {} });
+    // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+    assert.equal(refused.status, 404);
+    assert.equal(codeOf(refused), 'RESOURCE_NOT_FOUND');
+    assert.equal((await call('/v2/packaging/PKG-A/chain-of-custody', { method, as: 'read_only_auditor', body: {} })).status, 404);
   }
 
-  const listed = await call('/v1/packaging/PKG-A/chain-of-custody', { as: 'read_only_auditor' });
+  const listed = await call('/v2/packaging/PKG-A/chain-of-custody', { as: 'read_only_auditor' });
   assert.equal(listed.status, 200);
   assert.equal(listed.body.items[0].reusability, 'reusable');
   assert.equal(listed.body.items[0].retainUntil, '2036-01-15');
@@ -391,7 +399,7 @@ test('Article 22(2): a transfer carries the reusability its retention period dep
 });
 
 test('Article 11(1): a re-use system is read back, a declaration needs something and a known system, and each requirement is its own row', async () => {
-  const declaration = '/v1/packaging/PKG-B/reuse-declarations';
+  const declaration = '/v2/packaging/PKG-B/reuse-declarations';
   const empty = await call(declaration, { method: 'POST', as: 'packaging_editor', body: {} });
   assert.equal(empty.status, 422);
   assert.equal(codeOf(empty), 'REUSE_DECLARATION_NOTHING_STATED');
@@ -401,41 +409,41 @@ test('Article 11(1): a re-use system is read back, a declaration needs something
   assert.equal(rotationsOnly.status, 201, JSON.stringify(rotationsOnly.body));
   assert.equal(rotationsOnly.body.reuseSystemId, null, 'a system that was not stated stays null');
   assert.equal(codeOf(await call(declaration, { method: 'POST', as: 'packaging_editor', body: { rotationsDeclared: 0 } })), 'REUSE_DECLARATION_FIELD_INVALID');
-  const systems = await call('/v1/reuse-systems?loopType=open_loop');
+  const systems = await call('/v2/reuse-systems?loopType=open_loop');
   assert.ok(systems.body.items.some((item) => item.id === context.reuseSystemId && item.loopType === 'open_loop'));
-  assert.equal(codeOf(await call('/v1/reuse-systems?loopType=sideways')), 'REUSE_SYSTEM_FIELD_INVALID');
+  assert.equal(codeOf(await call('/v2/reuse-systems?loopType=sideways')), 'REUSE_SYSTEM_FIELD_INVALID');
 
   const kinds = ['a_reuse_objective', 'b_rotations_designed', 'c_health_safety_hygiene', 'd_emptied_without_damage', 'e_refill_keeps_quality_and_safety',
     'f_reconditioning_annex_vi_part_b', 'g_labels_and_information', 'h_handling_without_risk', 'i_recyclable_art_6'].map((suffix) => `art_11_1_${suffix}`);
   for (const [index, conditionKind] of kinds.entries()) {
-    const stated = await call('/v1/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind, conditionMet: index % 2 === 0, statedOn: '2026-05-01' } });
+    const stated = await call('/v2/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind, conditionMet: index % 2 === 0, statedOn: '2026-05-01' } });
     assert.equal(stated.status, 201, `${conditionKind} ${JSON.stringify(stated.body)}`);
     assert.equal(stated.body.conditionMet, index % 2 === 0, 'false is stored as false');
   }
-  const all = await call('/v1/packaging/PKG-B/reuse-conditions?current=true');
+  const all = await call('/v2/packaging/PKG-B/reuse-conditions?current=true');
   assert.equal(all.body.items.length, 9);
-  const one = await call('/v1/packaging/PKG-B/reuse-conditions?conditionKind=art_11_1_i_recyclable_art_6');
+  const one = await call('/v2/packaging/PKG-B/reuse-conditions?conditionKind=art_11_1_i_recyclable_art_6');
   assert.deepEqual(one.body.items.map((item) => item.conditionKind), ['art_11_1_i_recyclable_art_6']);
   // A correction cannot move a statement to another requirement.
-  const wrong = await call('/v1/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[1], conditionMet: true, statedOn: '2026-05-02', supersedesId: all.body.items[0].id } });
+  const wrong = await call('/v2/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[1], conditionMet: true, statedOn: '2026-05-02', supersedesId: all.body.items[0].id } });
   assert.equal(codeOf(wrong), 'REUSE_CONDITION_SUPERSEDES_MISMATCH');
-  assert.equal(codeOf(await call('/v1/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[0], conditionMet: true, statedOn: '2999-01-01' } })), 'REUSE_CONDITION_DATE_INVALID');
-  assert.equal(codeOf(await call('/v1/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[0], conditionMet: true, statedOn: '2100-12-31' } })), 'REUSE_CONDITION_DATE_IN_FUTURE');
+  assert.equal(codeOf(await call('/v2/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[0], conditionMet: true, statedOn: '2999-01-01' } })), 'REUSE_CONDITION_DATE_INVALID');
+  assert.equal(codeOf(await call('/v2/packaging/PKG-B/reuse-conditions', { method: 'POST', as: 'packaging_editor', body: { conditionKind: kinds[0], conditionMet: true, statedOn: '2100-12-31' } })), 'REUSE_CONDITION_DATE_IN_FUTURE');
 });
 
 test('Article 12(9): the reference hangs from a market of the packaging in the country it names', async () => {
-  const path = '/v1/packaging/PKG-C/epr-references';
+  const path = '/v2/packaging/PKG-C/epr-references';
   const noMarket = await call(path, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'FR', registrationReference: 'EPR-FR-1' } });
   assert.equal(noMarket.status, 422, JSON.stringify(noMarket.body));
   assert.equal(codeOf(noMarket), 'EPR_REFERENCE_MARKET_MISMATCH');
-  const market = await call('/v1/packaging/PKG-C/markets', { method: 'POST', body: { countryCode: 'FR', firstMadeAvailableOn: '2026-02-01' } });
+  const market = await call('/v2/packaging/PKG-C/markets', { method: 'POST', body: { countryCode: 'FR', firstMadeAvailableOn: '2026-02-01' } });
   assert.equal(market.status, 201, JSON.stringify(market.body));
   const resolved = await call(path, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'FR', registrationReference: 'EPR-FR-1' } });
   assert.equal(resolved.status, 201, JSON.stringify(resolved.body));
   assert.equal(resolved.body.marketId, market.body.id, 'the standing market of the country is used when none is named');
   assert.equal(resolved.body.identifiedByDataCarrier, null, 'not stated is null');
   // A named market of another country is refused.
-  const german = (await call('/v1/packaging/PKG-C/markets?current=true')).body.items.find((item) => item.countryCode === 'DE');
+  const german = (await call('/v2/packaging/PKG-C/markets?current=true')).body.items.find((item) => item.countryCode === 'DE');
   const crossed = await call(path, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', marketId: market.body.id, registrationReference: 'X' } });
   assert.equal(codeOf(crossed), 'EPR_REFERENCE_MARKET_MISMATCH');
   const named = await call(path, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', marketId: german.id, identifiedByDataCarrier: false } });
@@ -449,7 +457,7 @@ test('Article 12(9): the reference hangs from a market of the packaging in the c
 });
 
 test('Article 7(1): the beverage bottle fact is read, set, cleared and refused like the other facts of the packaging', async () => {
-  const path = '/v1/packaging/PKG-E/beverage-bottle-fact';
+  const path = '/v2/packaging/PKG-E/beverage-bottle-fact';
   const before = await call(path, { as: 'read_only_auditor' });
   assert.equal(before.status, 200);
   assert.equal(before.body.singleUseBeverageBottle, null, 'nothing stated');
@@ -465,28 +473,29 @@ test('Article 7(1): the beverage bottle fact is read, set, cleared and refused l
   assert.equal(codeOf(await call(path, { method: 'PATCH', as: 'packaging_editor', body: {} })), 'BEVERAGE_BOTTLE_FACT_FIELD_REQUIRED');
   assert.equal(codeOf(await call(path, { method: 'PATCH', as: 'packaging_editor', body: { singleUseBeverageBottle: 'yes' } })), 'BEVERAGE_BOTTLE_FACT_FIELD_INVALID');
   assert.equal(codeOf(await call(path, { method: 'PATCH', as: 'packaging_editor', body: { singleUseBeverageBottle: true, food_contact: true } })), 'BEVERAGE_BOTTLE_FACT_FIELD_UNKNOWN');
-  assert.equal((await call('/v1/packaging/NO-SUCH/beverage-bottle-fact', { method: 'PATCH', as: 'packaging_editor', body: { singleUseBeverageBottle: true } })).status, 404);
-  assert.equal((await call('/v1/packaging/NO-SUCH/beverage-bottle-fact')).status, 404);
+  assert.equal((await call('/v2/packaging/NO-SUCH/beverage-bottle-fact', { method: 'PATCH', as: 'packaging_editor', body: { singleUseBeverageBottle: true } })).status, 404);
+  assert.equal((await call('/v2/packaging/NO-SUCH/beverage-bottle-fact')).status, 404);
   assert.equal((await call(path, { method: 'PATCH', as: 'read_only_auditor', body: { singleUseBeverageBottle: true } })).status, 404);
   for (const method of ['PUT', 'DELETE']) {
     const refused = await call(path, { method, as: 'packaging_editor', body: {} });
-    assert.equal(refused.status, 405);
-    assert.equal(codeOf(refused), 'BEVERAGE_BOTTLE_FACT_RECORD_IMMUTABLE');
+    // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+    assert.equal(refused.status, 404);
+    assert.equal(codeOf(refused), 'RESOURCE_NOT_FOUND');
   }
 });
 
 test('Article 5(1): an entry goes on a standing assessment that names substances, with a component of the packaging', async () => {
-  const items = (assessmentId, packaging = 'PKG-A') => `/v1/packaging/${packaging}/substances-assessments/${assessmentId}/items`;
+  const items = (assessmentId, packaging = 'PKG-A') => `/v2/packaging/${packaging}/substances-assessments/${assessmentId}/items`;
   const post = (assessmentId, body, packaging) => call(items(assessmentId, packaging), { method: 'POST', as: 'packaging_editor', body });
-  const none = await call('/v1/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-02', outcome: 'none_identified' } });
+  const none = await call('/v2/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-02', outcome: 'none_identified' } });
   assert.equal(none.status, 201, JSON.stringify(none.body));
   const named = await post(none.body.id, { substanceName: 'Lead compound' }, 'PKG-D');
   assert.equal(named.status, 422);
   assert.equal(codeOf(named), 'SUBSTANCE_OF_CONCERN_ASSESSMENT_STATES_NONE');
 
   // A replaced assessment takes no further entries: 409, and the entry goes on the replacement.
-  const old = await call('/v1/packaging/PKG-E/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-03', outcome: 'substances_identified' } });
-  const replacement = await call('/v1/packaging/PKG-E/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-04', outcome: 'substances_identified', supersedesId: old.body.id } });
+  const old = await call('/v2/packaging/PKG-E/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-03', outcome: 'substances_identified' } });
+  const replacement = await call('/v2/packaging/PKG-E/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-04', outcome: 'substances_identified', supersedesId: old.body.id } });
   assert.equal(replacement.status, 201, JSON.stringify(replacement.body));
   const stale = await post(old.body.id, { substanceName: 'Lead compound' }, 'PKG-E');
   assert.equal(stale.status, 409);
@@ -500,7 +509,7 @@ test('Article 5(1): an entry goes on a standing assessment that names substances
   // The component must be one of the packaging's own; the assessment must belong to the packaging in the path.
   assert.equal(codeOf(await post(context.assessmentId, { substanceName: 'X', componentId: 'CMP-NOPE' })), 'SUBSTANCE_OF_CONCERN_COMPONENT_NOT_IN_PACKAGING');
   assert.equal((await post(context.assessmentId, { substanceName: 'X' }, 'PKG-B')).status, 404, 'the assessment of another packaging');
-  assert.equal((await call(`/v1/packaging/PKG-A/substances-assessments/not-a-uuid/items`)).status, 404);
+  assert.equal((await call(`/v2/packaging/PKG-A/substances-assessments/not-a-uuid/items`)).status, 404);
   assert.equal((await post(context.assessmentId, { substanceName: 'X', casNumber: '5000' })).status, 422);
 
   // A correction of an entry names an entry of the same assessment.
@@ -512,17 +521,17 @@ test('Article 5(1): an entry goes on a standing assessment that names substances
   assert.equal(codeOf(await post(replacement.body.id, { substanceName: 'Cadmium compound', supersedesId: first.body.id }, 'PKG-E')), 'SUBSTANCE_OF_CONCERN_SUPERSEDES_MISMATCH');
 
   // The assessment answers with its standing entries; the evidence of an assessment must be of its own type.
-  const listed = await call('/v1/packaging/PKG-A/substances-assessments?current=true');
+  const listed = await call('/v2/packaging/PKG-A/substances-assessments?current=true');
   const mine = listed.body.items.find((item) => item.id === context.assessmentId);
   assert.ok(mine.substances.some((entry) => entry.id === fixed.body.id));
   assert.ok(!mine.substances.some((entry) => entry.id === first.body.id), 'a replaced entry is not listed under the assessment');
-  const wrongType = await call('/v1/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-05', outcome: 'none_identified', evidenceId: context.wrongTypeD } });
+  const wrongType = await call('/v2/packaging/PKG-D/substances-assessments', { method: 'POST', as: 'packaging_editor', body: { assessedOn: '2026-11-05', outcome: 'none_identified', evidenceId: context.wrongTypeD } });
   assert.equal(wrongType.status, 422);
   assert.equal(codeOf(wrongType), 'SUBSTANCES_ASSESSMENT_EVIDENCE_TYPE_MISMATCH');
 });
 
 test('Annex V: a feature stays with its row; a derogation needs a market, a kind-matching row and, for the allowance, the operator', async () => {
-  const classify = (body) => call('/v1/packaging/PKG-B/format-classifications', { method: 'POST', as: 'packaging_editor', body });
+  const classify = (body) => call('/v2/packaging/PKG-B/format-classifications', { method: 'POST', as: 'packaging_editor', body });
   const bag = await classify({ formatClass: 'annex_v_6_very_lightweight_carrier_bag', statedOn: '2026-12-01', wallThicknessMicrons: 20, looseFoodWastagePrevention: true });
   assert.equal(bag.status, 201, JSON.stringify(bag.body));
   assert.equal(bag.body.wallThicknessMicrons, 20, 'the raw number is stored; the limit is a rule');
@@ -532,10 +541,10 @@ test('Annex V: a feature stays with its row; a derogation needs a market, a kind
   assert.equal(codeOf(await classify({ formatClass: 'annex_v_3_horeca_filled_and_consumed_on_premises', statedOn: '2026-12-01', requiredForHygiene: true })), 'FORMAT_CLASSIFICATION_FIELD_NOT_APPLICABLE');
   assert.equal(codeOf(await classify({ formatClass: 'not_listed_in_annex_v', statedOn: '2026-12-01', prepackedContentMassG: 5 })), 'FORMAT_CLASSIFICATION_FIELD_NOT_APPLICABLE');
   assert.equal(codeOf(await classify({ formatClass: 'annex_v_7', statedOn: '2026-12-01' })), 'FORMAT_CLASSIFICATION_FIELD_INVALID');
-  const kinds = await call('/v1/packaging/PKG-B/format-classifications?formatClass=annex_v_2_fresh_fruit_vegetables_unprocessed');
+  const kinds = await call('/v2/packaging/PKG-B/format-classifications?formatClass=annex_v_2_fresh_fruit_vegetables_unprocessed');
   assert.equal(kinds.body.items.length, 1);
 
-  const derogate = (body, as = 'compliance_manager') => call('/v1/packaging/PKG-B/format-derogations', { method: 'POST', as, body });
+  const derogate = (body, as = 'compliance_manager') => call('/v2/packaging/PKG-B/format-derogations', { method: 'POST', as, body });
   const noMarket = await derogate({ countryCode: 'ES', derogationKind: 'art_25_2_maintained_restriction', annexVRow: 1 });
   assert.equal(noMarket.status, 422);
   assert.equal(codeOf(noMarket), 'FORMAT_DEROGATION_MARKET_MISMATCH');
@@ -562,7 +571,7 @@ test('Annex V: a feature stays with its row; a derogation needs a market, a kind
   assert.equal(codeOf(await derogate({ countryCode: 'DE', derogationKind: 'art_25_2_maintained_restriction', annexVRow: 4, inForceFrom: '2026-02-01', inForceTo: '2026-01-01' })), 'FORMAT_DEROGATION_PERIOD_INVALID');
   // A correction keeps the country and the kind.
   assert.equal(codeOf(await derogate({ countryCode: 'DE', derogationKind: 'art_25_2_maintained_restriction', annexVRow: 1, supersedesId: allowance.body.id })), 'FORMAT_DEROGATION_SUPERSEDES_MISMATCH');
-  const filtered = await call('/v1/packaging/PKG-B/format-derogations?derogationKind=annex_v_point_2_exemption');
+  const filtered = await call('/v2/packaging/PKG-B/format-derogations?derogationKind=annex_v_point_2_exemption');
   assert.equal(filtered.body.items.length, 2);
   assert.equal((await derogate({ countryCode: 'DE', derogationKind: 'art_25_2_maintained_restriction', annexVRow: 5 }, 'packaging_editor')).status, 404, 'a packaging editor does not state a Member State derogation');
 });
@@ -572,7 +581,7 @@ test('Annex V: a feature stays with its row; a derogation needs a market, a kind
 
 test('the refusal is localised in Polish and German, and the field name is carried unchanged', async () => {
   for (const [locale, fragment] of [['pl', /Brakuje pola „substanceName”/u], ['de', /Das Feld „substanceName” fehlt/u], ['en', /Field "substanceName" is missing/u]]) {
-    const response = await fetch(`${baseUrl}/v1/packaging/PKG-A/substances-assessments/${context.assessmentId}/items`, {
+    const response = await fetch(`${baseUrl}/v2/packaging/PKG-A/substances-assessments/${context.assessmentId}/items`, {
       method: 'POST',
       headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'accept-language': locale },
       body: '{}',
@@ -605,7 +614,7 @@ test('the audit chain carries the recording and the correction of every register
   for (const row of rows.filter((entry) => entry.action.endsWith('_recorded') && entry.action.includes('.') && entry.action !== 'packaging.substance_facts_recorded' && entry.action !== 'packaging.custody_recorded')) {
     assert.equal(row.payload.supersedesId, null, `${row.action} is an original`);
   }
-  const verified = await call('/v1/audit/verify', { as: 'read_only_auditor' });
+  const verified = await call('/v2/audit/verify', { as: 'read_only_auditor' });
   assert.equal(verified.body.valid, true);
 });
 

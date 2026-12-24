@@ -117,7 +117,7 @@ export function createAcmeValidJsonImport() {
 
 export function createAcmeSupplementalCsv() {
   const rows = createAcmeCatalog().packaging.slice(28);
-  const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,massValue,massUnit';
+  const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,massValue,massUnit,packagingLevel,reusable';
   return [header, ...rows.map((row) => [
     row.id,
     row.name,
@@ -130,6 +130,8 @@ export function createAcmeSupplementalCsv() {
     row.bom.lines.map((line) => line.componentId).join('|'),
     row.mass?.value ?? '',
     row.mass ? row.mass.unit : '',
+    acmeRowVersion2(row).packagingLevel ?? '',
+    acmeRowVersion2(row).reusable === true ? 'true' : 'false',
   ].join(','))].join('\n');
 }
 
@@ -219,4 +221,59 @@ export function validateAcmeDataset(dataset = createAcmeDataset()) {
   }
   if (dataset.suppliers.length !== new Set(dataset.suppliers.map((item) => item.scenario)).size) problems.push('supplier scenarios are not distinct');
   return { valid: problems.length === 0, counts, problems };
+}
+
+// The same ACME import in the form version 2 takes. A packaging of version 1 carried `packagingType`, `country` and `recycledContentPct`;
+// version 2 refuses them (FIELD_REMOVED) and takes `packagingLevel` and `reusable` instead. The type "reusable" was a level of its own in
+// version 1: it becomes the level "sales" with `reusable: true`. The country is a row of the register of markets and the recycled content is
+// worked out from the bill of materials, so neither is on the packaging. A CSV needs no such form: the unified import translates the old header. The functions above stay as they are: they are what the rehearsals
+// send to the 1.4.0 they upgrade from.
+export function acmeRowVersion2(row) {
+  const { packagingType, country: _country, recycledContentPct: _recycled, recycledContentBasis: _basis, ...rest } = row;
+  return { ...rest, packagingLevel: packagingType === 'reusable' ? 'sales' : packagingType, reusable: typeof row.reusable === 'boolean' ? row.reusable : packagingType === 'reusable' };
+}
+
+// The two figures a rule of the demonstration reads from the bill of materials, as the sample of version 2 states them. Version 2 does not store the
+// recycled content a packaging declares; it works the share out from the materials. The two deliberate findings of the sample (ACME-PKG-002 and
+// ACME-PKG-006) therefore sit in the materials of those two records, where a visitor corrects them in the master data:
+//   - ACME-PKG-002: its second component is made of ACME-MAT-016, a plastic (PE) that states 10 % recycled content, so the share of the plastic
+//     part is about 17 % and the rule that asks for 30 % is not met. Nothing else uses that material (the second component of ACME-PKG-008 is moved to
+//     ACME-MAT-015, which is not a plastic, as the second components of the other records are).
+//   - ACME-PKG-006: its second component is made of ACME-MAT-014, whose plastic status is not stated, so the share cannot be worked out and the
+//     rule answers "not determined". Only that component uses the material.
+// Every other record keeps a share of exactly 40 %. The sample of version 1 (`createAcmeCatalog`) keeps the declared figures it always had: it is what
+// an installation upgraded from 1.4.0 carries.
+export function acmeCatalogVersion2(catalog = createAcmeCatalog()) {
+  const materials = catalog.materials.map((material) => {
+    if (material.id === 'ACME-MAT-014') { const { isPlastic: _stated, ...unstated } = material; return unstated; }
+    if (material.id === 'ACME-MAT-016') return { ...material, family: 'PE', isPlastic: true, recycledContentPct: 10 };
+    return material;
+  });
+  const components = catalog.components.map((component) => (component.id === 'ACME-CMP-040' ? { ...component, materialId: 'ACME-MAT-015' } : component));
+  return { ...catalog, materials, components };
+}
+
+// What a visitor types into the master data to close the two findings of the guided demonstration (ACME-PKG-002 and ACME-PKG-006): the two materials of
+// `acmeCatalogVersion2` that carry them, stated correctly.
+export const ACME_GUIDE_MATERIAL_FIXES = Object.freeze([
+  Object.freeze({ id: 'ACME-MAT-016', name: 'Synthetic material 16', family: 'PE', isPlastic: true, recycledContentPct: 40 }),
+  Object.freeze({ id: 'ACME-MAT-014', name: 'Synthetic material 14', family: 'glass', isPlastic: false, recycledContentPct: 45 }),
+]);
+
+export function createAcmeValidJsonImportV2() {
+  const catalog = acmeCatalogVersion2();
+  return { schemaVersion: '1.1', suppliers: catalog.suppliers, materials: catalog.materials, components: catalog.components, packaging: catalog.packaging.slice(0, 28).map(acmeRowVersion2) };
+}
+
+// The same file with the materials and components of version 1: the sample an installation upgraded from 1.4.0 holds, for the tests of that variant.
+export function createAcmeValidJsonImportUpgraded() {
+  const document = createAcmeValidJsonImport();
+  return { ...document, packaging: document.packaging.map(acmeRowVersion2) };
+}
+
+export function createAcmeInvalidImportV2() {
+  const document = createAcmeInvalidImport();
+  const packaging = document.packaging.map((row) => (row.packagingType === 'invalid_type' ? { ...acmeRowVersion2({ ...row, packagingType: 'sales' }), packagingLevel: 'invalid_level' } : acmeRowVersion2(row)));
+  // The unsupported schema version of the version 1 fixture is a refusal of the whole file in version 2, before any row is read; the rows are the point here.
+  return { ...document, schemaVersion: '1.1', packaging };
 }

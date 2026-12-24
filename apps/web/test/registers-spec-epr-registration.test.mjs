@@ -36,7 +36,7 @@ test('the status screen gains only fields the API accepts', () => {
 });
 
 test('routes, permissions and value sets are the API\'s; no screen has an edit or a delete', () => {
-  const routes = [...EPR_REGISTRATION_TENANT_REGISTERS.map((item) => `/v1/${item.path}`), ...EPR_REGISTRATION_OPERATOR_REGISTERS.map((item) => `/v1/economic-operators/:id/${item.path}`)];
+  const routes = [...EPR_REGISTRATION_TENANT_REGISTERS.map((item) => `/v2/${item.path}`), ...EPR_REGISTRATION_OPERATOR_REGISTERS.map((item) => `/v2/economic-operators/:id/${item.path}`)];
   assert.deepEqual(EPR_REGISTRATION_REGISTERS.map((screen) => screen.write.route).sort(), routes.sort());
   for (const screen of EPR_REGISTRATION_REGISTERS) {
     assert.equal(screen.list.route, screen.write.route);

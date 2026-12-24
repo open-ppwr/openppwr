@@ -53,6 +53,11 @@ test('a reason is recognized as this locale\'s only when the locale actually has
 // values they entered, which is true of a different failure — and the check moved with it and agreed.
 test('each refusal is still explained by the message written for it', () => {
   for (const refusal of REFUSALS) {
+    // A refusal shown in a panel of its own (the freeze job) carries the sentence of that panel, not one of the error mapping.
+    if (refusal.panel) {
+      for (const locale of SUPPORTED_LOCALES) assert.ok(catalogs[locale][refusal.key], `${locale}: the sentence "${refusal.key}" of the ${refusal.panel} panel is missing`);
+      continue;
+    }
     assert.equal(errorMessageKey(refusal.code, refusal.status), refusal.key,
       `${refusal.code} is now explained with "${errorMessageKey(refusal.code, refusal.status)}" rather than "${refusal.key}". If that is deliberate, change the entry in REFUSALS; if it is not, the user is being handed a sentence written for another failure.`);
   }

@@ -128,8 +128,6 @@ test('every register refuses an unknown field and a rewrite with 405', () => {
   for (const [name, body] of Object.entries(bodies)) {
     assert.ok(registers[name].parse(body, { now: NOW }), `${name}: the valid body is accepted`);
     assert.match(codeOf(() => registers[name].parse({ ...body, surprise: 1 }, { now: NOW })), /_FIELD_UNKNOWN$/u, name);
-    assert.equal(registers[name].rejectRewrite().status, 405, name);
-    assert.match(registers[name].rejectRewrite().code, /_RECORD_IMMUTABLE$/u, name);
   }
   assert.equal(statusOf(() => parse('reuseSystemFacts', 'text')), 400);
 });

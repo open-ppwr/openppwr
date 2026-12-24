@@ -5,11 +5,11 @@ import { resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
 import { cleanupRetainedEvidence, VerdictStubScanner, processNextScanJob } from '@openppwr/worker';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
 import { detectEvidenceMime } from '../src/evidence-service.mjs';
+import { loadLegacyDemoCatalogue, makeClient } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -32,7 +32,7 @@ async function upload(identity, requirement, bytes, { filename = 'declaration.pd
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([bytes], { type: mime }), filename);
-  return jsonRequest('/v1/evidence', { method: 'POST', headers: { authorization: `Bearer ${identity.token}` }, body: form });
+  return jsonRequest('/v2/evidence', { method: 'POST', headers: { authorization: `Bearer ${identity.token}` }, body: form });
 }
 
 before(async () => {
@@ -49,12 +49,14 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
   tenantId = created.body.tenantId;
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'evidence-catalog' }, body: JSON.stringify(createAcmeValidJsonImport()) });
-  assert.equal(imported.response.status, 201);
-  const listed = await jsonRequest('/v1/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
+  // The demonstration rule (format 1) reads the legacy columns, which a file of /v2 no longer writes: loadLegacyDemoCatalogue applies the file, sets them
+  // the way a database upgraded from 1.4.0 carries them and applies the file again, so that the requirements of the rule exist (they follow the data).
+  const imported = await loadLegacyDemoCatalogue(makeClient({ baseUrl, tokenOf: (role) => identities[role].token }), database, { key: 'evidence-catalog' });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  const listed = await jsonRequest('/v2/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
   requirements = listed.body.items;
 });
 
@@ -72,23 +74,23 @@ test('clean evidence stays quarantined until worker scan and reviewer decision',
   const uploaded = await upload(identities.evidence_contributor, requirement, Buffer.from('%PDF-1.4\nSynthetic declaration\n'));
   assert.equal(uploaded.response.status, 202);
   assert.equal(uploaded.body.scanStatus, 'pending');
-  const premature = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
+  const premature = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(premature.response.status, 409);
   const worker = await createVerifiedContext(pool, identities.worker.token);
   const processed = await processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) });
   assert.equal(processed.scanStatus, 'clean');
-  const denied = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
+  const denied = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(denied.response.status, 404);
-  const accepted = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
+  const accepted = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(accepted.response.status, 200);
   assert.equal(accepted.body.reviewStatus, 'accepted');
-  const downloaded = await fetch(`${baseUrl}/v1/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const downloaded = await fetch(`${baseUrl}/v2/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(downloaded.status, 200);
   const downloadedBytes = Buffer.from(await downloaded.arrayBuffer());
   assert.match(downloadedBytes.toString('utf8'), /Synthetic declaration/);
   const stored = await database.admin.query('SELECT storage_key FROM evidence_files WHERE id=$1', [uploaded.body.id]);
   await writeFile(resolve(storageRoot, stored.rows[0].storage_key), Buffer.alloc(downloadedBytes.length, 0x58));
-  const tamperedDownload = await jsonRequest(`/v1/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const tamperedDownload = await jsonRequest(`/v2/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(tamperedDownload.response.status, 500);
   assert.equal(tamperedDownload.body.error.code, 'EVIDENCE_INTEGRITY_MISMATCH');
 });
@@ -138,7 +140,7 @@ test('infected and unavailable scans fail closed', async () => {
   const worker = await createVerifiedContext(pool, identities.worker.token);
   const infectedResult = await processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) });
   assert.equal(infectedResult.scanStatus, 'infected');
-  const rejected = await jsonRequest(`/v1/evidence/${infected.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
+  const rejected = await jsonRequest(`/v2/evidence/${infected.body.id}/review`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(rejected.response.status, 409);
   const nextRequirement = requirements.find((item) => item.supplier_id === 'ACME-SUP-004');
   await upload(identities.evidence_contributor, nextRequirement, Buffer.from('%PDF-1.4\nUnavailable scanner case\n'));
@@ -179,9 +181,9 @@ test('infected and unavailable scans fail closed', async () => {
     last_error_code: 'MALWARE_SCANNER_UNAVAILABLE', last_failure_class: 'infrastructure',
     terminal_reason: 'infrastructure_attempts_exhausted',
   });
-  const deniedRequeue = await jsonRequest(`/v1/scan-jobs/${unavailable.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
+  const deniedRequeue = await jsonRequest(`/v2/scan-jobs/${unavailable.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
   assert.equal(deniedRequeue.response.status, 404);
-  const requeued = await jsonRequest(`/v1/scan-jobs/${unavailable.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const requeued = await jsonRequest(`/v2/scan-jobs/${unavailable.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(requeued.response.status, 200);
   assert.deepEqual(
     { status: requeued.body.status, attempts: requeued.body.attempts, infrastructureAttempts: requeued.body.infrastructureAttempts },
@@ -410,13 +412,13 @@ async function uploadThenDownload(bytes, { filename, mime }) {
   }
   assert.equal(scanned?.evidenceId, uploaded.body.id, 'the scan queue never produced this upload');
   assert.equal(scanned.scanStatus, 'clean');
-  const accepted = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, {
+  const accepted = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ decision: 'accepted' }),
   });
   assert.equal(accepted.response.status, 200, JSON.stringify(accepted.body));
-  const download = await fetch(`${baseUrl}/v1/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const download = await fetch(`${baseUrl}/v2/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   return { uploaded, download, downloaded: Buffer.from(await download.arrayBuffer()) };
 }
 

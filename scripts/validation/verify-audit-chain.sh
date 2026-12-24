@@ -3,7 +3,7 @@
 #
 # Verify a deployment's audit chain from outside it, on a schedule, and fail loudly when it does not hold.
 #
-# OpenPPWR verifies the audit chain on demand: `GET /v1/audit/verify` recomputes every event's hash and its
+# OpenPPWR verifies the audit chain on demand: `GET /v2/audit/verify` recomputes every event's hash and its
 # link to the previous one, and answers. That makes tampering *detectable*. It does not make it *detected* —
 # nothing runs the check, so a broken chain waits for somebody to ask. Continuous verification with alerting
 # is Cloud-edition scope and is not in this repository.
@@ -85,7 +85,7 @@ status=$(curl --silent --show-error --max-time "$TIMEOUT" \
   --header "authorization: Bearer $TOKEN" \
   --header 'accept: application/json' \
   --output "$body" --write-out '%{http_code}' \
-  "$BASE_URL/v1/audit/verify" 2>"$body.headers") || status="000"
+  "$BASE_URL/v2/audit/verify" 2>"$body.headers") || status="000"
 
 case "$status" in
   200) ;;

@@ -7,6 +7,7 @@
 // for a check that holds, `fail` for a check that is recorded as not holding (UNKNOWN has no sentence of its own: it is a missing input).
 
 import { PREPARED_ACTS_RULE_EXPLANATIONS } from './prepared-acts-texts.mjs';
+import { MARKET_PLANT_RULE_EXPLANATIONS, PRODUCER_SUBJECT_EXPLANATIONS } from './market-plant-explanations.mjs';
 
 const entry = (enPass, enFail, plPass, plFail, dePass, deFail) => ({
   en: { pass: enPass, fail: enFail },
@@ -16,6 +17,8 @@ const entry = (enPass, enFail, plPass, plFail, dePass, deFail) => ({
 
 export const ruleExplanations = Object.freeze({
   ...PREPARED_ACTS_RULE_EXPLANATIONS,
+  ...MARKET_PLANT_RULE_EXPLANATIONS,
+  ...PRODUCER_SUBJECT_EXPLANATIONS,
   // Article 5(4) with the derogations Article 70(3) keeps in force (Decisions 2001/171/EC and 2009/292/EC).
   'assessment.k1.heavy_metals.sum_limit': entry(
     'The recorded sum of lead, cadmium, mercury and hexavalent chromium is at or below the figure stated in Article 5(4), or the packaging is recorded as meeting every condition of a derogation that Article 70(3) keeps in force (Decision 2001/171/EC for glass, Decision 2009/292/EC for plastic crates and pallets).',

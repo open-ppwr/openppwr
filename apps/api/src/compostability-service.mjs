@@ -6,6 +6,7 @@
 // "none of the Article 9(1) formats" is recorded per packaging (CSV import, or `POST /v1/compostability/none-of-the-formats` for
 // several packagings), each with its own record and audit event.
 
+import { RECORDED_MARKETS_ACTIVE } from './market-origin.mjs';
 import { defineRegister, packagingScope } from './append-only-register.mjs';
 import { readAssessmentDate, registerAppendOnlyRoutes, standingRows } from './reuse-route-kit.mjs';
 import { loadCitableEvidence } from './evidence-scope.mjs';
@@ -101,7 +102,7 @@ export async function loadCompostability(client, tenantId, packagingId, { at = n
     standingRows(client, tenantId, 'home_composting_statements', where, [packagingId]),
     standingRows(client, tenantId, 'home_composting_requirement_facts', where, [packagingId]),
   ]);
-  const markets = (await client.query('SELECT country_code FROM packaging_markets_active WHERE tenant_id = $1 AND packaging_id = $2 ORDER BY country_code', [tenantId, packagingId])).rows.map((row) => row.country_code);
+  const markets = (await client.query(`SELECT country_code FROM ${RECORDED_MARKETS_ACTIVE} AS recorded_markets WHERE tenant_id = $1 AND packaging_id = $2 ORDER BY country_code`, [tenantId, packagingId])).rows.map((row) => row.country_code);
   const citable = (await loadCitableEvidence(client, tenantId, [packagingId], { at, evidenceTypes: [COMPOSTABILITY_EVIDENCE_TYPE] })).get(packagingId) ?? new Set();
   return compostabilityResult({ declarations, industrialRows, homeRows, requirements, markets, citable, at });
 }
@@ -154,17 +155,17 @@ export async function recordNoneOfTheFormats(pool, identity, { packagingIds, sta
 export function registerCompostabilityRoutes(app, deps) {
   const { express, pool, rateLimit, asyncRoute, requirePermission, requirePkgId, withTenantTransaction } = deps;
   const scopeOf = (request) => requirePkgId(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/art91-formats', register: art91Formats, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/industrial-compostability', register: industrialCompostability, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/home-composting', register: homeCompostability, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/home-composting-requirements', register: homeCompostingRequirements, scopeOf });
-  app.get('/v1/packaging/:id/compostability', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/art91-formats', register: art91Formats, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/industrial-compostability', register: industrialCompostability, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/home-composting', register: homeCompostability, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/home-composting-requirements', register: homeCompostingRequirements, scopeOf });
+  app.get('/v2/packaging/:id/compostability', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const packagingId = requirePkgId(request.params.id);
     const at = readAssessmentDate(request.query);
     response.json(await withTenantTransaction(pool, request.identity, async (client) => ({ packagingId, ...(await loadCompostability(client, request.identity.tenantId, packagingId, { at })) })));
   }));
-  app.post('/v1/compostability/none-of-the-formats', rateLimit('gapWrite'), express.json({ limit: '64kb' }), asyncRoute(async (request, response) => {
+  app.post('/v2/compostability/none-of-the-formats', rateLimit('gapWrite'), express.json({ limit: '64kb' }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'packaging:write');
     response.status(201).json(await recordNoneOfTheFormats(pool, request.identity, request.body ?? {}));
   }));

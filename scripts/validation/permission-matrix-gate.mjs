@@ -117,6 +117,9 @@ const CAPABILITY_PERMISSIONS = {
   "Rotate another identity's credential": { full: 'credential:rotate' },
   'Load a rule package or withdraw a rule': { full: 'rules:manage' },
   'Process scan job': { full: 'scan:process' },
+  'Manage supplier surveys (templates and requests)': { full: 'survey:manage' },
+  'Review supplier survey answers': { full: 'survey:review' },
+  'Answer a supplier survey': { full: 'survey:answer' },
 };
 const COLUMN_ROLES = {
   'Tenant admin': 'tenant_admin',

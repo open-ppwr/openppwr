@@ -46,7 +46,7 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `1.4.0` |
+| Verified against version | `2.0.0` |
 | First migration | `001` |
 | Last migration | `097` |
 | Named permissions | `17` |
@@ -415,7 +415,7 @@ should be read as asserting that they are complete.
 
 **Installer.** One script, `scripts/installer/openppwr-installer`, with a fixed dispatch table:
 `preflight`, `install`, `verify-archive`, `configure`, `start`, `bootstrap`, `bootstrap-acme`, `verify`,
-`credentials`, `backup-key init|show`, `journal-retention apply|show`, `backup`, `restore`, `upgrade`,
+`credentials`, `backup-key init|show`, `journal-retention apply|show`, `backup`, `restore`, `upgrade-check`, `upgrade`,
 `rollback`, `status`, `stop`, `uninstall`. `bootstrap` creates an operator's own tenant and
 `bootstrap-acme` creates the fictional demonstration one; they differ in whether the tenant is marked as a
 demonstration and whether the synthetic catalogue is loaded, which is why they are two commands rather than
@@ -670,6 +670,7 @@ the named files actually emit. What the rules cannot do is read the promise in t
 | Sign-in and sign-out are audited | `packages/database/migrations/038_login_logout_audited.sql` | `auth.login.succeeded` |
 | Restore is an installer command, not a procedure | `scripts/installer/openppwr-installer` | `restore DIR` |
 | Upgrade is an installer command | `scripts/installer/openppwr-installer` | `upgrade IMAGE` |
+| The upgrade is preceded by a read-only check with no bypass | `scripts/installer/upgrade-check.test.mjs` | `upgrade-check IMAGE` |
 | Upgrade records the generation rollback must restore | `scripts/installer/openppwr-installer` | `previous-backup` |
 | Backup sets are encrypted to a public key | `scripts/installer/openppwr-installer` | `cms_encrypt` |
 | Backup quiesces the writers so the set describes one moment | `scripts/installer/openppwr-installer` | `compose stop api worker` |

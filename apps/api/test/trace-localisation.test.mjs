@@ -50,6 +50,22 @@ test('an engine code is translated even when no explanation key is present', () 
   assert.match(localizedTrace([{ code: 'withdrawn', passed: true }], 'en')[0].message, /withdrawn/u);
 });
 
+test('R20d-05: every reason of a result about a packaging has a sentence in every locale, and the sentences differ', async () => {
+  const { NOT_APPLICABLE_REASONS } = await import('../src/subject-sets.mjs');
+  const seen = new Map();
+  for (const locale of ['en', 'pl', 'de']) {
+    for (const code of [...NOT_APPLICABLE_REASONS, 'subject_unassigned', 'subject_assigned']) {
+      const [line] = localizedTrace([{ code, passed: true }], locale);
+      assert.notEqual(line.message, code, `${locale} ${code} falls back to the raw code`);
+      assert.ok(line.message.length > 20, `${locale} ${code}`);
+      assert.ok(!seen.has(line.message), `${locale} ${code} repeats the sentence of ${seen.get(line.message)}`);
+      seen.set(line.message, `${locale} ${code}`);
+    }
+  }
+  // control: a reason this product does not own reaches the reader verbatim, so the test above can fail
+  assert.equal(localizedTrace([{ code: 'some_new_reason', passed: true }], 'pl')[0].message, 'some_new_reason');
+});
+
 test('an unsupported locale falls back to English rather than to the raw key', () => {
   const [line] = localizedTrace([{ explanationKey: 'assessment.mass_balance.within_tolerance', passed: true }], 'fr');
   assert.match(line.message, /bill of materials/u);

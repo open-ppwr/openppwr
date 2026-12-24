@@ -177,5 +177,15 @@ export function injectRuntimeConfig(html, config) {
 // clients to treat it as a browser surface and would put application markup behind a name that is
 // meant to be a stable machine contract.
 export function isApiOnlyPath(pathname) {
-  return pathname === '/health' || pathname.startsWith('/v1/');
+  return pathname === '/health' || isApiPath(pathname);
+}
+
+// The versions of the API this server hands to the API. The interface calls the current version only (2); the retired
+// version stays in the list because a request under it still has to reach the API, which answers it with the reason and
+// the replacement instead of the document shell. The prefix is built from the number so that no file of the interface
+// holds the retired path.
+const API_VERSIONS = Object.freeze([1, 2]);
+
+export function isApiPath(pathname) {
+  return API_VERSIONS.some((version) => pathname.startsWith(`/v${version}/`));
 }

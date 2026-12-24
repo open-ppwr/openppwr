@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { chmod, mkdir, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { chmod, mkdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, relative, resolve, sep } from 'node:path';
 import Busboy from 'busboy';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
@@ -204,11 +204,11 @@ async function assertConfinedDirectory(root, directory) {
   }
 }
 
-export async function readVerifiedEvidence(storageRoot, evidence) {
+// The bytes of an evidence file from the place the storage key names, after the checks of the path alone; the size and the digest are checked by the caller
+// (the dossier checks them in the thread that builds it, where hashing a large file does not stop the process).
+export async function confinedEvidencePath(storageRoot, evidence) {
   const tenantId = evidence.tenant_id || evidence.tenantId;
   const storageKey = evidence.storage_key || evidence.storageKey;
-  const expectedSize = Number(evidence.size_bytes ?? evidence.sizeBytes);
-  const expectedSha256 = evidence.sha256;
   const expectedPrefix = `${tenantId}/quarantine/`;
   if (!tenantId || !storageKey?.startsWith(expectedPrefix) || storageKey.slice(expectedPrefix.length).includes('/')) {
     throw uploadError('EVIDENCE_STORAGE_PATH_INVALID', 'Storage path is invalid.', 500);
@@ -216,7 +216,19 @@ export async function readVerifiedEvidence(storageRoot, evidence) {
   const target = resolve(storageRoot, storageKey);
   const root = resolve(storageRoot);
   if (!target.startsWith(`${root}${sep}`)) throw uploadError('EVIDENCE_STORAGE_PATH_INVALID', 'Storage path is invalid.', 500);
-  const content = await readFile(target).catch(() => { throw uploadError('EVIDENCE_STORAGE_UNAVAILABLE', 'Evidence storage is unavailable.', 500); });
+  await stat(target).catch(() => { throw uploadError('EVIDENCE_STORAGE_UNAVAILABLE', 'Evidence storage is unavailable.', 500); });
+  return target;
+}
+
+export async function readConfinedEvidence(storageRoot, evidence) {
+  const target = await confinedEvidencePath(storageRoot, evidence);
+  return readFile(target).catch(() => { throw uploadError('EVIDENCE_STORAGE_UNAVAILABLE', 'Evidence storage is unavailable.', 500); });
+}
+
+export async function readVerifiedEvidence(storageRoot, evidence) {
+  const expectedSize = Number(evidence.size_bytes ?? evidence.sizeBytes);
+  const expectedSha256 = evidence.sha256;
+  const content = await readConfinedEvidence(storageRoot, evidence);
   if (content.length !== expectedSize || createHash('sha256').update(content).digest('hex') !== expectedSha256) {
     throw uploadError('EVIDENCE_INTEGRITY_MISMATCH', 'Evidence integrity verification failed.', 500);
   }

@@ -47,6 +47,32 @@ const definerFunctions = async () => (await database.admin.query(`
 // schema that had silently lost one. The first version of this test asserted `>= 10` from a guess and failed
 // against the real schema, which is how the miscount below came to light.
 const EXPECTED_DEFINER_FUNCTIONS = Object.freeze([
+  // Migrations 098 to 100: staff accounts, and the background assessor's claim and purge functions.
+  'block_openppwr_staff_identity',
+  // Migration 104. A boolean on the reset principal: whether the reset can run on this deployment.
+  'openppwr_demo_reset_available',
+  'provision_openppwr_staff_identity',
+  'renew_openppwr_staff_identity',
+  'claim_openppwr_assessment_run',
+  'claim_openppwr_review_freeze_run',
+  'purge_openppwr_assessment_run_chunks',
+  // Migration 118. The trigger of review_snapshots that records what the database held at the freeze.
+  'review_snapshot_record_basis',
+  // Migration 115 (reviewed one by one, see the test "the functions of migration 115 are each reviewed" below): the verifier claims the runs awaiting
+  // verification, promotes or rejects the proposals of the run it is bound to and returns a chunk to the assessor; the assessor plans the chunks of its run.
+  'claim_openppwr_verification',
+  'plan_openppwr_run_chunks',
+  'promote_openppwr_assessment_proposals',
+  'return_openppwr_chunk_for_recomputation',
+  // Migration 119 (review S20d). Two calls of the verifier, each checking the caller, the bound run and its heartbeat before writing: the confirmation of pairs and the
+  // change of gaps. Four trigger functions nobody can call: the end of a run, the gate of a review snapshot, the whole record of a freeze and the check of the audit
+  // event of a result.
+  'confirm_openppwr_assessments',
+  'update_openppwr_gaps',
+  'openppwr_assessment_runs_end',
+  'openppwr_review_snapshots_gate',
+  'review_snapshot_record_sections',
+  'openppwr_audit_verifier_result',
   // Migration 018 replaced `lookup_openppwr_demo_user` and `issue_openppwr_session` with one operation that
   // verifies and issues together. Both were dropped rather than revoked: sign-in split across two
   // primitives held by one principal is a boundary only in the description of it.
@@ -129,9 +155,17 @@ const EXECUTE_BY_ROLE = Object.freeze({
   // Migration 075. The supplier account functions, on a principal of its own. They are NOT on the rotation principal
   // above, whose list must stay exactly one entry: that is the argument for loading it in production.
   openppwr_supplier_access: ['block_openppwr_supplier_identity', 'provision_openppwr_supplier_identity', 'renew_openppwr_supplier_identity'],
+  // Migration 098. The named staff account functions, on a principal of their own, like the supplier ones above.
+  openppwr_staff_access: ['block_openppwr_staff_identity', 'provision_openppwr_staff_identity', 'renew_openppwr_staff_identity'],
+  // Migrations 099 and 100. The assessor claims queued runs across tenants, purges old chunks and records its audit events.
+  // Migration 115 took the claim of freeze runs from it (the verifier claims them) and gave it the planning of the chunks of its own run.
+  openppwr_assessor: ['append_openppwr_audit_event', 'claim_openppwr_assessment_run', 'plan_openppwr_run_chunks', 'purge_openppwr_assessment_run_chunks'],
+  // Migration 115. The verifier recomputes what the assessor proposed and is the only principal that completes a run: it claims verification work and the freeze
+  // runs, promotes proposals and returns a chunk, and records its audit events.
+  openppwr_verifier: ['append_openppwr_audit_event', 'claim_openppwr_review_freeze_run', 'claim_openppwr_verification', 'confirm_openppwr_assessments', 'promote_openppwr_assessment_proposals', 'return_openppwr_chunk_for_recomputation', 'update_openppwr_gaps'],
   // The reset, and the right to record that it happened — nothing else. The append function refuses any
   // action other than `demo.reset` from this principal.
-  openppwr_maintenance: ['append_openppwr_audit_event', 'reset_openppwr_demo_tenant'],
+  openppwr_maintenance: ['append_openppwr_audit_event', 'openppwr_demo_reset_available', 'reset_openppwr_demo_tenant'],
   // Migration 022. The worker is a separate service and therefore a separate identity: the retention
   // state machine was callable from the request-serving process for as long as both shared
   // openppwr_app, which is why moving it behind functions made the boundary worse rather than better.
@@ -188,6 +222,35 @@ test('every SECURITY DEFINER function fixes its search_path', async () => {
       assert.equal(value.at(-1), 'pg_temp', `${row.name} searches pg_temp before a permanent schema`);
     }
   }
+});
+
+// Migration 115, reviewed function by function (not only listed): the owner is the security owner, the search_path is fixed, the body refuses any session
+// user but the one it is meant for, and EXECUTE is held by that one role only (PUBLIC was revoked, which the test above this one asserts for all of them).
+const REVIEWED_115 = Object.freeze({
+  claim_openppwr_verification: 'openppwr_verifier',
+  promote_openppwr_assessment_proposals: 'openppwr_verifier',
+  return_openppwr_chunk_for_recomputation: 'openppwr_verifier',
+  plan_openppwr_run_chunks: 'openppwr_assessor',
+});
+
+test('the functions of migration 115 are each reviewed: owner, fixed search_path, session user checked in the body, EXECUTE for one role only', async () => {
+  const functions = await definerFunctions();
+  for (const [name, role] of Object.entries(REVIEWED_115)) {
+    const row = functions.find((item) => item.name === name);
+    assert.ok(row, `${name} exists`);
+    assert.equal(row.owner, 'openppwr_security_owner', `${name} is owned by the security owner`);
+    assert.ok((row.config || []).includes('search_path=public, pg_temp'), `${name} fixes search_path to public, pg_temp`);
+    assert.ok(row.source.includes(`session_user <> '${role}'`), `${name} refuses every session user but ${role}`);
+    const holders = row.acl.split(',').map((entry) => entry.split('=')[0]).filter((grantee) => grantee !== '' && grantee !== 'openppwr_security_owner');
+    assert.deepEqual(holders, [role], `${name} is executable by ${role} only`);
+  }
+});
+
+test('control: a function without the session user check, or executable by another role, would not pass the review', () => {
+  const unchecked = { source: 'BEGIN RETURN 1; END', acl: 'openppwr_verifier=X/openppwr_security_owner' };
+  assert.ok(!unchecked.source.includes("session_user <> 'openppwr_verifier'"));
+  const holders = 'openppwr_verifier=X/o,openppwr_assessor=X/o'.split(',').map((entry) => entry.split('=')[0]);
+  assert.notDeepEqual(holders, ['openppwr_verifier']);
 });
 
 // The runtime role must hold exactly the EXECUTE it needs. Two functions are deliberately callable by nobody

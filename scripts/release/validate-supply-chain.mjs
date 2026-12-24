@@ -179,6 +179,9 @@ requireMatch('Dockerfile created label', dockerfile, /org\.opencontainers\.image
 requireMatch('workflow pins the OCI title label', workflow, /org\.opencontainers\.image\.title=OpenPPWR/u);
 requireMatch('workflow pins the OCI description label', workflow, /org\.opencontainers\.image\.description=Open-source packaging compliance platform for Europe/u);
 requireMatch('workflow pins the OCI licenses label', workflow, /org\.opencontainers\.image\.licenses=Apache-2\.0/u);
+requireMatch('workflow pins the OCI vendor label', workflow, /org\.opencontainers\.image\.vendor=Attentus sp\. z o\.o\./u);
+requireMatch('workflow pins the OCI authors label', workflow, /org\.opencontainers\.image\.authors=Attentus sp\. z o\.o\./u);
+requireMatch('Dockerfile vendor and authors labels', dockerfile, /image\.vendor="Attentus sp\. z o\.o\."[\s\S]*image\.authors="Attentus sp\. z o\.o\."/u);
 requireMatch('Dockerfile license artifacts', dockerfile, /COPY\s+--chown=65532:65532\s+LICENSE\s+NOTICE\s+THIRD_PARTY_NOTICES\.md\s+docs\/audit\/LICENSE_INVENTORY\.md\s+docs\/audit\/THIRD_PARTY_LICENSE_INVENTORY\.md\s+\/app\/licenses\//u);
 
 if (failures.length) {

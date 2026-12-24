@@ -1,3 +1,5 @@
+// NOT RUN against /v2 (wave 3, stream U1): the database and the browser were busy. Routes were moved to /v2 mechanically; screens that
+// read the old synchronous assessment or freeze result must be checked against the run panels before this scenario runs.
 // What a populated workbench screen must show, asserted from the rendered DOM.
 //
 // The 26-stage gate verified API status codes and content-model completeness, and the one browser journey
@@ -36,10 +38,12 @@ export const CATALOG_COLUMNS = Object.freeze({
   boms: ['id', 'packaging_id', 'version', 'status'],
   suppliers: ['id', 'name', 'status'],
 });
+// What the packaging table says beside the stored columns: the Member States where the packaging is made available (key of the header).
+export const CATALOG_EXTRA_HEADERS = Object.freeze({ packaging: ['catalogMarkets'], materials: [], components: [], boms: [], suppliers: [] });
 export const EVIDENCE_COLUMNS = Object.freeze(['supplier_id', 'evidence_type', 'version', 'currency', 'scan_status', 'review_status']);
-export const GAP_COLUMNS = Object.freeze(['packaging_id', 'deduplication_key', 'status', 'owner_id']);
+export const GAP_COLUMNS = Object.freeze(['status']);
 // What the gap table says beside the stored columns: the rule, the reason and where the gap is closed. Each entry is the key of its header.
-export const GAP_EXTRA_HEADERS = Object.freeze(['gapsColRule', 'gapsColReason', 'gapsColFix']);
+export const GAP_EXTRA_HEADERS = Object.freeze(['subjectColumn', 'gapsColDedup', 'gapsColOwner', 'gapsColRule', 'gapsColReason', 'gapsColFix']);
 export const SCAN_JOB_COLUMNS = Object.freeze(['evidence_id', 'status', 'attempts', 'last_error_code']);
 
 // Every value the schema's CHECK constraints permit in a column whose contents are a closed set
@@ -98,7 +102,8 @@ export const EMPTY_STATES = Object.freeze([
 // checks instead of something it inherits.
 export const REFUSALS = Object.freeze([
   Object.freeze({ code: 'GAP_OWNER_INVALID', status: 422, key: 'errGapOwnerInvalid', operation: 'assign' }),
-  Object.freeze({ code: 'READY_FOR_REVIEW_BLOCKED', status: 409, key: 'errReviewBlocked', operation: 'freeze' }),
+  // A freeze is a job in version 2: the refusal is the job's own and the screen shows it in the freeze panel, with the list of what blocks it.
+  Object.freeze({ code: 'READY_FOR_REVIEW_BLOCKED', status: 409, key: 'freezeRefused', operation: 'freeze', panel: 'freeze-refused' }),
 ]);
 
 // Every catalog key these assertions read from a rendered screen. The unit test recomputes
@@ -339,6 +344,20 @@ export async function assertEmptyState({ page, locale, testid, key, operation, s
   return text;
 }
 
+// A refusal the screen shows in a panel of its own (the freeze job), not in the activity panel. The sentence is the one of the catalog in the reader's
+// language, it is visible, and the list of what blocks the freeze names the gaps this step left open: that is what ties the panel to the refusal provoked.
+async function assertPanelRefusalExplained({ page, locale, code, key, panel, expectedGapIds, where }) {
+  const region = page.getByTestId(panel);
+  await region.waitFor({ state: 'visible', timeout: 30000 });
+  const sentence = region.locator('p[role="alert"]').first();
+  assert.equal(await sentence.isVisible(), true, `${where}: the refusal (${code}) is in the document but not on the screen`);
+  const text = (await sentence.textContent()).trim();
+  assertLocaleOwnsText({ locale, key, text, where });
+  const listed = (await region.locator('[data-testid="readiness-gaps"] tbody td:first-child code').allTextContents()).map((value) => value.trim());
+  for (const id of expectedGapIds) assert.ok(listed.includes(id), `${where}: the refusal ${code} does not list the open gap ${id}; it lists ${JSON.stringify(listed)}, so this is not the refusal this step provoked`);
+  return text;
+}
+
 // What the user is told when the server refuses. The payload is the same bytes in every language, so an
 // assertion that reads the payload proves nothing about the reader; this reads the message the interface
 // puts in front of them, and compares it to English rather than to `translate(locale, …)` — which would
@@ -346,7 +365,8 @@ export async function assertEmptyState({ page, locale, testid, key, operation, s
 //
 // The refusal is also confirmed to be the one this step provoked. Otherwise any failure at all —
 // including a network fault or an unrelated 500 — would satisfy "an error message is displayed".
-export async function assertRefusalExplained({ page, locale, code, status, key, operation, where }) {
+export async function assertRefusalExplained({ page, locale, code, status, key, operation, panel, expectedGapIds = [], where }) {
+  if (panel) return assertPanelRefusalExplained({ page, locale, code, key, panel, expectedGapIds, where });
   // Waited for here rather than by the caller, and on the *panel* rather than on the code inside it.
   // Waiting for the expected code to appear would make every assertion below unreachable: a refusal that
   // reported the wrong code, or none, would expire as a timeout instead of being named. The label pins

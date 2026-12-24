@@ -4,6 +4,9 @@
 // correct across process restarts and, if ever run, multiple replicas.
 
 export const DEFAULT_RATE_LIMIT_RULES = {
+  // A request under the removed `/v1`. It carries no credential and costs one counter, so it is counted by address and kept generous
+  // enough for a client that has not yet moved to `/v2` and retries.
+  apiVersionRemoved: [{ dimension: 'ip', windowMs: 60_000, max: 120 }],
   bootstrap: [{ dimension: 'ip', windowMs: 15 * 60_000, max: 5 }],
   // Interactive sign-in. Strict, because this is the one endpoint an attacker can reach without a
   // credential and guess against. Counted per IP regardless of whether the address exists, so a
@@ -73,6 +76,23 @@ export const DEFAULT_RATE_LIMIT_RULES = {
     { dimension: 'subject', windowMs: 60 * 60_000, max: 10 },
     { dimension: 'tenant', windowMs: 60 * 60_000, max: 30 },
   ],
+  // Named staff accounts (`POST /v2/accounts` and its block and renew routes). Issuing a credential is a rare deliberate
+  // act and the one an attacker holding a stolen administrator token would repeat to mint access, so the budget is per hour.
+  accountManage: [
+    { dimension: 'subject', windowMs: 60 * 60_000, max: 10 },
+    { dimension: 'tenant', windowMs: 60 * 60_000, max: 20 },
+  ],
+  // Supplier survey templates and requests: administrative writes, a handful per working session.
+  surveyManage: [
+    { dimension: 'subject', windowMs: 60 * 60_000, max: 60 },
+    { dimension: 'tenant', windowMs: 60 * 60_000, max: 200 },
+  ],
+  // A supplier user filling in a survey: partial saves while typing, so the budget is per minute; the tenant ceiling bounds
+  // many suppliers answering at once.
+  surveyAnswer: [
+    { dimension: 'subject', windowMs: 60_000, max: 60 },
+    { dimension: 'tenant', windowMs: 60_000, max: 300 },
+  ],
 };
 
 function resolveIdentifier(dimension, req) {
@@ -118,7 +138,7 @@ export function createRateLimiter({ pool, rules = DEFAULT_RATE_LIMIT_RULES, now 
   return function rateLimit(operation) {
     const limits = rules[operation];
     if (!limits) throw new TypeError(`Unknown rate limit operation: ${operation}`);
-    return async function rateLimitMiddleware(req, res, next) {
+    const rateLimitMiddleware = async function rateLimitMiddleware(req, res, next) {
       try {
         const checks = [];
         for (const rule of limits) {
@@ -150,5 +170,9 @@ export function createRateLimiter({ pool, rules = DEFAULT_RATE_LIMIT_RULES, now 
         next(error);
       }
     };
+    // The class is readable from the middleware, so the route inventory and the `/v2` mirror state the limit a route has
+    // from the route itself and not from a second list.
+    rateLimitMiddleware.limitClass = operation;
+    return rateLimitMiddleware;
   };
 }

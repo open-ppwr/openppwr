@@ -12,7 +12,7 @@ test('beverage sales import: all or nothing, refused lines named, dry run equals
   t.after(() => h.stop());
   const operator = h.operators.distributor;
   const post = async (text, dryRun = false) => {
-    const response = await h.raw(`/v1/economic-operators/${operator}/beverage-sales/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', body: text, headers: { 'content-type': 'text/csv' } });
+    const response = await h.raw(`/v2/economic-operators/${operator}/beverage-sales/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', body: text, headers: { 'content-type': 'text/csv' } });
     return { status: response.status, body: await response.json() };
   };
   const stored = async () => Number((await h.admin('SELECT count(*) AS n FROM beverage_sales_annual WHERE tenant_id = $1', [h.tenantId])).rows[0].n);

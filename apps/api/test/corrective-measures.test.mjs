@@ -19,7 +19,6 @@ import {
   parseAuthorityResponse,
   parseCorrectiveMeasure,
   parseNotification,
-  rejectCorrectiveRewrite,
 } from '../src/corrective-measures-service.mjs';
 
 // The clock is injected everywhere: 2026-12-21 12:00 UTC.
@@ -383,11 +382,3 @@ test('negative control: a notification in the future, with no Member State or wi
   assert.equal(codeOf(() => parseNotification({ ...validNotification(), authorityMemberState: 'pl' }, OPTIONS)), 'CORRECTIVE_FIELD_INVALID');
 });
 
-// ---------------------------------------------------------------------------------------------------
-// Append-only at the route
-
-test('a rewrite is refused with 405 and a stable code', () => {
-  const refusal = rejectCorrectiveRewrite();
-  assert.equal(refusal.status, 405);
-  assert.equal(refusal.code, 'CORRECTIVE_RECORD_IMMUTABLE');
-});

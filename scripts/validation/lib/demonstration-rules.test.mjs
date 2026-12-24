@@ -29,6 +29,15 @@ test('control: rules already in force are left alone, and only the retired rule 
   assert.deepEqual(withdrawn.ruleIds, ['DEMO-MASS-BALANCE']);
 });
 
+test('the guide rule alone in force is the guide profile: the published figures apply', async () => {
+  const result = await ensureRulesInForce({ list: async () => [rule('OPENPPWR-DEMO-GUIDE')], load: async () => 201 });
+  assert.equal(result.profile, 'guide-rule');
+  assert.equal(result.guide, true);
+  assert.equal(result.legacy, true);
+  const mixed = await ensureRulesInForce({ list: async () => [rule('OPENPPWR-DEMO-GUIDE'), rule('DEMO-MASS-BALANCE')], load: async () => 201 });
+  assert.equal(mixed.legacy, false, 'control: with a second rule the published figures do not apply');
+});
+
 test('control: a refused load, or a load that leaves nothing in force, fails the run', async () => {
   await assert.rejects(ensureRulesInForce({ list: async () => [], load: async () => 403, document: await readDemonstrationPackage() }), /answered 403/u);
   await assert.rejects(ensureRulesInForce({ list: async () => [], load: async () => 201, document: await readDemonstrationPackage() }), /no rule is in force/u);

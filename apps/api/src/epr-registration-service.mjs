@@ -12,17 +12,18 @@ import { withTenantTransaction } from '@openppwr/database';
 import { computeRegistrationInputs, reportVariant } from '../../../packages/packaging-master/src/epr-registration.mjs';
 import { fail, notFound } from './append-only-register.mjs';
 import { annualStatement } from './epr-service.mjs';
+import { RECORDED_MARKETS_CURRENT } from './market-origin.mjs';
 
 const unique = (values) => [...new Set(values.filter((value) => value !== null && value !== undefined))];
 
-const STATUS_COLUMNS = `operator_id, country_code, registration_state, registered_on::text AS registered_on, applied_on::text AS applied_on,
+const STATUS_COLUMNS = `operator_id, country_code, basis, registration_state, registered_on::text AS registered_on, applied_on::text AS applied_on,
   registration_number, brand_names, national_identification_code, tax_identification_number, fulfilment_mode, pro_name,
   pro_national_identification_code, pro_agreement_valid_from::text AS pro_agreement_valid_from, pro_agreement_valid_to::text AS pro_agreement_valid_to,
   evidence_id, contact_telephone, representative_telephone, pro_street_and_number, pro_postal_code, pro_place, pro_country_code, pro_telephone,
   pro_web_address, pro_email, pro_mandate_reference, truth_statement_on::text AS truth_statement_on`;
 
 const statusOf = (row) => ({
-  operatorId: row.operator_id, countryCode: row.country_code, registrationState: row.registration_state, registeredOn: row.registered_on, appliedOn: row.applied_on,
+  operatorId: row.operator_id, countryCode: row.country_code, basis: row.basis, registrationState: row.registration_state, registeredOn: row.registered_on, appliedOn: row.applied_on,
   registrationNumber: row.registration_number, brandNames: row.brand_names, nationalIdentificationCode: row.national_identification_code,
   taxIdentificationNumber: row.tax_identification_number, fulfilmentMode: row.fulfilment_mode, proName: row.pro_name,
   proNationalIdentificationCode: row.pro_national_identification_code, proAgreementValidFrom: row.pro_agreement_valid_from, proAgreementValidTo: row.pro_agreement_valid_to,
@@ -33,23 +34,11 @@ const statusOf = (row) => ({
 });
 
 /**
- * The inputs of the registration rules for each packaging of `packagingIds`.
- * Returns a Map: packaging id -> { inputs, reasons } (see `computeRegistrationInputs`).
+ * The standing records of the producers `producers` that the registration calculations read: statuses, reports, change notifications, mandates, the
+ * operators and their contact points, the certificates that count, and the facts about the national registers. One reader serves a single packaging,
+ * a whole run and the operator subjects, so the three cannot disagree about what a record says.
  */
-export async function loadEprRegistrationInputsForRun(client, tenantId, packagingIds, { at = new Date() } = {}) {
-  const result = new Map();
-  if (packagingIds.length === 0) return result;
-  const marketRows = (await client.query(
-    `SELECT packaging_id, country_code, market_role, first_made_available_on::text AS first_made_available_on, withdrawn_on::text AS withdrawn_on
-       FROM packaging_markets_current WHERE tenant_id = $1 AND packaging_id = ANY($2::text[]) ORDER BY packaging_id, country_code`,
-    [tenantId, packagingIds],
-  )).rows;
-  const referenceRows = (await client.query(
-    'SELECT packaging_id, country_code, producer_operator_id, registration_reference FROM packaging_epr_references_current WHERE tenant_id = $1 AND packaging_id = ANY($2::text[]) ORDER BY packaging_id, country_code, seq',
-    [tenantId, packagingIds],
-  )).rows;
-  const producers = unique(referenceRows.map((row) => row.producer_operator_id));
-
+export async function loadRegistrationRecords(client, tenantId, producers, { at = new Date() } = {}) {
   let statuses = []; let reports = []; let changes = []; let mandates = []; let contactPoints = {}; let operators = {}; let usableEvidence = new Set();
   if (producers.length > 0) {
     statuses = (await client.query(`SELECT ${STATUS_COLUMNS} FROM producer_epr_status_current WHERE tenant_id = $1 AND operator_id = ANY($2::uuid[])`, [tenantId, producers])).rows.map(statusOf);
@@ -103,6 +92,31 @@ export async function loadEprRegistrationInputsForRun(client, tenantId, packagin
     'SELECT country_code, register_established, operational_from::text AS operational_from FROM national_producer_register_facts_current WHERE tenant_id = $1',
     [tenantId],
   )).rows.map((row) => ({ countryCode: row.country_code, established: row.register_established, operationalFrom: row.operational_from }));
+  return { statuses, reports, changes, mandates, contactPoints, operators, usableEvidence, registerFacts };
+}
+
+/**
+ * The inputs of the registration rules for each packaging of `packagingIds`.
+ * Returns a Map: packaging id -> { inputs, reasons } (see `computeRegistrationInputs`).
+ */
+export async function loadEprRegistrationInputsForRun(client, tenantId, packagingIds, { at = new Date() } = {}) {
+  const result = new Map();
+  if (packagingIds.length === 0) return result;
+  // A row the upgrade to 2.0.0 copied from the country of the packaging is a supposition, not a recorded market (see market-origin.mjs); the rows of
+  // migration 056, which 1.4.0 read as markets, stay markets. Without a recorded market the registration inputs are UNKNOWN, as they were.
+  const marketRows = (await client.query(
+    `SELECT packaging_id, country_code, market_role, first_made_available_on::text AS first_made_available_on, withdrawn_on::text AS withdrawn_on
+       FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets WHERE tenant_id = $1 AND packaging_id = ANY($2::text[])
+      ORDER BY packaging_id, country_code`,
+    [tenantId, packagingIds],
+  )).rows;
+  const referenceRows = (await client.query(
+    'SELECT packaging_id, country_code, producer_operator_id, registration_reference FROM packaging_epr_references_current WHERE tenant_id = $1 AND packaging_id = ANY($2::text[]) ORDER BY packaging_id, country_code, seq',
+    [tenantId, packagingIds],
+  )).rows;
+  const producers = unique(referenceRows.map((row) => row.producer_operator_id));
+
+  const { statuses, reports, changes, mandates, contactPoints, operators, usableEvidence, registerFacts } = await loadRegistrationRecords(client, tenantId, producers, { at });
 
   for (const packagingId of packagingIds) {
     const markets = marketRows.filter((row) => row.packaging_id === packagingId).map((row) => ({

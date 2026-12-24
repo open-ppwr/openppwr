@@ -24,7 +24,11 @@ const stages = [
   { command: 'test:contract', timeoutMs: 5 * 60_000 },
   // Raised from 20 to 60 minutes for 1.3.0: the stage was cut at file 50 of 68 of the API with nothing failing. The number of
   // database test files doubled with the registers of migrations 064 to 089. A limit is there to end a hang, not to choose the tests.
-  { command: 'test:integration', timeoutMs: 60 * 60_000 },
+  // Raised from 60 to 90 minutes for 2.0.0, measured: the stage was cut at 3600 s with 90 of 107 API files done and the worker, database and
+  // dossier files not started; all of it takes about 70 minutes. Three files of the assessment runs, new in 2.0.0, are about half of the time
+  // (equivalence 960 s, measurement of 1 000 packagings 770 s, batch write 360 s). The slowdown found in the checks of migration 119 was
+  // repaired first: this limit is for the size of the suite, not for that.
+  { command: 'test:integration', timeoutMs: 90 * 60_000 },
   { command: 'test:e2e', timeoutMs: 30 * 60_000 },
   // The demonstration process an evaluator is invited to reproduce, asserted against the published
   // outcome counts rather than against "some of each". Separate from test:e2e, which proves the
@@ -59,6 +63,12 @@ const stages = [
   { command: 'product:docs:gate', timeoutMs: 2 * 60_000 },
   // The identifier-validation property, checked across every route rather than the ones that failed.
   { command: 'routes:gate', timeoutMs: 2 * 60_000 },
+  // The /v2 contract: every served /v2 route has a ROUTE_CONTRACT entry, every entry has a route, and docs/api/openapi-v2.json is
+  // what the code generates. Its own negative controls run as test:contract:gate.
+  { command: 'contract:gate', timeoutMs: 2 * 60_000 },
+  { command: 'test:contract:gate', timeoutMs: 2 * 60_000 },
+  // The web interface calls /v2 and names no path under the retired /v1 prefix. Its negative control runs inside test:contract:gate.
+  { command: 'web:v2:gate', timeoutMs: 2 * 60_000 },
   // The structure of the migrations, read statically. Added to this list on 2026-12-21, having been written
   // four days earlier and wired to nothing: it passed every mutation put to it and no release would ever have
   // run it. A gate nobody calls is indistinguishable from a gate that does not exist, which is the defect this

@@ -8,6 +8,7 @@ import { DEFAULT_RATE_LIMIT_RULES, createRateLimiter } from '@openppwr/security'
 import { VerdictStubScanner, processNextScanJob } from '@openppwr/worker';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
+import { catalogueV2, freezeReview, generateDossier, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -15,6 +16,8 @@ let workerPool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `evreq-e2e-${randomUUID()}`);
 
 async function jsonRequest(path, options = {}) {
@@ -35,12 +38,15 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken:bootstrapSecret, storageRoot, rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules: { ...DEFAULT_RATE_LIMIT_RULES, ruleManage: [{ dimension: 'tenant', windowMs: 3_600_000, max: 1000 }] } }) });
   await new Promise((resolveListen) => { server = app.listen(0,'127.0.0.1',resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}' });
   assert.equal(created.response.status, 201);
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
   identities = created.body.identities;
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
@@ -83,10 +89,10 @@ async function acceptFile(requirement) {
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([Buffer.from(`%PDF-1.4\nSynthetic ${requirement.id}\n`)], { type: 'application/pdf' }), `declaration-${requirement.id}.pdf`);
-  const uploaded = await jsonRequest('/v1/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
+  const uploaded = await jsonRequest('/v2/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
   assert.equal(uploaded.response.status, 202, JSON.stringify(uploaded.body));
   assert.equal((await processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) })).scanStatus, 'clean');
-  const reviewed = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: auth('evidence_reviewer'), body: JSON.stringify({ decision: 'accepted' }) });
+  const reviewed = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: auth('evidence_reviewer'), body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(reviewed.response.status, 200, JSON.stringify(reviewed.body));
   return uploaded.body.id;
 }
@@ -97,8 +103,11 @@ const latestOutcome = async (packagingId, ruleId) => (await q(
 )).rows[0] ?? null;
 
 test('item 8: import before the package, load K1, assess, answer the requirement through the API, PASS, dossier', async () => {
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'evreq-e2e-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'evreq-e2e-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
+  // The demonstration rule the installation ships (format 1) reads the legacy columns, which a file of /v2 no longer writes; they carry the figures of this catalogue
+  // the way a database upgraded from 1.4.0 does.
+  await q("UPDATE packaging SET recycled_content_pct = 40, packaging_type = 'sales'");
   assert.equal((await requirements()).length, 0);
 
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
@@ -109,7 +118,7 @@ test('item 8: import before the package, load K1, assess, answer the requirement
   const SATISFIABLE = new Set([ART16, 'PPWR-ART11-1-REUSABLE-CONDITIONS-RECORDED', 'PPWR-ART15-10-AUTHORITY-REQUEST-ANSWERED-IN-TIME', 'PPWR-ART15-4-REASSESSMENT-AFTER-CHANGE', 'PPWR-ART15-8-AUTHORITIES-INFORMED', 'PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE', 'PPWR-ART26-2-PARTICIPANT-CONFIRMATIONS', 'PPWR-ART27-1-ANNEX-VI-PART-A-REQUIREMENTS', 'PPWR-ART27-2-RECONDITIONING-PART-B', 'PPWR-ART27-4-CLOSED-LOOP-RETURN', 'PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED']);
   k1.rules = k1.rules.filter((item) => SATISFIABLE.has(item.ruleId));
   assert.ok(new Set(k1.rules.map((item) => item.ruleId)).size >= 10, 'control: the package under test holds many rules');
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(k1) });
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(k1) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 
   // The Article 16 requirement exists for every supplier of the multi-supplier packaging, with no assessment run yet.
@@ -121,8 +130,8 @@ test('item 8: import before the package, load K1, assess, answer the requirement
   await q("INSERT INTO packaging_markets (tenant_id, id, packaging_id, country_code, market_role, recorded_by) SELECT tenant_id, gen_random_uuid(), id, 'DE', 'subsequent_market', gen_random_uuid() FROM packaging");
 
   // Before anything is answered the outcome is UNKNOWN naming the evidence, never PASS.
-  const first = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(first.response.status, 201, JSON.stringify(first.body));
+  const first = await runAssessment(client, assessor);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal((await latestOutcome('P-MULTI', ART16)).outcome, 'UNKNOWN');
 
   // Answer every requirement through the API: upload, scan, review. One declaration per supplier is enough. The rule the
@@ -133,21 +142,21 @@ test('item 8: import before the package, load K1, assess, answer the requirement
   await acceptFile(find('SUP-A'));
   await acceptFile(find('SUP-B'));
 
-  const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(run.response.status, 201, JSON.stringify(run.body));
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body));
   assert.equal(run.body.outcomes.FAIL ?? 0, 0);
     assert.equal(run.body.outcomes.UNKNOWN ?? 0, 0, JSON.stringify(run.body.outcomes));
   assert.equal((await latestOutcome('P-MULTI', ART16)).outcome, 'PASS');
 
-  const rulesInForce = (await jsonRequest('/v1/rules', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } })).body.items.filter((item) => item.inForce);
+  const rulesInForce = (await jsonRequest('/v2/rules', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } })).body.items.filter((item) => item.inForce);
   assert.ok(rulesInForce.length >= 11, `control: several rules in force at the freeze (${rulesInForce.length})`);
-  const frozen = await jsonRequest('/v1/review-snapshots', { method: 'POST', headers: auth('compliance_manager'), body: JSON.stringify({ locale: 'en' }) });
-  assert.equal(frozen.response.status, 201, JSON.stringify(frozen.body));
-  const generated = await jsonRequest(`/v1/review-snapshots/${frozen.body.id}/dossier`, { method: 'POST', headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
-  assert.equal(generated.response.status, 201, JSON.stringify(generated.body));
+  const frozen = await freezeReview(client, assessor, { locale: 'en' });
+  assert.equal(frozen.status, 201, JSON.stringify(frozen.body));
+  const generated = await generateDossier(client, frozen.body.id);
+  assert.equal(generated.status, 201, JSON.stringify(generated.body));
   assert.equal(generated.body.artifacts.length, 4);
   for (const artifact of generated.body.artifacts) {
-    const response = await fetch(`${baseUrl}/v1/dossiers/${artifact.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+    const response = await fetch(`${baseUrl}/v2/dossiers/${artifact.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
     assert.equal(response.status, 200);
     assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'), artifact.sha256);
   }

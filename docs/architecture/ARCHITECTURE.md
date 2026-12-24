@@ -27,12 +27,10 @@ Tenant/actor context enters through verified authentication, is set transaction-
 
 | Folder | Conceptual boundary | Status |
 |---|---|---|
-| `packages/compliance-core` | `core` ports | Extracted baseline; use only with real consumers |
 | `packages/packaging-master` | `packaging-domain` | Reusable mass/version logic |
 | `packages/supplier-evidence` | `evidence` domain | Reusable workflow/manifest/ZIP primitives |
 | `packages/security` | shared HTTP security | Reusable baseline |
 | `packages/observability` | structured logging | Reusable baseline |
-| `packages/reconciliation` | integration reconciliation | Future Connect consumer |
 | `packages/assessment` | versioned assessment and gap domain | Implemented |
 | `packages/dossier` | deterministic JSON/PDF/ZIP/checksum artifacts | Implemented; PDFs embed a Unicode font and localized EN/PL/DE output is verified |
 | `packages/database` | migrations, roles and row-level security | Implemented |

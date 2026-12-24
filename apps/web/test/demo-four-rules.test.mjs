@@ -43,7 +43,7 @@ test('every rule of the four-rule path leads from its gap to the place that clos
   for (const gap of FOUR_RULES.gaps) {
     assert.ok(hasWayForward(gap.rule), gap.rule);
     const target = targetsFor(gap.rule);
-    if (gap.way === 'masterData') assert.equal(target.masterData, true, gap.rule);
+    if (gap.way === 'masterData' || gap.way === 'materials') assert.equal(target.masterData, true, gap.rule);
     if (gap.way === 'remediate') { assert.equal(target.remediate, true, gap.rule); assert.equal(target.evidence, true, gap.rule); }
   }
   // Control: a rule nobody mapped has no link.
@@ -77,5 +77,7 @@ test('the demonstration rule package is offered beside the K1 draft', () => {
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /data-testid="rule-pack-demo-download"/u);
   const script = readFileSync(new URL('../scripts/export-rule-package.mjs', import.meta.url), 'utf8');
-  assert.match(script, /demonstration-rule-package\.json/u);
+  assert.match(script, /demonstration-rule-package-2\.json/u);
+  assert.match(script, /demonstration-guide-rule-package\.json/u);
+  assert.match(app, /data-testid="rule-pack-guide-download"/u);
 });

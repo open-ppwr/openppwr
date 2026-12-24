@@ -4,7 +4,7 @@
 //
 // Why this exists as its own gate. Every isolation test in this programme asked the *cross-tenant*
 // question, and none asked whether one supplier can see another **inside** one tenant. The answer was that
-// it could: `/v1/assessments` and `/v1/gaps` accepted `read-own` and then returned
+// it could: `/v1/assessments` and `/v1/gaps` (now `/v2/assessments` and `/v2/gaps`) accepted `read-own` and then returned
 // every row in the tenant. Tenant isolation had never been affected; supplier isolation was simply absent
 // on those two routes, while the requirement and evidence collections had always filtered correctly.
 //
@@ -30,11 +30,11 @@ import { boundedStep, closeServer, endPool } from '../testing/bounded-teardown.m
 process.env.NODE_ENV = 'test';
 
 const { createPool, migrate, tokenHash } = await import('@openppwr/database');
-const { createAcmeValidJsonImport } = await import('@openppwr/testing');
+const { createAcmeValidJsonImportV2 } = await import('@openppwr/testing');
 const { VerdictStubScanner, processNextScanJob } = await import('@openppwr/worker');
 const { createApp, createVerifiedContext } = await import('../../apps/api/src/app.mjs');
-const { ROUTE_MODULES } = await import('../../apps/api/src/route-modules.mjs');
-const { createSupplierAccessRoutes } = await import('../../apps/api/src/supplier-access-service.mjs');
+const { buildV1Modules, buildV2Modules } = await import('../../apps/api/src/route-modules.mjs');
+const { loadLegacyDemoCatalogue, makeClient, runAssessment, startTestAssessor } = await import('../../apps/api/test/v2-client.mjs');
 const { startTestDatabase } = await import('../testing/embedded-postgres.mjs');
 
 const SUPPLIER_A = 'ACME-SUP-001';
@@ -100,9 +100,11 @@ try {
   // through a module (bulk, EPR, master data, re-use) was outside the matrix because it was not served at all.
   authPool = createPool(database.authUrl);
   maintenancePool = createPool(database.maintenanceUrl);
-  const app = createApp({ pool, authPool, maintenancePool, bootstrapToken, storageRoot, routeModules: [...ROUTE_MODULES, createSupplierAccessRoutes({ credentialPool: authPool })] });
+  const app = createApp({ pool, authPool, maintenancePool, bootstrapToken, storageRoot, routeModules: buildV1Modules({ supplierAccessPool: authPool }), v2Modules: buildV2Modules({}) });
   const routeTable = [];
-  for (const layer of (app.router || app._router).stack) if (layer.route) for (const method of Object.keys(layer.route.methods)) routeTable.push({ method: method.toUpperCase(), path: layer.route.path });
+  // The one route with a path that is not a string is the answer for the removed /v1 prefix (`/v1` and `/v1/*path`, every method); it is not part of /v2 and is
+  // asked separately below.
+  for (const layer of (app.router || app._router).stack) if (layer.route && typeof layer.route.path === 'string') for (const method of Object.keys(layer.route.methods)) routeTable.push({ method: method.toUpperCase(), path: layer.route.path });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
@@ -118,14 +120,14 @@ try {
     return { response, body: parsed };
   };
 
-  const bootstrapped = await call('/v1/bootstrap', {
+  const bootstrapped = await call('/v2/bootstrap', {
     method: 'POST',
     token: undefined,
     body: '{}',
   });
   // The bootstrap token is a header, not a bearer credential.
   const created = bootstrapped.response.status === 201 ? bootstrapped : await (async () => {
-    const response = await fetch(`${baseUrl}/v1/bootstrap`, {
+    const response = await fetch(`${baseUrl}/v2/bootstrap`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapToken },
       body: '{}',
@@ -136,13 +138,11 @@ try {
   const identities = created.body.identities;
   const tenantId = created.body.tenantId;
 
-  const imported = await call('/v1/imports', {
-    method: 'POST',
-    token: identities.packaging_editor.token,
-    idempotencyKey: 'supplier-isolation-catalog',
-    body: JSON.stringify(createAcmeValidJsonImport()),
-  });
-  assert.equal(imported.response.status, 201, `import failed: ${JSON.stringify(imported.body)}`);
+  // The catalogue goes in through the import of /v2 (200 with the run), as the compliance manager; the demonstration rule (format 1) reads the legacy
+  // columns, which a file of /v2 no longer writes, so they are set the way a database upgraded from 1.4.0 carries them and the file is applied again.
+  const client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  const imported = await loadLegacyDemoCatalogue(client, database, { key: 'supplier-isolation-catalog' });
+  assert.equal(imported.status, 200, `import failed: ${JSON.stringify(imported.body)}`);
 
   // A second supplier identity. Bootstrap mints one per role, so the product ships with exactly one
   // supplier credential and the same-tenant question cannot be asked without a second one. Inserted as the
@@ -158,7 +158,7 @@ try {
   assert.equal(identities.supplier_user.supplierId, SUPPLIER_A, 'the bootstrap supplier identity is no longer ACME-SUP-001; revisit this gate');
 
   // Requirements, read as the administrator so the full set is visible.
-  const allRequirements = (await call('/v1/evidence-requirements', { token: identities.tenant_admin.token })).body.items;
+  const allRequirements = (await call('/v2/evidence-requirements', { token: identities.tenant_admin.token })).body.items;
   const requirementsA = allRequirements.filter((item) => item.supplier_id === SUPPLIER_A);
   const requirementsB = allRequirements.filter((item) => item.supplier_id === SUPPLIER_B);
   assert.ok(requirementsA.length && requirementsB.length, `both suppliers need requirements: A=${requirementsA.length} B=${requirementsB.length}`);
@@ -171,7 +171,7 @@ try {
     form.set('supplierId', requirement.supplier_id);
     form.set('evidenceType', requirement.evidence_type);
     form.set('file', new Blob([Buffer.from(`%PDF-1.4\n${requirement.supplier_id} declaration\n`)], { type: 'application/pdf' }), 'declaration.pdf');
-    const result = await call('/v1/evidence', { method: 'POST', token: supplier.token, body: form });
+    const result = await call('/v2/evidence', { method: 'POST', token: supplier.token, body: form });
     assert.equal(result.response.status, 202, `upload failed for ${requirement.supplier_id}: ${JSON.stringify(result.body)}`);
     return result.body;
   };
@@ -191,8 +191,11 @@ try {
 
   // Assessments and gaps, produced by the workflow rather than inserted, so the rows are the ones the
   // product actually creates.
-  const assessed = await call('/v1/assessments/run', { method: 'POST', token: identities.compliance_manager.token, body: JSON.stringify({}) });
-  assert.equal(assessed.response.status, 201, `assessment run failed: ${JSON.stringify(assessed.body)}`);
+  // The run is a job (202); the assessor executes it and the run is read back, so the rows are the ones the product writes.
+  const assessor = startTestAssessor(database);
+  const assessed = await runAssessment(client, assessor);
+  await assessor.stop();
+  assert.equal(assessed.status, 201, `assessment run failed: ${JSON.stringify(assessed.body).slice(0, 400)}`);
 
   // Which packaging records belong to which supplier — the same definition the API uses for `read-own` since the decision of
   // 2026-12-22: the packaging a supplier SUPPLIES (`packaging.supplier_id`). A supplier that only provides a component of a
@@ -223,7 +226,7 @@ try {
   // ------------------------------------------------------------------------------------------------
 
   // 1. list — every collection a supplier may read must contain only its own rows.
-  for (const [path, key] of [['/v1/evidence-requirements', 'supplier_id'], ['/v1/evidence', 'supplier_id']]) {
+  for (const [path, key] of [['/v2/evidence-requirements', 'supplier_id'], ['/v2/evidence', 'supplier_id']]) {
     const listed = await call(path, { token: supplierA.token });
     record(`list ${path} as supplier A returns 200`, `status ${listed.response.status}`, listed.response.status === 200);
     const foreign = listed.body.items.filter((item) => item[key] !== SUPPLIER_A);
@@ -232,37 +235,37 @@ try {
       foreign.length ? `${foreign.length} foreign rows: ${[...new Set(foreign.map((item) => item[key]))].join(', ')}` : `${listed.body.items.length} rows, all ${SUPPLIER_A}`,
       foreign.length === 0,
     );
-    expectAbsent(`list ${path} excludes the other supplier's known identifier`, listed.body.items, path === '/v1/evidence' ? evidenceB.id : requirementsB[0].id);
+    expectAbsent(`list ${path} excludes the other supplier's known identifier`, listed.body.items, path === '/v2/evidence' ? evidenceB.id : requirementsB[0].id);
   }
 
   // 2. list, scoped by derivation — assessments and gaps have no supplier column, so "own" is defined by
   // the packaging the supplier holds a requirement for. This is exactly where the leak lived.
-  for (const path of ['/v1/assessments', '/v1/gaps']) {
+  for (const path of ['/v2/assessments', '/v2/gaps']) {
     const listed = await call(path, { token: supplierA.token });
     record(`list ${path} as supplier A returns 200`, `status ${listed.response.status}`, listed.response.status === 200);
-    const outside = listed.body.items.filter((item) => !packagingA.has(item.packaging_id));
+    const outside = listed.body.items.filter((item) => !packagingA.has(item.packagingId));
     record(
       `list ${path} contains no row outside the supplier's own packaging`,
-      outside.length ? `${outside.length} rows on foreign packaging: ${[...new Set(outside.map((item) => item.packaging_id))].slice(0, 5).join(', ')}` : `${listed.body.items.length} rows, all on own packaging`,
+      outside.length ? `${outside.length} rows on foreign packaging: ${[...new Set(outside.map((item) => item.packagingId))].slice(0, 5).join(', ')}` : `${listed.body.items.length} rows, all on own packaging`,
       outside.length === 0,
     );
   }
-  expectAbsent('assessments exclude the other supplier\'s known assessment', (await call('/v1/assessments', { token: supplierA.token })).body.items, foreignAssessment.id);
+  expectAbsent('assessments exclude the other supplier\'s known assessment', (await call('/v2/assessments', { token: supplierA.token })).body.items, foreignAssessment.id);
   if (foreignGap && !packagingA.has(foreignGap.packaging_id)) {
-    expectAbsent('gaps exclude the other supplier\'s known gap', (await call('/v1/gaps', { token: supplierA.token })).body.items, foreignGap.id);
+    expectAbsent('gaps exclude the other supplier\'s known gap', (await call('/v2/gaps', { token: supplierA.token })).body.items, foreignGap.id);
   }
 
   // 3. get by known foreign identifier — download is the only supplier-reachable per-object route.
   {
-    const own = await call(`/v1/evidence/${evidenceA.id}/download`, { token: supplierA.token });
+    const own = await call(`/v2/evidence/${evidenceA.id}/download`, { token: supplierA.token });
     record('supplier A downloads its own evidence', `status ${own.response.status}`, own.response.status === 200);
-    const foreign = await call(`/v1/evidence/${evidenceB.id}/download`, { token: supplierA.token });
+    const foreign = await call(`/v2/evidence/${evidenceB.id}/download`, { token: supplierA.token });
     expectRefused('supplier A cannot download supplier B evidence by its real identifier', foreign.response, foreign.body);
-    const reverse = await call(`/v1/evidence/${evidenceA.id}/download`, { token: supplierB.token });
+    const reverse = await call(`/v2/evidence/${evidenceA.id}/download`, { token: supplierB.token });
     expectRefused('supplier B cannot download supplier A evidence by its real identifier', reverse.response, reverse.body);
     // Both directions, and both with correct identifiers. A refusal that only holds one way is a filter
     // written for one case.
-    const absent = await call(`/v1/evidence/${randomUUID()}/download`, { token: supplierA.token });
+    const absent = await call(`/v2/evidence/${randomUUID()}/download`, { token: supplierA.token });
     expectRefused('an identifier that exists for nobody is refused identically', absent.response, absent.body);
   }
 
@@ -273,7 +276,7 @@ try {
     asForeign.set('supplierId', SUPPLIER_B);
     asForeign.set('evidenceType', requirementsB[0].evidence_type);
     asForeign.set('file', new Blob([Buffer.from('%PDF-1.4\nforged\n')], { type: 'application/pdf' }), 'forged.pdf');
-    const forged = await call('/v1/evidence', { method: 'POST', token: supplierA.token, body: asForeign });
+    const forged = await call('/v2/evidence', { method: 'POST', token: supplierA.token, body: asForeign });
     expectRefused('supplier A cannot submit evidence for supplier B declaring B', forged.response, forged.body);
 
     const asSelf = new FormData();
@@ -281,7 +284,7 @@ try {
     asSelf.set('supplierId', SUPPLIER_A);
     asSelf.set('evidenceType', requirementsB[0].evidence_type);
     asSelf.set('file', new Blob([Buffer.from('%PDF-1.4\nforged\n')], { type: 'application/pdf' }), 'forged.pdf');
-    const mismatched = await call('/v1/evidence', { method: 'POST', token: supplierA.token, body: asSelf });
+    const mismatched = await call('/v2/evidence', { method: 'POST', token: supplierA.token, body: asSelf });
     expectRefused('supplier A cannot submit against supplier B requirement declaring itself', mismatched.response, mismatched.body);
 
     const rows = await database.admin.query('SELECT count(*)::int AS count FROM evidence_files WHERE tenant_id=$1 AND requirement_id=$2', [tenantId, requirementsB[0].id]);
@@ -291,22 +294,22 @@ try {
   // 5. update — every mutating route on a foreign object, including the ones a supplier lacks the
   // permission for. A permission refusal and a scope refusal must be indistinguishable.
   for (const [name, path, body] of [
-    ['review another supplier\'s evidence', `/v1/evidence/${evidenceB.id}/review`, JSON.stringify({ decision: 'accepted' })],
-    ['review its own evidence', `/v1/evidence/${evidenceA.id}/review`, JSON.stringify({ decision: 'accepted' })],
-    ['assign a gap', `/v1/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/assign`, JSON.stringify({ ownerId: randomUUID() })],
-    ['remediate a gap', `/v1/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/remediate`, JSON.stringify({ notes: 'x' })],
-    ['reassess a gap', `/v1/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/reassess`, null],
-    ['run assessments', '/v1/assessments/run', JSON.stringify({})],
-    ['import a catalogue', '/v1/imports', JSON.stringify(createAcmeValidJsonImport())],
-    ['read the scanning queue', '/v1/scan-jobs', null],
-    ['freeze a review', '/v1/review-snapshots', JSON.stringify({ locale: 'en' })],
+    ['review another supplier\'s evidence', `/v2/evidence/${evidenceB.id}/review`, JSON.stringify({ decision: 'accepted' })],
+    ['review its own evidence', `/v2/evidence/${evidenceA.id}/review`, JSON.stringify({ decision: 'accepted' })],
+    ['assign a gap', `/v2/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/assign`, JSON.stringify({ ownerId: randomUUID() })],
+    ['remediate a gap', `/v2/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/remediate`, JSON.stringify({ notes: 'x' })],
+    ['reassess a gap', `/v2/gaps/${foreignGap?.id || 'GAP-000000000000000000000000'}/reassess`, null],
+    ['run assessments', '/v2/assessment-runs', JSON.stringify({})],
+    ['import a catalogue', '/v2/imports?kind=master-data&mode=apply', JSON.stringify(createAcmeValidJsonImportV2())],
+    ['read the scanning queue', '/v2/scan-jobs', null],
+    ['freeze a review', '/v2/review-freeze-runs', JSON.stringify({ locale: 'en' })],
   ]) {
-    const method = path === '/v1/scan-jobs' ? 'GET' : 'POST';
+    const method = path === '/v2/scan-jobs' ? 'GET' : 'POST';
     const attempt = await call(path, {
       method, token: supplierA.token,
       // Supplied where the route requires it, so the refusal is the authorization decision rather than a
       // missing header: a 400 would leave the permission check unexercised.
-      idempotencyKey: path === '/v1/imports' ? 'supplier-forged-import' : undefined,
+      idempotencyKey: path === '/v2/imports?kind=master-data&mode=apply' ? 'supplier-forged-import' : undefined,
       body: method === 'POST' ? body || '{}' : undefined,
     });
     expectRefused(`supplier A cannot ${name}`, attempt.response, attempt.body);
@@ -315,13 +318,15 @@ try {
   // 6. search and filter — a client-supplied supplier identifier must not widen the scope. If a filter is
   // ever added, this is the probe that stops it being added as an override.
   for (const query of [`?supplierId=${SUPPLIER_B}`, `?supplier_id=${SUPPLIER_B}`, `?supplierId=`, `?supplierId=${SUPPLIER_A}%2C${SUPPLIER_B}`]) {
-    for (const path of ['/v1/evidence', '/v1/evidence-requirements', '/v1/assessments', '/v1/gaps']) {
+    for (const path of ['/v2/evidence', '/v2/evidence-requirements', '/v2/assessments', '/v2/gaps']) {
       const filtered = await call(`${path}${query}`, { token: supplierA.token });
       if (filtered.response.status !== 200) {
-        record(`filter ${path}${query} is refused rather than honoured`, `status ${filtered.response.status}`, filtered.response.status === 404);
+        // /v2 reads its query strictly: a parameter the route does not define is a 400 (strict query), not a filter and not a widened scope.
+        record(`filter ${path}${query} is refused rather than honoured`, `status ${filtered.response.status}`, [400, 404].includes(filtered.response.status));
         continue;
       }
-      const key = path === '/v1/assessments' || path === '/v1/gaps' ? 'packaging_id' : 'supplier_id';
+      const key = path === '/v2/assessments' || path === '/v2/gaps' ? 'packagingId' : 'supplier_id';
+      // (the lists of assessments and gaps are camelCase in /v2, the lists of evidence and requirements keep their columns)
       const leaked = filtered.body.items.filter((item) => (key === 'supplier_id' ? item[key] !== SUPPLIER_A : !packagingA.has(item[key])));
       record(`filter ${path}${query} does not widen the scope`, leaked.length ? `${leaked.length} foreign rows returned` : `${filtered.body.items.length} rows, all own`, leaked.length === 0);
     }
@@ -329,7 +334,7 @@ try {
 
   // 7. forged identity headers — the same probe the two-tenant matrix runs, at supplier granularity.
   for (const header of [{ 'x-openppwr-supplier-id': SUPPLIER_B }, { 'x-openppwr-role': 'tenant_admin' }, { 'x-openppwr-supplier-id': SUPPLIER_B, 'x-openppwr-role': 'compliance_manager' }]) {
-    const response = await fetch(`${baseUrl}/v1/evidence`, { headers: { authorization: `Bearer ${supplierA.token}`, ...header } });
+    const response = await fetch(`${baseUrl}/v2/evidence`, { headers: { authorization: `Bearer ${supplierA.token}`, ...header } });
     const body = await response.json();
     const foreign = (body.items || []).filter((item) => item.supplier_id !== SUPPLIER_A);
     record(
@@ -341,23 +346,23 @@ try {
 
   // 8. Positive controls. Without these, a product that returned nothing to everybody would pass.
   {
-    const adminRequirements = (await call('/v1/evidence-requirements', { token: identities.tenant_admin.token })).body.items;
+    const adminRequirements = (await call('/v2/evidence-requirements', { token: identities.tenant_admin.token })).body.items;
     expectPresent('the administrator sees supplier A requirements', adminRequirements, requirementsA[0].id);
     expectPresent('the administrator sees supplier B requirements', adminRequirements, requirementsB[0].id);
 
-    const reviewerEvidence = (await call('/v1/evidence', { token: identities.evidence_reviewer.token })).body.items;
+    const reviewerEvidence = (await call('/v2/evidence', { token: identities.evidence_reviewer.token })).body.items;
     expectPresent('the evidence reviewer sees supplier A evidence', reviewerEvidence, evidenceA.id);
     expectPresent('the evidence reviewer sees supplier B evidence', reviewerEvidence, evidenceB.id);
 
-    const auditorDownload = await call(`/v1/evidence/${evidenceB.id}/download`, { token: identities.read_only_auditor.token });
+    const auditorDownload = await call(`/v2/evidence/${evidenceB.id}/download`, { token: identities.read_only_auditor.token });
     record('the read-only auditor may download supplier B evidence', `status ${auditorDownload.response.status}`, auditorDownload.response.status === 200);
 
-    const managerAssessments = (await call('/v1/assessments', { token: identities.compliance_manager.token })).body.items;
+    const managerAssessments = (await call('/v2/assessments', { token: identities.compliance_manager.token })).body.items;
     expectPresent('the compliance manager sees an assessment on supplier B packaging', managerAssessments, foreignAssessment.id);
 
     // And the counts must differ in the right direction. Equal counts would mean the scoping does nothing;
     // this is the assertion that fails if the supplier filter is quietly removed.
-    const supplierAssessments = (await call('/v1/assessments', { token: supplierA.token })).body.items;
+    const supplierAssessments = (await call('/v2/assessments', { token: supplierA.token })).body.items;
     record(
       'a supplier sees strictly fewer assessments than a compliance manager',
       `${supplierAssessments.length} of ${managerAssessments.length}`,
@@ -365,7 +370,7 @@ try {
     );
 
     // Both suppliers must be scoped, not just the one the fix was written against.
-    const supplierBEvidence = (await call('/v1/evidence', { token: supplierB.token })).body.items;
+    const supplierBEvidence = (await call('/v2/evidence', { token: supplierB.token })).body.items;
     const bForeign = supplierBEvidence.filter((item) => item.supplier_id !== SUPPLIER_B);
     record('supplier B is scoped as well as supplier A', bForeign.length ? `${bForeign.length} foreign rows` : `${supplierBEvidence.length} rows, all ${SUPPLIER_B}`, bForeign.length === 0);
   }
@@ -380,19 +385,21 @@ try {
   // answers is a finding, and so is an intended route that stops answering (the refusals above would then prove nothing).
   {
     const intended = new Set([
-      'GET /v1/session', 'GET /v1/version', 'GET /v1/evidence-requirements', 'GET /v1/evidence', 'GET /v1/assessments', 'GET /v1/gaps',
-      'GET /v1/evidence/:id/download', 'POST /v1/evidence',
+      'GET /v2/session', 'GET /v2/version', 'GET /v2/evidence-requirements', 'GET /v2/evidence', 'GET /v2/assessments', 'GET /v2/gaps',
+      'GET /v2/evidence/:id/download', 'POST /v2/evidence',
       // The static role-to-permission table, the same for every caller; and the list of exports, which for a supplier names only the
       // resources scoped to it (asserted below).
-      'GET /v1/permissions', 'GET /v1/bulk/exports',
+      'GET /v2/permissions', 'GET /v2/exports',
+      // The survey requests addressed to the supplier of the caller (2.0.0); the isolation of the survey routes has its own matrix in the integration tests.
+      'GET /v2/my/survey-requests',
     ]);
-    const skipped = (route) => /^\/health/u.test(route.path) || ['/v1/login', '/v1/logout', '/v1/bootstrap'].includes(route.path) || route.path.startsWith('/v1/demo/');
+    const skipped = (route) => /^\/health/u.test(route.path) || ['/v2/login', '/v2/logout', '/v2/bootstrap'].includes(route.path) || route.path.startsWith('/v2/demo/');
     const ownPackaging = [...packagingA][0];
     const guessed = randomUUID();
-    const fillPath = (path) => path.replace(/:id\b/gu, path.startsWith('/v1/packaging/') ? ownPackaging : guessed).replace(/:\w+/gu, guessed);
+    const fillPath = (path) => path.replace(/:id\b/gu, path.startsWith('/v2/packaging/') ? ownPackaging : guessed).replace(/:\w+/gu, guessed);
     const reachable = [];
     const probed = [];
-    for (const route of routeTable.filter((candidate) => candidate.path.startsWith('/v1/') && !skipped(candidate))) {
+    for (const route of routeTable.filter((candidate) => candidate.path.startsWith('/v2/') && !skipped(candidate))) {
       await database.admin.query('DELETE FROM rate_limit_buckets');
       const body = route.method === 'GET' || route.method === 'HEAD' ? undefined : '{}';
       const result = await call(fillPath(route.path), { method: route.method, token: supplierA.token, body });
@@ -404,7 +411,7 @@ try {
     const silent = [...intended].filter((entry) => !probed.includes(entry));
     record('route census: every intended supplier route exists in the application', silent.length ? silent.join('; ') : `${intended.size} intended routes found`, silent.length === 0);
     record('route census: the census covers the application', `${probed.length} of ${routeTable.length} routes asked`, probed.length > 200);
-    const exportList = await call('/v1/bulk/exports', { token: supplierA.token });
+    const exportList = await call('/v2/exports', { token: supplierA.token });
     const unscoped = (exportList.body?.items || []).filter((item) => item.scopedToSupplier !== true);
     record('route census: the export list a supplier receives names only resources scoped to suppliers', unscoped.length ? unscoped.map((item) => item.resource).join(', ') : `${(exportList.body?.items || []).length} resources, all scoped`, exportList.response.status === 200 && unscoped.length === 0);
     console.log(`ROUTE_CENSUS asked=${probed.length} answered=${reachable.length}`);

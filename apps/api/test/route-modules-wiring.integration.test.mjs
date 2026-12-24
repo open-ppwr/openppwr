@@ -56,7 +56,7 @@ before(async () => {
   });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapToken }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapToken }, body: '{}' });
   identities = (await created.json()).identities;
 });
 
@@ -99,7 +99,7 @@ test('every read route answers an authenticated caller with the security header 
 });
 
 // POST routes that only read: the working report takes its options in a body, changes nothing and is open to every role that may read.
-const READING_POSTS = new Set(['/v1/working-reports']);
+const READING_POSTS = new Set(['/v2/working-reports']);
 
 test('write routes answer an authenticated caller who lacks the permission with the product refusal, not 401 or 5xx', async () => {
   for (const { method, path, url } of ROUTES.filter((route) => route.method === 'post' && !route.path.includes('/import') && !READING_POSTS.has(route.path))) {
@@ -115,7 +115,7 @@ test('module read routes are counted by the same read limiter as built-in routes
   const reads = ROUTES.filter((route) => route.method === 'get');
   const statuses = [];
   // One built-in route and module routes share the bucket: the 4th read of the subject in the window is refused.
-  statuses.push((await fetch(`${baseUrl}/v1/catalog/summary`, { headers: { authorization: `Bearer ${token}` } })).status);
+  statuses.push((await fetch(`${baseUrl}/v2/catalog/summary`, { headers: { authorization: `Bearer ${token}` } })).status);
   for (const read of reads.slice(0, 3)) {
     const response = await fetch(`${baseUrl}${read.url}`, { headers: { authorization: `Bearer ${token}` } });
     statuses.push(response.status);

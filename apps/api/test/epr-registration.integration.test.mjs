@@ -18,6 +18,7 @@ import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mj
 import { createApp } from '../src/app.mjs';
 import { registerEprRoutes } from '../src/epr-routes.mjs';
 import { registerEprRegistrationRoutes } from '../src/epr-registration-routes.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -62,16 +63,16 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory, routeModules: [registerEprRoutes, registerEprRegistrationRoutes] });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'epr-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   tenantId = (await admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   actorId = identities.compliance_manager.id;
 
@@ -109,21 +110,21 @@ after(async () => {
 // National register facts (Article 44(1))
 
 test('register fact: record, correct, refuse a second original and a second correction; a country that is not a Member State is refused', async () => {
-  const first = await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: true, operationalFrom: '2026-12-01', sourceDescription: 'Notice of the authority', sourceDatedOn: '2026-11-15' } });
+  const first = await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: true, operationalFrom: '2026-12-01', sourceDescription: 'Notice of the authority', sourceDatedOn: '2026-11-15' } });
   assert.equal(first.status, 201, JSON.stringify(first.body));
-  assert.equal(codeOf(await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-16' } })), 'EPR_REGISTER_FACT_ALREADY_RECORDED');
-  const corrected = await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'Withdrawn notice', sourceDatedOn: '2026-11-20', supersedesId: first.body.id } });
+  assert.equal(codeOf(await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-16' } })), 'EPR_REGISTER_FACT_ALREADY_RECORDED');
+  const corrected = await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'Withdrawn notice', sourceDatedOn: '2026-11-20', supersedesId: first.body.id } });
   assert.equal(corrected.status, 201, JSON.stringify(corrected.body));
-  assert.equal((await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-21', supersedesId: first.body.id } })).status, 409);
-  assert.equal(codeOf(await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'GB', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-16' } })), 'EPR_REGISTER_FACT_FIELD_INVALID');
-  const current = await call('/v1/national-producer-registers?current=true');
+  assert.equal((await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'PL', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-21', supersedesId: first.body.id } })).status, 409);
+  assert.equal(codeOf(await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'GB', registerEstablished: false, sourceDescription: 'x', sourceDatedOn: '2026-11-16' } })), 'EPR_REGISTER_FACT_FIELD_INVALID');
+  const current = await call('/v2/national-producer-registers?current=true');
   assert.deepEqual(current.body.items.map((item) => [item.countryCode, item.registerEstablished]), [['PL', false]]);
 });
 
 test('threshold fact: a figure of 10 tonnes or more is refused by the API and by the table', async () => {
-  const ok = await call('/v1/epr-simplified-thresholds', { method: 'POST', body: { countryCode: 'DE', calendarYear: 2027, thresholdTonnes: 5, sourceDescription: 'Ordinance', sourceDatedOn: '2026-12-22' } });
+  const ok = await call('/v2/epr-simplified-thresholds', { method: 'POST', body: { countryCode: 'DE', calendarYear: 2027, thresholdTonnes: 5, sourceDescription: 'Ordinance', sourceDatedOn: '2026-12-22' } });
   assert.equal(ok.status, 201, JSON.stringify(ok.body));
-  assert.equal(codeOf(await call('/v1/epr-simplified-thresholds', { method: 'POST', body: { countryCode: 'FR', calendarYear: 2027, thresholdTonnes: 10, sourceDescription: 'x', sourceDatedOn: '2026-12-22' } })), 'EPR_THRESHOLD_FACT_FIELD_INVALID');
+  assert.equal(codeOf(await call('/v2/epr-simplified-thresholds', { method: 'POST', body: { countryCode: 'FR', calendarYear: 2027, thresholdTonnes: 10, sourceDescription: 'x', sourceDatedOn: '2026-12-22' } })), 'EPR_THRESHOLD_FACT_FIELD_INVALID');
   await assert.rejects(admin(`INSERT INTO epr_simplified_threshold_facts (tenant_id,id,country_code,calendar_year,threshold_tonnes,source_description,source_dated_on,recorded_by) VALUES ($1,$2,'FR',2027,10,'x','2026-12-22',$3)`, [tenantId, randomUUID(), actorId]), /check/u);
 });
 
@@ -139,7 +140,7 @@ test('the table refuses what the API refuses: a working register without a day, 
 // Producer status: an application and a registration
 
 test('status: the states carry their own dates, in the API and in the table; an old-style row without a state stays valid', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-status`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-status`;
   const applied = await call(path, { method: 'POST', body: { countryCode: 'PL', basis: 'art_3_1_15_a', registrationState: 'applied', appliedOn: '2026-12-02' } });
   assert.equal(applied.status, 201, JSON.stringify(applied.body));
   assert.equal(applied.body.registrationState, 'applied');
@@ -157,7 +158,7 @@ test('status: the states carry their own dates, in the API and in the table; an 
 // Report submissions
 
 test('report submission: record and correct; submitted needs its day and author; not before the year ended; rewrite is 405', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-report-submissions`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-report-submissions`;
   const base = { countryCode: 'PL', reportingYear: 2025, reportKind: 'annex_ix_part_b_point_1' };
   const late = await call(path, { method: 'POST', body: { ...base, submissionState: 'submitted', submittedOn: '2026-06-02', submittedBy: 'producer' } });
   assert.equal(late.status, 201, JSON.stringify(late.body));
@@ -165,7 +166,8 @@ test('report submission: record and correct; submitted needs its day and author;
   assert.equal(fixed.status, 201, JSON.stringify(fixed.body));
   assert.equal(codeOf(await call(path, { method: 'POST', body: { ...base, reportingYear: 2024, submissionState: 'submitted', submittedOn: '2024-12-31', submittedBy: 'producer' } })), 'EPR_REPORT_PERIOD_INVALID');
   assert.equal(codeOf(await call(path, { method: 'POST', body: { ...base, reportingYear: 2023, submissionState: 'not_submitted', submittedBy: 'producer' } })), 'EPR_REPORT_FIELD_NOT_APPLICABLE');
-  for (const method of ['PUT', 'DELETE']) assert.equal((await call(path, { method })).status, 405, method);
+  // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+  for (const method of ['PUT', 'DELETE']) assert.equal((await call(path, { method })).status, 404, method);
   await assert.rejects(admin(`INSERT INTO epr_report_submissions (tenant_id,id,operator_id,country_code,reporting_year,report_kind,submission_state,submitted_on,submitted_by,recorded_by) VALUES ($1,$2,$3,'PL',2023,'annex_ix_part_b_point_1','submitted','2023-06-01','producer',$4)`, [tenantId, randomUUID(), operators.producer, actorId]), /epr_report_submissions_state_matches_fields/u);
 });
 
@@ -179,15 +181,15 @@ test('the application role holds neither UPDATE nor DELETE, and a second tenant 
     const flags = (await admin('SELECT relrowsecurity AS e, relforcerowsecurity AS f FROM pg_class WHERE oid = $1::regclass', [table])).rows[0];
     assert.deepEqual(flags, { e: true, f: true }, table);
   }
-  const seen = await call('/v1/national-producer-registers', { token: other.token });
+  const seen = await call('/v2/national-producer-registers', { token: other.token });
   assert.equal(seen.status, 200);
   assert.deepEqual(seen.body.items, []);
-  assert.equal((await call(`/v1/economic-operators/${operators.producer}/epr-report-submissions`, { token: other.token })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${operators.producer}/epr-report-submissions`, { token: other.token })).status, 404);
 });
 
 test('a change of a register fact is recorded as an assessment input change', async () => {
   // One row per packaging ('' = the whole tenant), carrying the table that changed last: a register fact has no packaging, so it lands on ''.
-  const recorded = await call('/v1/national-producer-registers', { method: 'POST', body: { countryCode: 'SE', registerEstablished: false, sourceDescription: 'Notice of the authority', sourceDatedOn: '2026-11-16' } });
+  const recorded = await call('/v2/national-producer-registers', { method: 'POST', body: { countryCode: 'SE', registerEstablished: false, sourceDescription: 'Notice of the authority', sourceDatedOn: '2026-11-16' } });
   assert.equal(recorded.status, 201, JSON.stringify(recorded.body));
   const row = (await admin("SELECT source FROM assessment_input_changes WHERE tenant_id = $1 AND packaging_id = ''", [tenantId])).rows[0];
   assert.equal(row?.source, 'national_producer_register_facts');
@@ -197,15 +199,15 @@ test('a change of a register fact is recorded as an assessment input change', as
 // The inputs route
 
 test('inputs of a packaging with no market recorded are null with a named reason, never a pass', async () => {
-  const response = await call('/v1/packaging/PKG-A/epr-registration-inputs');
+  const response = await call('/v2/packaging/PKG-A/epr-registration-inputs');
   assert.equal(response.status, 200, JSON.stringify(response.body));
   assert.ok(Object.values(response.body.inputs).every((value) => value === null));
   assert.equal(response.body.reasons[0].reason, 'no_market_recorded');
-  assert.equal((await call('/v1/packaging/NO-SUCH/epr-registration-inputs')).status, 404);
+  assert.equal((await call('/v2/packaging/NO-SUCH/epr-registration-inputs')).status, 404);
 });
 
 test('the variant of the report: no quantity recorded is a 404 with a code, not a guess', async () => {
-  const response = await call('/v1/epr/report-variant?year=2026&countryCode=PL');
+  const response = await call('/v2/epr/report-variant?year=2026&countryCode=PL');
   assert.ok([200, 404].includes(response.status));
   if (response.status === 404) assert.equal(codeOf(response), 'EPR_NO_QUANTITIES');
 });

@@ -1,0 +1,2054 @@
+{
+  "note": "Working list of the /v1 routes, read from the running application. Not a contract: /v1 carries no stability promise and is removed in 2.0.0. permission is the permission literal found in the handler; permissionSource is \"dynamic\" when the handler takes it from a variable, \"unresolved\" when the handler names no permission itself (it is public, or the check sits in a helper this reading does not follow), \"several\" when it names more than one.",
+  "count": 338,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/v1/act-criteria",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/assessments",
+      "permission": null,
+      "permissionSource": "several",
+      "permissions": [
+        "read",
+        "read-own"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/assessments/run",
+      "permission": "assessment:run",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/audit/verify",
+      "permission": "audit:verify",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/bootstrap",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/bulk/exports",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/bulk/exports/:resource",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/bulk/registers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/bulk/registers/:key/import",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/bulk/registers/:key/template.csv",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/catalog/:resource",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/catalog/summary",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/components/:id/kind-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/components/:id/kind-statements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/components/:id/kind-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/components/:id/kind-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/components/:id/recycled-origin",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/components/:id/recycled-origin",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/components/:id/recycled-origin",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/components/:id/recycled-origin",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/compostability/none-of-the-formats",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/demo/accounts",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/demo/reset",
+      "permission": "scan:requeue",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/dossiers/:id/download",
+      "permission": "dossier:download",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/beverage-sales",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/beverage-sales",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/beverage-sales",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/beverage-sales",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/beverage-sales/import",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/beverage-sales/totals",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/contact-point",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/contact-point",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/distribution-sites",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/distribution-sites",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/distribution-sites",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/distribution-sites",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/documents",
+      "permission": "evidence:upload",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-authorisation-changes",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-authorisations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-authorisations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-authorisations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-authorisations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-data-transfers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-data-transfers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-data-transfers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-data-transfers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-end-user-information",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-end-user-information",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-end-user-information",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-end-user-information",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-mandates",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-mandates",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-mandates",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-mandates",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-report-submissions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-report-submissions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-report-submissions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-report-submissions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/epr-status",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/epr-status",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/epr-status",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/epr-status",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/final-distributor-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/final-distributor-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/final-distributor-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/final-distributor-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/mandates",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/manufacturing-plants",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/manufacturing-plants",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/manufacturing-plants",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/manufacturing-plants",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/micro-enterprise-statements",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/registration-change-notifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/registration-change-notifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/registration-change-notifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/registration-change-notifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/roles",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/site-duty-results",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/economic-operators/:id/site-duty-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/economic-operators/:id/site-duty-statements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/economic-operators/:id/site-duty-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/economic-operators/:id/site-duty-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/epr-simplified-thresholds",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/epr-simplified-thresholds",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/epr-simplified-thresholds",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/epr-simplified-thresholds",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/epr/annual-statement",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/epr/report-variant",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/evidence",
+      "permission": null,
+      "permissionSource": "several",
+      "permissions": [
+        "read",
+        "read-own"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/evidence",
+      "permission": "evidence:upload",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/evidence-requirements",
+      "permission": null,
+      "permissionSource": "several",
+      "permissions": [
+        "read",
+        "read-own"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/evidence/:id/download",
+      "permission": null,
+      "permissionSource": "several",
+      "permissions": [
+        "evidence:download",
+        "evidence:download-own"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/evidence/:id/review",
+      "permission": "evidence:review",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/gaps",
+      "permission": null,
+      "permissionSource": "several",
+      "permissions": [
+        "read",
+        "read-own"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/gaps/:id/assign",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/gaps/:id/reassess",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/gaps/:id/remediate",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/identities/:id/rotate-credential",
+      "permission": "credential:rotate",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/imports",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/login",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/logout",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/manufacturing-plants/:plantCode/recycled-content-average",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/market-quantities/import",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/master-data/files",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/master-data/files/:kind/template.csv",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/master-data/imports",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/national-producer-registers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/national-producer-registers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/national-producer-registers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/national-producer-registers",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/act-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/act-assessments",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/act-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/act-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/annex-vii-exclusions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/annex-vii-exclusions",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/annex-vii-exclusions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/annex-vii-exclusions",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/art91-formats",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/art91-formats",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/art91-formats",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/art91-formats",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/authority-requests",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/authority-requests",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/authority-requests",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/authority-requests",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/authority-requests/:requestId/responses",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/authority-requests/:requestId/responses",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/beverage-bottle-fact",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/beverage-bottle-fact",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/packaging/:id/beverage-bottle-fact",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/beverage-bottle-fact",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/chain-of-custody",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/chain-of-custody",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/chain-of-custody",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/chain-of-custody",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/change-log",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/change-log",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/change-log",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/change-log",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/claims-reviews",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/claims-reviews",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/component-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/compostability",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/corrective-measures",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/corrective-measures",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/corrective-measures",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/corrective-measures",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/corrective-measures/:measureId/notifications",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/corrective-measures/:measureId/notifications",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/declaration-of-conformity",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/declaration-of-conformity",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/declaration-of-conformity/signatures",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/deemed-manufacturer-facts",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/directive-2019-904-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/directive-2019-904-classifications",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/directive-2019-904-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/directive-2019-904-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/documents",
+      "permission": "evidence:upload",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/environmental-claims",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/environmental-claims",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/environmental-claims/:claimId/withdrawal",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/epr-categories",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/epr-categories",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/epr-categories",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/epr-categories",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/epr-references",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/epr-references",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/epr-references",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/epr-references",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/epr-registration-inputs",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/epr-rule-inputs",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/exemption-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/exemption-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/exemption-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/exemption-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/format-classifications",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/format-classifications",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/format-classifications",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/format-classifications",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/format-derogations",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/format-derogations",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/format-derogations",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/format-derogations",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/heavy-metal-derogation-facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/heavy-metal-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/heavy-metal-results",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/heavy-metal-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/heavy-metal-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/home-composting",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/home-composting",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/home-composting",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/home-composting",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/home-composting-requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/home-composting-requirements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/home-composting-requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/home-composting-requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/identification",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/identification",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/importer-retention-records",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/importer-retention-records",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/importer-retention-records",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/importer-retention-records",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/industrial-compostability",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/industrial-compostability",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/industrial-compostability",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/industrial-compostability",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/innovative-notification",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/innovative-notification",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/innovative-notification",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/innovative-notification",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/market-quantities",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/market-quantities",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/market-quantities",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/market-quantities",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/markets",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/markets",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/markets",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/markets",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/minimisation",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/minimisation-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/minimisation-assessments",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/minimisation-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/minimisation-assessments",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/minimisation-criteria",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/minimisation-criteria",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/minimisation-criteria",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/minimisation-criteria",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/operator-verifications",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/operator-verifications",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/operator-verifications",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/operator-verifications",
+      "permission": "gap:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/operators",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/operators",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/own-name-arrangements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/own-name-arrangements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/own-name-arrangements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/own-name-arrangements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/pfas-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/pfas-results",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/pfas-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/pfas-results",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/plant-production",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/plant-production",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/plant-production",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/plant-production",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/recipient-completeness-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/recipient-completeness-statements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/recipient-completeness-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/recipient-completeness-statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/reuse-conditions",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/reuse-conditions",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/reuse-conditions",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/reuse-conditions",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/reuse-declarations",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/reuse-declarations",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/reuse-declarations",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/reuse-declarations",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/reuse-system-obligations",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/reuse-targets",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/statements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/statements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/substance-facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/packaging/:id/substance-facts",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/substances-assessments",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/substances-assessments",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/substances-assessments",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/substances-assessments",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/substances-assessments/:assessmentId/items",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/technical-documentation",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/technical-documentation",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/transport-annual-units",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/transport-annual-units",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/transport-annual-units",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/transport-annual-units",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/packaging/:id/transport-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/packaging/:id/transport-classifications",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/packaging/:id/transport-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/packaging/:id/transport-classifications",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/permissions",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-counts/transport",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reuse-systems",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reuse-systems",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/reuse-systems",
+      "permission": "packaging:write",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems/:systemId/annex-vi-points",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reuse-systems/:systemId/confirmations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems/:systemId/confirmations",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reuse-systems/:systemId/confirmations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/reuse-systems/:systemId/confirmations",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reuse-systems/:systemId/facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems/:systemId/facts",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reuse-systems/:systemId/facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/reuse-systems/:systemId/facts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reuse-systems/:systemId/markets",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems/:systemId/markets",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reuse-systems/:systemId/markets",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/reuse-systems/:systemId/markets",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reuse-systems/:systemId/requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reuse-systems/:systemId/requirements",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reuse-systems/:systemId/requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/reuse-systems/:systemId/requirements",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/review-snapshots",
+      "permission": "dossier:download",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/review-snapshots",
+      "permission": "review:freeze",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/review-snapshots/:id/dossier",
+      "permission": "dossier:generate",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/rule-packages",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/rule-packages",
+      "permission": "rules:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/rules",
+      "permission": "read",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/rules/:ruleId/versions/:version/withdraw",
+      "permission": "rules:manage",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/scan-jobs",
+      "permission": "scan:requeue",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/scan-jobs/:id/requeue",
+      "permission": "scan:requeue",
+      "permissionSource": "literal"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/session",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/supplier-accounts/:id/block",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/supplier-accounts/:id/renew",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/suppliers/:supplierId/accounts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/suppliers/:supplierId/accounts",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/suppliers/:supplierId/evidence-requests",
+      "permission": null,
+      "permissionSource": "dynamic"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/version",
+      "permission": null,
+      "permissionSource": "unresolved"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/working-reports",
+      "permission": "read",
+      "permissionSource": "literal"
+    }
+  ]
+}

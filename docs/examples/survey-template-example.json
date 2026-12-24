@@ -1,0 +1,38 @@
+{
+  "code": "site-practices",
+  "title": { "en": "Site practices (example)", "pl": "Praktyki zakładu (przykład)", "de": "Standortpraktiken (Beispiel)" },
+  "intro": {
+    "en": "Fictional example. Replace the questions with the facts you need from your suppliers.",
+    "pl": "Przykład fikcyjny. Zastąp pytania faktami, których potrzebujesz od dostawców.",
+    "de": "Fiktives Beispiel. Ersetzen Sie die Fragen durch die Angaben, die Sie von Ihren Lieferanten brauchen."
+  },
+  "questions": [
+    { "code": "contact_person", "kind": "text", "required": true,
+      "label": { "en": "Who answers for this survey?", "pl": "Kto odpowiada za tę ankietę?", "de": "Wer verantwortet diese Umfrage?" },
+      "constraints": { "maxLength": 200 } },
+    { "code": "sites_count", "kind": "number", "required": true,
+      "label": { "en": "How many production sites do you operate?", "pl": "Ile zakładów produkcyjnych prowadzisz?", "de": "Wie viele Produktionsstandorte betreiben Sie?" },
+      "constraints": { "min": 0, "max": 1000, "unitLabel": "sites" } },
+    { "code": "has_policy", "kind": "yes_no_unknown", "required": true,
+      "label": { "en": "Do you have a written policy for packaging materials?", "pl": "Czy masz pisemną politykę dotyczącą materiałów opakowaniowych?", "de": "Haben Sie eine schriftliche Richtlinie für Verpackungsmaterialien?" } },
+    { "code": "main_process", "kind": "single_choice", "required": false,
+      "label": { "en": "Main production process", "pl": "Główny proces produkcyjny", "de": "Hauptproduktionsprozess" },
+      "options": [
+        { "code": "molding", "label": { "en": "Molding", "pl": "Formowanie", "de": "Formen" } },
+        { "code": "printing", "label": { "en": "Printing", "pl": "Druk", "de": "Druck" } },
+        { "code": "assembly", "label": { "en": "Assembly", "pl": "Montaż", "de": "Montage" } }
+      ] },
+    { "code": "materials_used", "kind": "multi_choice", "required": false,
+      "label": { "en": "Materials you handle", "pl": "Materiały, które przetwarzasz", "de": "Materialien, die Sie verarbeiten" },
+      "options": [
+        { "code": "paper", "label": { "en": "Paper", "pl": "Papier", "de": "Papier" } },
+        { "code": "plastic", "label": { "en": "Plastic", "pl": "Tworzywo", "de": "Kunststoff" } },
+        { "code": "metal", "label": { "en": "Metal", "pl": "Metal", "de": "Metall" } }
+      ],
+      "constraints": { "min": 1, "max": 3 } },
+    { "code": "last_review", "kind": "date", "required": false,
+      "label": { "en": "Date of your last internal review", "pl": "Data ostatniego przeglądu wewnętrznego", "de": "Datum Ihrer letzten internen Prüfung" } },
+    { "code": "declaration_file", "kind": "evidence", "required": false, "evidenceType": "supplier_declaration",
+      "label": { "en": "Your signed declaration (uploaded file)", "pl": "Twoje podpisane oświadczenie (przesłany plik)", "de": "Ihre unterzeichnete Erklärung (hochgeladene Datei)" } }
+  ]
+}

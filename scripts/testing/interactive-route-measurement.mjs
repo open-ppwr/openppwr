@@ -69,7 +69,7 @@ async function main() {
 
     // GET /v1/assessments default page, no deadline option -> interactive class (whatever default is
     // configured; absent means unbounded, matching every deployment shipped so far).
-    results.assessments = await timeTrials('GET /v1/assessments (limit=100,offset=0)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
+    results.assessments = await timeTrials('GET /v2/assessments (limit=100,offset=0)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
       `SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,a.supersedes_id,a.status,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
        FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id
        ORDER BY a.evaluated_at,a.packaging_id
@@ -77,7 +77,7 @@ async function main() {
       [101, 0],
     )));
 
-    results.assessmentsDeepPage = await timeTrials('GET /v1/assessments (limit=100, offset=17000, deep page)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
+    results.assessmentsDeepPage = await timeTrials('GET /v2/assessments (limit=100, offset=17000, deep page)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
       `SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,a.supersedes_id,a.status,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
        FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id
        ORDER BY a.evaluated_at,a.packaging_id
@@ -85,13 +85,13 @@ async function main() {
       [101, 17000],
     )));
 
-    results.gaps = await timeTrials('GET /v1/gaps (limit=100,offset=0)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
+    results.gaps = await timeTrials('GET /v2/gaps (limit=100,offset=0)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
       `SELECT id,packaging_id,rule_id,rule_version,deduplication_key,current_assessment_id,status,owner_id,remediation_notes,remediation_evidence_ids,history
        FROM gaps ORDER BY id LIMIT $1 OFFSET $2`,
       [101, 0],
     )));
 
-    results.catalogSummary = await timeTrials('GET /v1/catalog/summary', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
+    results.catalogSummary = await timeTrials('GET /v2/catalog/summary', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
       `SELECT
         (SELECT count(*)::int FROM packaging) AS packaging,
         (SELECT count(*)::int FROM materials) AS materials,
@@ -100,7 +100,7 @@ async function main() {
         (SELECT count(*)::int FROM suppliers) AS suppliers`,
     )));
 
-    results.catalogPackaging = await timeTrials('GET /v1/catalog/packaging (limit=100)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
+    results.catalogPackaging = await timeTrials('GET /v2/catalog/packaging (limit=100)', TRIALS, () => withTenantTransaction(pool, identity, (client) => client.query(
       'SELECT id,name,packaging_type,country,supplier_id,status FROM packaging ORDER BY id LIMIT 100',
     )));
 

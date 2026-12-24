@@ -14,12 +14,12 @@ import { resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { appendAudit, createPool, migrate, withTenantTransaction } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
-import { createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
+import { acmeRowVersion2, createAcmeCatalog, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
-import { ROUTE_MODULES } from '../src/route-modules.mjs';
 import { gapIdentity, persistPackagingResults, runAssessments } from '../src/assessment-service.mjs';
 import { staleAgainstRecomputation } from '../src/dossier-service.mjs';
+import { importCatalog, importMasterDataCsv, makeClient } from './v2-client.mjs';
 
 const FULL = process.env.PERF_FULL === 'yes';
 const RECORDS = FULL ? 200 : 32;
@@ -38,7 +38,7 @@ after(async () => {
 });
 
 // One tenant, the 32 ACME packaging records (28 by JSON, 4 by CSV) and the given rule package.
-async function startEnvironment(name, rulePackageFile) {
+async function startEnvironment(name, rulePackageFile, { legacyColumns = false } = {}) {
   delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
   const database = await startTestDatabase(name);
   await migrate(database.adminUrl);
@@ -50,16 +50,17 @@ async function startEnvironment(name, rulePackageFile) {
   for (const key of Object.keys(rules)) rules[key] = big;
   const bootstrapSecret = `boot-${randomUUID()}-${randomUUID()}`;
   const app = createApp({
-    pool, bootstrapToken: bootstrapSecret, storageRoot, routeModules: ROUTE_MODULES,
+    pool, bootstrapToken: bootstrapSecret, storageRoot,
     rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules }),
   });
   const server = await new Promise((done) => { const s = app.listen(0, '127.0.0.1', () => done(s)); });
   const env = { database, pool, workerPool, server, storageRoot, baseUrl: `http://127.0.0.1:${server.address().port}` };
   environments.push(env);
-  const created = await fetch(`${env.baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${env.baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   env.identities = bootstrapped.identities;
+  env.client = makeClient({ baseUrl: env.baseUrl, tokenOf: (role) => env.identities[role].token });
   env.call = async (path, { method = 'GET', as = 'compliance_manager', body, headers = {} } = {}) => {
     const response = await fetch(`${env.baseUrl}${path}`, {
       method, headers: { authorization: `Bearer ${env.identities[as].token}`, ...headers }, body,
@@ -71,16 +72,26 @@ async function startEnvironment(name, rulePackageFile) {
   };
   const jsonHeaders = { 'content-type': 'application/json' };
   const documents = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', rulePackageFile), 'utf8'));
-  const loaded = await env.call('/v1/rule-packages', { method: 'POST', as: 'tenant_admin', body: JSON.stringify(documents), headers: jsonHeaders });
+  const loaded = await env.call('/v2/rule-packages', { method: 'POST', as: 'tenant_admin', body: JSON.stringify(documents), headers: jsonHeaders });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
   env.loaded = loaded.body;
+  // The catalogue as a visitor loads it: 28 records by JSON, 4 by CSV. Version 2 answers 200 with the run (rowCounts), also for the CSV file.
+  // The four demonstration rules (format 1) read the legacy columns `packaging_type` and `recycled_content_pct`, which a file of version 2 does not
+  // write: with `legacyColumns` the figures of the 1.x fixture are set on them, as a database upgraded from 1.4.0 carries them, and the file is
+  // applied once more with every record renamed so that the evidence requirements follow the data.
   env.importCatalogue = async (tag) => {
-    const first = await env.call('/v1/imports', { method: 'POST', as: 'packaging_editor', body: JSON.stringify(createAcmeValidJsonImport()), headers: { ...jsonHeaders, 'idempotency-key': `acme-json-${tag}` } });
-    assert.equal(first.status, 201, JSON.stringify(first.body));
-    assert.equal(first.body.rejectedRows, 0);
-    const second = await env.call('/v1/imports', { method: 'POST', as: 'packaging_editor', body: createAcmeSupplementalCsv(), headers: { 'content-type': 'text/csv', 'idempotency-key': `acme-csv-${tag}` } });
-    assert.equal(second.status, 201, JSON.stringify(second.body));
-    assert.equal(second.body.rejectedRows, 0);
+    const first = await importCatalog(env.client, createAcmeValidJsonImportV2(), { key: `${tag}-json` });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.rowCounts.rejected, 0);
+    const second = await importMasterDataCsv(env.client, createAcmeSupplementalCsv(), { key: `${tag}-csv` });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(second.body.rowCounts.rejected, 0);
+    if (!legacyColumns) return;
+    const catalogue = createAcmeCatalog();
+    for (const row of catalogue.packaging) await database.admin.query('UPDATE packaging SET recycled_content_pct = $1, packaging_type = $2 WHERE id = $3', [row.recycledContentPct ?? null, row.packagingType ?? null, row.id]);
+    const renamed = { ...createAcmeValidJsonImportV2(), packaging: catalogue.packaging.map((row) => ({ ...acmeRowVersion2(row), name: `${row.name} (updated)` })) };
+    const again = await importCatalog(env.client, { payload: renamed, decisions: Object.fromEntries(renamed.packaging.map((row) => [row.id, { conformityMayBeAffected: false, reassessmentRequired: false }])) }, { key: `${tag}-again`, as: 'compliance_manager' });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
   };
   env.count = async (sql) => Number((await database.admin.query(sql)).rows[0].n);
   await env.importCatalogue('first');

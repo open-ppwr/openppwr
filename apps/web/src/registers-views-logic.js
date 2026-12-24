@@ -23,12 +23,13 @@ export function isStatementYear(value) {
 export function isCountryCode(value) { return /^[A-Z]{2}$/u.test(String(value ?? '')); }
 
 // The request for the annual statement. Empty filters are left out; the producer is a UUID chosen from a list.
+// The format is part of the path in v2 (`.csv`); JSON is the route itself. A `format` query is a parameter the contract does not know, and the API refuses it.
 export function statementPath({ year, countryCode = '', producerOperatorId = '', format = '' } = {}) {
   const query = [`year=${encodeURIComponent(String(year).trim())}`];
   if (countryCode) query.push(`countryCode=${encodeURIComponent(countryCode)}`);
   if (producerOperatorId) query.push(`producerOperatorId=${encodeURIComponent(producerOperatorId)}`);
-  if (format) query.push(`format=${encodeURIComponent(format)}`);
-  return `/v1/epr/annual-statement?${query.join('&')}`;
+  const suffix = format && format !== 'json' ? `.${encodeURIComponent(format)}` : '';
+  return `/v2/epr/annual-statement${suffix}?${query.join('&')}`;
 }
 
 // A view that takes a date (`at`) sends it only when it is a calendar date; the API refuses anything else.
@@ -91,3 +92,7 @@ export function dutyStatusKey(row) {
   const named = { PASS: 'fulfilled', FAIL: 'not_fulfilled', UNKNOWN: 'unknown', NOT_APPLICABLE: 'not_applicable', INFORMATION: 'information' };
   return `regSiteStatus_${named[row?.status] || 'unknown'}`;
 }
+
+// The registers whose result route takes no `at` (a date to judge at): the screen neither offers the field nor sends it, because the API refuses a
+// parameter its contract does not declare. `apps/web/test/register-views.test.mjs` checks this list against docs/api/openapi-v2.json.
+export const RESULT_REGISTERS_WITHOUT_AT = Object.freeze(['reuse-counts-transport', 'beverage-sales-totals', 'act-criteria', 'epr-rule-inputs']);

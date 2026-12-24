@@ -68,7 +68,7 @@ test('the API surface renders no navigation, because it is served no document', 
   const surfaces = ['demo', 'status', 'community', 'docs', 'marketing', 'app'];
   assert.ok(!surfaces.includes('api'));
   assert.equal(isApiOnlyPath('/health'), true);
-  assert.equal(isApiOnlyPath('/v1/version'), true);
+  assert.equal(isApiOnlyPath('/v2/version'), true);
   // Anything that would carry a header is not an API path, so the API host answers it with no document.
   for (const path of ['/', '/en', '/pl/app', '/index.html', '/assets/index.js']) {
     assert.equal(isApiOnlyPath(path), false, `${path} must not be served from the API host`);

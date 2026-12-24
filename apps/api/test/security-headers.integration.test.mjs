@@ -25,7 +25,7 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot: resolve('.runtime-test', `headers-${randomUUID()}`) });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
 });
 
@@ -38,7 +38,7 @@ after(async () => {
 
 test('every response carries the API security header set, including on errors and 404s', async () => {
   const ok = await fetch(`${baseUrl}/health`);
-  const missing = await fetch(`${baseUrl}/v1/catalog/summary`);
+  const missing = await fetch(`${baseUrl}/v2/catalog/summary`);
   for (const response of [ok, missing]) {
     assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -71,13 +71,13 @@ test('CORS never combines a wildcard with credentials support', async () => {
 test('CSRF is not applicable: auth is bearer-only, no Set-Cookie is ever issued, and requests without an Authorization header are rejected regardless of Origin/Referer', async () => {
   const bootstrapResponse = await fetch(`${baseUrl}/health`);
   assert.equal(bootstrapResponse.headers.get('set-cookie'), null);
-  const authedResponse = await fetch(`${baseUrl}/v1/catalog/summary`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const authedResponse = await fetch(`${baseUrl}/v2/catalog/summary`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(authedResponse.headers.get('set-cookie'), null);
   // A same-site, credential-free request forged from a third-party page cannot succeed:
   // it has no way to attach the bearer token (nothing is auto-sent by the browser), so the
   // request is indistinguishable from any other unauthenticated request and is rejected.
-  const forged = await fetch(`${baseUrl}/v1/catalog/summary`, { headers: { origin: 'https://attacker.example', referer: 'https://attacker.example/csrf.html' } });
+  const forged = await fetch(`${baseUrl}/v2/catalog/summary`, { headers: { origin: 'https://attacker.example', referer: 'https://attacker.example/csrf.html' } });
   assert.equal(forged.status, 403); // rejected by the CORS allowlist before auth is even evaluated
-  const forgedFromTrustedOriginWithoutToken = await fetch(`${baseUrl}/v1/catalog/summary`, { headers: { origin: 'https://app.openppwr.eu' } });
+  const forgedFromTrustedOriginWithoutToken = await fetch(`${baseUrl}/v2/catalog/summary`, { headers: { origin: 'https://app.openppwr.eu' } });
   assert.equal(forgedFromTrustedOriginWithoutToken.status, 401); // Origin alone, without the bearer token, is never sufficient
 });

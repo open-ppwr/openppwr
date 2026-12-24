@@ -65,7 +65,7 @@ before(async () => {
   const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/credential-${randomUUID()}` });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -94,7 +94,7 @@ test('the application role cannot overwrite an identity token hash', async () =>
     },
   );
   // And the credential still works, so the refusal changed nothing.
-  const session = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const session = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(session.response.status, 200);
 });
 
@@ -147,7 +147,7 @@ test('session issue and revocation still work through the definer functions', as
   const previous = process.env.OPENPPWR_DEMO_LOGIN;
   process.env.OPENPPWR_DEMO_LOGIN = 'true';
   try {
-    const signedIn = await jsonRequest('/v1/login', {
+    const signedIn = await jsonRequest('/v2/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: `demo@${process.env.OPENPPWR_DEMO_EMAIL_DOMAIN || 'dummymail.example'}`, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
@@ -155,14 +155,14 @@ test('session issue and revocation still work through the definer functions', as
     // The demonstration users exist only when provisioning has run; if they do not, the definer path is
     // still exercised by the bootstrap identity below, and this half is skipped rather than faked.
     if (signedIn.response.status === 200) {
-      const used = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
+      const used = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
       assert.equal(used.response.status, 200, 'a session issued through issue_openppwr_session must authenticate');
-      const out = await jsonRequest('/v1/logout', { method: 'POST', headers: { authorization: `Bearer ${signedIn.body.token}` } });
+      const out = await jsonRequest('/v2/logout', { method: 'POST', headers: { authorization: `Bearer ${signedIn.body.token}` } });
       assert.equal(out.response.status, 204, 'revoke_openppwr_session must still revoke');
-      const after = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
+      const after = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
       assert.equal(after.response.status, 401);
     }
-    const operator = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
+    const operator = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
     assert.equal(operator.response.status, 200, 'authenticate_openppwr_token must still resolve an operator token');
   } finally {
     if (previous === undefined) delete process.env.OPENPPWR_DEMO_LOGIN;

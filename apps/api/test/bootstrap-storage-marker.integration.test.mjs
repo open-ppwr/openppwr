@@ -50,7 +50,7 @@ test('the storage root carries no identity before bootstrap', async () => {
 });
 
 test('bootstrap through the API records the evidence volume identity', async () => {
-  const response = await fetch(`${baseUrl}/v1/bootstrap`, {
+  const response = await fetch(`${baseUrl}/v2/bootstrap`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: JSON.stringify({ slug: 'marker-test', name: 'Marker Test Ltd' }),

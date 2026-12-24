@@ -200,7 +200,7 @@ async function withTriggersDisabled(operation) {
       SELECT tgname, tgenabled FROM pg_trigger
        WHERE tgrelid='audit_events'::regclass AND NOT tgisinternal ORDER BY tgname`);
     assert.deepEqual(enabled.rows.map((row) => [row.tgname, row.tgenabled]),
-      [['audit_events_immutable', 'O'], ['audit_events_truncate_guard', 'O']],
+      [['audit_events_immutable', 'O'], ['audit_events_truncate_guard', 'O'], ['audit_events_verifier_result', 'O']],
       'the immutability guards were not restored');
   }
 }
@@ -399,7 +399,7 @@ test('upgrading a database whose chains were already grafted neither repairs nor
 // 4. The seam the fix is built on
 
 test('no runtime principal can ask for a chain head, and no function links without one', async () => {
-  for (const role of ['public', 'openppwr_app', 'openppwr_auth', 'openppwr_worker', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access']) {
+  for (const role of ['public', 'openppwr_app', 'openppwr_auth', 'openppwr_worker', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access', 'openppwr_staff_access', 'openppwr_assessor']) {
     const held = (await database.admin.query(
       `SELECT has_function_privilege($1,'openppwr_audit_chain_head(uuid)','EXECUTE') AS ok`, [role])).rows[0].ok;
     assert.equal(held, false, `${role} can read an arbitrary tenant's chain head`);

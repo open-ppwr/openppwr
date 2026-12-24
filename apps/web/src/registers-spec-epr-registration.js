@@ -42,10 +42,10 @@ const isSubmitted = isValue('submissionState', 'submitted');
 export const EPR_REGISTRATION_REGISTERS = [
   {
     id: 'national-producer-registers', group: 'epr', scope: 'tenant', view: 'rows', current: true,
-    list: { route: '/v1/national-producer-registers' },
+    list: { route: '/v2/national-producer-registers' },
     columns: [col('countryCode'), col('registerEstablished', 'tri', { fact: true }), col('operationalFrom', 'date', { fact: true }), col('sourceDescription', 'text'), col('sourceDatedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/national-producer-registers', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/national-producer-registers', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), tri('registerEstablished', { required: true }), date('operationalFrom', { allowFuture: true, showIf: isValue('registerEstablished', true) }),
         text('sourceDescription', { required: true }), date('sourceDatedOn', { required: true }), supersedes(),
@@ -54,10 +54,10 @@ export const EPR_REGISTRATION_REGISTERS = [
   },
   {
     id: 'epr-simplified-thresholds', group: 'epr', scope: 'tenant', view: 'rows', current: true,
-    list: { route: '/v1/epr-simplified-thresholds' },
+    list: { route: '/v2/epr-simplified-thresholds' },
     columns: [col('countryCode'), col('calendarYear', 'text'), col('thresholdTonnes', 'text'), col('sourceDescription', 'text'), col('sourceDatedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/epr-simplified-thresholds', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/epr-simplified-thresholds', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), integer('calendarYear', { required: true, min: 2000, max: 2100 }),
         number('thresholdTonnes', { required: true, min: 0, max: 9.999 }), text('sourceDescription', { required: true }), date('sourceDatedOn', { required: true }), supersedes(),
@@ -66,13 +66,13 @@ export const EPR_REGISTRATION_REGISTERS = [
   },
   {
     id: 'epr-report-submissions', group: 'epr', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/epr-report-submissions' },
+    list: { route: '/v2/economic-operators/:id/epr-report-submissions' },
     columns: [
       col('countryCode'), col('reportingYear', 'text'), col('reportKind', 'enum'), col('submissionState', 'enum'),
       col('submittedOn', 'date', { fact: true }), col('submittedBy', 'enum', { fact: true }), ...stateColumns,
     ],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/epr-report-submissions', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/epr-report-submissions', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), integer('reportingYear', { required: true, min: 2000, max: 2100 }), choice('reportKind', REPORT_KINDS, { required: true }),
         choice('submissionState', SUBMISSION_STATES, { required: true }), date('submittedOn', { showIf: isSubmitted }), choice('submittedBy', SUBMITTED_BY, { showIf: isSubmitted }),

@@ -47,13 +47,13 @@ async function jsonRequest(path, options = {}) {
 
 function rotate(target, asRole) {
   const targetId = typeof target === 'string' && identities[target] ? identities[target].id : target;
-  return jsonRequest(`/v1/identities/${targetId}/rotate-credential`, {
+  return jsonRequest(`/v2/identities/${targetId}/rotate-credential`, {
     method: 'POST',
     headers: { authorization: `Bearer ${live.get(asRole)}` },
   });
 }
 
-const sessionFor = (token) => jsonRequest('/v1/session', { headers: { authorization: `Bearer ${token}` } });
+const sessionFor = (token) => jsonRequest('/v2/session', { headers: { authorization: `Bearer ${token}` } });
 
 const identityRow = async (id) => (await database.admin.query(
   'SELECT tenant_id, role, supplier_id, active, token_expires_at, token_rotated_at FROM identities WHERE id = $1',
@@ -81,7 +81,7 @@ before(async () => {
   const app = createApp({ pool, rotationPool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/rotation-production-${randomUUID()}` });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -108,10 +108,10 @@ after(async () => {
 test('this deployment is the production one: demonstration sign-in is off and its routes do not exist', async () => {
   assert.equal(process.env.OPENPPWR_DEMO_LOGIN, undefined, 'the flag must be off, or every assertion below is about the demonstration');
 
-  const accounts = await jsonRequest('/v1/demo/accounts');
+  const accounts = await jsonRequest('/v2/demo/accounts');
   assert.equal(accounts.response.status, 404, 'the demonstration credentials panel must not exist here');
 
-  const login = await jsonRequest('/v1/login', {
+  const login = await jsonRequest('/v2/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'demo@dummymail.example', password: 'demo' }),
@@ -182,7 +182,7 @@ test('rotation stays scoped in production: an unentitled caller is refused and c
   const unknown = await rotate(randomUUID(), 'tenant_admin');
   assert.equal(unknown.response.status, 404, 'an unknown target and an unentitled one must be indistinguishable');
 
-  const anonymous = await jsonRequest(`/v1/identities/${identities.evidence_reviewer.id}/rotate-credential`, { method: 'POST' });
+  const anonymous = await jsonRequest(`/v2/identities/${identities.evidence_reviewer.id}/rotate-credential`, { method: 'POST' });
   assert.equal(anonymous.response.status, 401);
 });
 
@@ -201,7 +201,7 @@ test('rotation stays audited in production, and the chain still verifies', async
   assert.ok(events.some((event) => event.payload.selfService === true), 'self-service rotation must be distinguishable in the record');
   assert.ok(events.some((event) => event.payload.selfService === false), 'an administrator rotating somebody else must be recorded as exactly that');
 
-  const verified = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${live.get('tenant_admin')}` } });
+  const verified = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${live.get('tenant_admin')}` } });
   assert.equal(verified.response.status, 200);
   assert.equal(verified.body.valid, true, 'a rotation that breaks the hash chain is worse than one that is not recorded');
 });

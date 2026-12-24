@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "rule-package-2",
+  "packageId": "openppwr-demonstration-guide",
+  "packageVersion": "2026.12.23",
+  "issuer": "OpenPPWR demonstration guide rule (format 2) — not maintained regulatory content",
+  "issuedAt": "2026-12-23T00:00:00.000Z",
+  "jurisdiction": "EU",
+  "rules": [
+    {
+      "ruleId": "OPENPPWR-DEMO-GUIDE",
+      "version": "2.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "The one rule of the guided demonstration (docs/demo/GUIDED_E2E_DEMO.md). It asks that the recycled share of the plastic part, worked out from the bill of materials, is at least 30 %, for packaging of the levels sales and grouped (a reusable packaging is a record of the level sales). The figure 30 is the one of the demonstration, NOT a threshold of the Regulation: Article 7(1) of Regulation (EU) 2025/40 sets minimum recycled content for the plastic parts of packaging with thresholds that differ by kind of packaging, from 1 January 2030 or three years after the implementing act of Article 7(8), whichever is later; that act does not exist as of 2026-12-23. It is the successor, in format 2, of the rule OPENPPWR-DEMO-RC (version 1.0.0, retired in 1.1.1) that read a declared share on the packaging: version 2 stores no declared share. NOT A COMPLIANCE CALCULATION. DEMONSTRATION RULE: requires legal review before any use beyond demonstrating the mechanism.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2026-12-23",
+      "effectiveFrom": "2026-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.recycledSharePlasticFromBom",
+        "packagingLevel",
+        "reusable"
+      ],
+      "requiredEvidence": [
+        "RECYCLED_CONTENT_DECLARATION"
+      ],
+      "applicability": {
+        "countries": [],
+        "packagingLevels": [
+          "sales",
+          "grouped"
+        ]
+      },
+      "checks": [
+        {
+          "id": "minimum-recycled-content",
+          "input": "derived.recycledSharePlasticFromBom",
+          "operator": "gte",
+          "value": 30,
+          "explanationKey": "assessment.recycled_content.minimum"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.recycled_content.minimum"
+      ]
+    }
+  ]
+}

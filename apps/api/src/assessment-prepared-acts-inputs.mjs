@@ -14,6 +14,7 @@ import { compostabilityResult } from './compostability-service.mjs';
 import { loadPlantYearAverage } from './recycled-content-plants-service.mjs';
 import { COMPOSTABILITY_EVIDENCE_TYPE } from '../../../packages/packaging-master/src/compostability.mjs';
 import { deriveCompostabilityInputs, deriveRecycledContentPlantInputs } from '../../../packages/packaging-master/src/prepared-acts-inputs.mjs';
+import { RECORDED_MARKETS_ACTIVE } from './market-origin.mjs';
 
 // The implementing act of Article 7(8) in the dictionary of adopted acts (empty until an act is adopted).
 export const RECYCLED_CONTENT_ACT_ID = 'ACT-IMPL-7-8-10';
@@ -46,7 +47,7 @@ export async function loadPreparedActsInputsForRun(client, tenantId, packagingRo
     standingRows(client, tenantId, 'packaging_plant_production', `${where} AND t.calendar_year = $3`, [ids, year]),
   ]);
   const marketRows = (await client.query(
-    'SELECT packaging_id, country_code FROM packaging_markets_active WHERE tenant_id = $1 AND packaging_id = ANY($2::text[]) ORDER BY packaging_id, country_code',
+    `SELECT packaging_id, country_code FROM ${RECORDED_MARKETS_ACTIVE} AS recorded_markets WHERE tenant_id = $1 AND packaging_id = ANY($2::text[]) ORDER BY packaging_id, country_code`,
     [tenantId, ids],
   )).rows;
   const citable = await loadCitableEvidence(client, tenantId, ids, { at, evidenceTypes: [COMPOSTABILITY_EVIDENCE_TYPE] });

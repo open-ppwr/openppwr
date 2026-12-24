@@ -18,17 +18,17 @@
 //   node scripts/validation/docs-language-gate.mjs
 
 import { readFileSync } from 'node:fs';
-import { createAcmeCatalog, createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeCatalog, createAcmeInvalidImportV2, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } from "@openppwr/testing";
 import { CRITICAL_SLUGS, DOCS_PAGES, docsChrome, docsIndexFor, docsPage, isTranslated } from '../../apps/web/src/docs-content.js';
 
 const LOCALES = ['en', 'pl', 'de'];
 const TRANSLATED_LOCALES = ['pl', 'de'];
 const findings = [];
 
-// 1. Sixteen areas, complete in English. "Complete" is checked structurally rather than by length:
+// 1. Twenty-two areas, complete in English. "Complete" is checked structurally rather than by length:
 // a page with a purpose, an audience and a body containing at least one heading and one instruction
 // is a page; a stub is not.
-if (DOCS_PAGES.length !== 16) findings.push(`expected 16 documentation areas, found ${DOCS_PAGES.length}`);
+if (DOCS_PAGES.length !== 23) findings.push(`expected 23 documentation areas, found ${DOCS_PAGES.length}`);
 for (const page of DOCS_PAGES) {
   if (!page.purpose) findings.push(`${page.slug}: no purpose`);
   if (!page.audience) findings.push(`${page.slug}: no audience`);
@@ -100,118 +100,106 @@ for (const locale of TRANSLATED_LOCALES) {
 
 // 6. The ACME walkthrough states the figures the product actually produces, in every language.
 //
-// Nothing here is written down twice. The catalogue counts come from the dataset generator that feeds
-// the shipped sample files; the rule's scope and its recycled-content minimum are read out of the API
-// source that seeds the demonstration rule; the outcome split is computed from those two, and is then
-// checked against the frozen constant the installer's own seeding test asserts against a real run. A
+// Nothing here is written down twice. The catalogue counts come from the dataset generator that feeds the shipped sample
+// files; the outcome split, the number of rejected rows and the two packaging records of the findings are read out of the
+// complete demonstration test (`demo-full-e2e.mjs`, which asserts them exactly against a real run); the minimum and the levels of
+// the guide rule are read out of its rule package; the two corrected materials come from the correction file of the sample. A
 // figure on the page that no longer matches any of them fails here rather than on someone's screen.
+//
+// Version 2.0.0 promises no figure for a deployment seeded by bootstrap-acme (the rule in force decides), so the page quotes none.
 
-// Since 1.1.1 bootstrap installs no rule. The figures the walkthrough quotes belong to the 30 % rule that the automated
-// demonstration test installs through an explicit switch, and that rule's one definition lives in this module.
-const RULE_SOURCE = 'apps/api/src/bootstrap-rule.mjs';
-const SEED_TEST = 'scripts/installer/seed-demonstration.integration.test.mjs';
-const apiSource = readFileSync(RULE_SOURCE, 'utf8');
-const scopeMatch = /packagingTypes:\s*Object\.freeze\(\[([^\]]*)\]/u.exec(apiSource);
-const thresholdMatch = /id:\s*'minimum-recycled-content',\s*input:\s*'recycledContentPct',\s*operator:\s*'gte',\s*value:\s*(\d+)/u.exec(apiSource);
-if (!scopeMatch || !thresholdMatch) findings.push(`could not read the demonstration rule from ${RULE_SOURCE}`);
+const E2E_SCRIPT = 'scripts/validation/demo-full-e2e.mjs';
+const GUIDE_RULE = 'docs/examples/demonstration-guide-rule-package.json';
+const e2eSource = readFileSync(E2E_SCRIPT, 'utf8');
+const outcomesOf = (name) => {
+  const match = new RegExp(`${name} = Object\\.freeze\\(\\{ PASS: (\\d+), FAIL: (\\d+), UNKNOWN: (\\d+), NOT_APPLICABLE: (\\d+) \\}\\)`, 'u').exec(e2eSource);
+  if (!match) { findings.push(`could not read ${name} from ${E2E_SCRIPT}`); return [NaN, NaN, NaN, NaN]; }
+  return match.slice(1, 5).map(Number);
+};
+const initialOutcome = outcomesOf('EXPECTED_INITIAL');
+const remediatedOutcome = outcomesOf('EXPECTED_REMEDIATED');
+const rejectedMatch = /assert\.equal\(invalid\.body\.rejectedRows, (\d+)\)/u.exec(e2eSource);
+const decisionMatch = /\['(ACME-PKG-\d+)', '(ACME-PKG-\d+)'\]\.map/u.exec(e2eSource);
+if (!rejectedMatch || !decisionMatch) findings.push(`could not read the rejected rows or the two findings from ${E2E_SCRIPT}`);
+const blocking = [decisionMatch?.[1], decisionMatch?.[2]];
 
-const ruleTypes = (scopeMatch?.[1] ?? '').split(',').map((entry) => entry.trim().replace(/^'|'$/gu, '')).filter(Boolean);
-const ruleMinimum = Number(thresholdMatch?.[1] ?? NaN);
+let ruleMinimum = NaN;
+let ruleLevels = [];
+try {
+  const rule = JSON.parse(readFileSync(GUIDE_RULE, 'utf8')).rules[0];
+  ruleMinimum = rule.checks[0].value;
+  ruleLevels = rule.applicability.packagingLevels;
+} catch { findings.push(`could not read the guide rule from ${GUIDE_RULE}`); }
 
-// The rule the product runs, restated over the generator's records. UNKNOWN is a record in scope whose
-// required input is absent; FAIL is one below the minimum; NOT_APPLICABLE is a packaging type the rule
-// does not cover, which is why that number does not move when in-scope records are added.
-function outcomesOver(records) {
-  const inScope = records.filter((record) => ruleTypes.includes(record.packagingType));
-  const unknown = inScope.filter((record) => record.recycledContentPct === null || record.recycledContentPct === undefined);
-  const failed = inScope.filter((record) => typeof record.recycledContentPct === 'number' && record.recycledContentPct < ruleMinimum);
-  return {
-    requirements: inScope.length,
-    initial: [inScope.length - unknown.length - failed.length, failed.length, unknown.length, records.length - inScope.length],
-    remediated: [inScope.length, 0, 0, records.length - inScope.length],
-    blocking: [...failed, ...unknown].map((record) => record.id).sort(),
-    lowest: failed.map((record) => record.recycledContentPct).sort((a, b) => a - b)[0],
-  };
-}
+const testing = await import('@openppwr/testing');
+const fixes = testing.ACME_GUIDE_MATERIAL_FIXES ?? [];
+if (fixes.length !== 2 || fixes[0].isPlastic !== true || fixes[1].isPlastic !== false) findings.push('the correction of the sample no longer states one plastic and one material that is not a plastic');
 
 const catalog = createAcmeCatalog();
-const seededRecords = createAcmeValidJsonImport().packaging;
-const seeded = outcomesOver(seededRecords);
-const complete = outcomesOver(catalog.packaging);
+const sampleRecords = createAcmeValidJsonImportV2().packaging;
 const supplementalRows = createAcmeSupplementalCsv().split('\n').filter((line) => line && !line.startsWith('#')).length - 1;
-const invalidRows = createAcmeInvalidImport().packaging.length;
+const versionOneInvalidRows = createAcmeInvalidImportV2().packaging.length;
 
-// The installer asserts the seeded outcome against a real run of the real product. If that constant and
-// the computation above ever disagree, one of them is lying and the page cannot be trusted either way.
-const frozen = /EXPECTED_OUTCOMES = Object\.freeze\(\{ PASS: (\d+), FAIL: (\d+), UNKNOWN: (\d+), NOT_APPLICABLE: (\d+) \}\)/u.exec(readFileSync(SEED_TEST, 'utf8'));
-if (!frozen) findings.push(`could not read the seeded outcome constant from ${SEED_TEST}`);
-else if (frozen.slice(1, 5).map(Number).join(',') !== seeded.initial.join(',')) {
-  findings.push(`${SEED_TEST} asserts ${frozen.slice(1, 5).join('/')} for the seeded demonstration; the dataset and the rule produce ${seeded.initial.join('/')}`);
-}
-
-// Every outcome split the page prints, in the order it prints them. The seeded state is quoted twice —
-// once where it is introduced and once under the expected result — so the page cannot describe the
-// seeded deployment in one section and the full catalogue in another without saying which is which.
-const OUTCOME_SEQUENCE = [seeded.initial, seeded.initial, seeded.remediated, complete.initial, complete.remediated];
+// The page prints the first and the second assessment twice each: in the steps and under the expected result.
+const OUTCOME_SEQUENCE = [initialOutcome, remediatedOutcome, initialOutcome, remediatedOutcome];
 const OUTCOME_PATTERN = /(\d+) PASS, (\d+) FAIL, (\d+) UNKNOWN (?:and|i|und) (\d+) NOT APPLICABLE/gu;
 
-// Each claim is a figure the reader acts on, pinned to the sentence that carries it. A rewrite that
-// drops the sentence fails as loudly as a rewrite that changes the number, which is the point: the
-// figures may not quietly leave the page either.
+// Each claim is a figure the reader acts on, pinned to the sentence that carries it. A rewrite that drops the sentence fails as
+// loudly as a rewrite that changes the number, which is the point: the figures may not quietly leave the page either.
 const FIGURE_CLAIMS = [
   {
-    what: 'the catalogue a bootstrapped deployment starts with',
-    expected: [seededRecords.length, catalog.materials.length, catalog.components.length, seededRecords.length, catalog.suppliers.length],
+    what: 'the catalogue of the valid sample file',
+    expected: [sampleRecords.length, catalog.materials.length, catalog.components.length, sampleRecords.length, catalog.suppliers.length],
     en: /(\d+) packaging records, (\d+) materials, (\d+) components, (\d+) bills of material and (\d+) suppliers/u,
     pl: /(\d+) rekordów opakowań, (\d+) materiałów, (\d+) komponentów, (\d+) struktur BOM i (\d+) dostawców/u,
     de: /(\d+) Verpackungsdatensätze, (\d+) Materialien, (\d+) Komponenten, (\d+) Stücklisten und (\d+) Lieferanten/u,
   },
   {
     what: 'the complete portfolio and what the supplemental file adds',
-    expected: [catalog.packaging.length, catalog.packaging.length, supplementalRows],
-    en: /complete fictional portfolio is (\d+) packaging records and (\d+) bills of material\. The remaining (\d+) records/u,
-    pl: /Pełne fikcyjne portfolio liczy (\d+) rekordy opakowań i (\d+) struktury BOM\. Pozostałe (\d+) rekordy/u,
-    de: /vollständige fiktive Portfolio umfasst (\d+) Verpackungsdatensätze und (\d+) Stücklisten\. Die übrigen (\d+) Datensätze/u,
+    expected: [supplementalRows, catalog.packaging.length, catalog.packaging.length],
+    en: /adds (\d+) packaging records and brings the portfolio to (\d+) packaging records and (\d+) bills of material/u,
+    pl: /dodaje (\d+) rekordy opakowań i doprowadza portfolio do (\d+) rekordów opakowań i (\d+) struktur BOM/u,
+    de: /fügt (\d+) Verpackungsdatensätze hinzu und bringt das Portfolio auf (\d+) Verpackungsdatensätze und (\d+) Stücklisten/u,
   },
   {
-    what: 'the evidence the seeding accepted, and the requirements it answered',
-    expected: [catalog.suppliers.length, seeded.requirements, seededRecords.length],
-    en: /(\d+) of them, against the (\d+) evidence requirements the rule derives from those (\d+) records/u,
-    pl: /(\d+) sztuki, wobec (\d+) wymagań dowodowych, które reguła wyprowadza z tych (\d+) rekordów/u,
-    de: /(\d+) Stück, gegenüber den (\d+) Nachweisanforderungen, die die Regel aus diesen (\d+) Datensätzen ableitet/u,
+    what: 'the minimum of the guide rule',
+    expected: [ruleMinimum],
+    en: /at least (\d+) % for packaging of the levels/u,
+    pl: /co najmniej (\d+) % dla opakowań poziomów/u,
+    de: /mindestens (\d+) % beträgt/u,
   },
   {
-    what: 'the declared recycled content that fails, and the minimum it fails against',
-    expected: [seeded.lowest, ruleMinimum],
-    en: /declares (\d+)% recycled content against the rule minimum of (\d+)%/u,
-    pl: /deklaruje (\d+)% zawartości z recyklingu wobec minimum reguły wynoszącego (\d+)%/u,
-    de: /weist (\d+)% Rezyklatanteil gegenüber dem Regelminimum von (\d+)% aus/u,
+    what: 'the packaging levels of the guide rule',
+    expected: ruleLevels,
+    en: /levels (\w+) and (\w+)\./u,
+    pl: /poziomów (\w+) i (\w+)\./u,
+    de: /Stufen (\w+) und (\w+) mindestens/u,
   },
   {
-    what: 'the rows the invalid sample rejects',
-    expected: [invalidRows],
-    en: /All (\d+) rows are rejected/u,
-    pl: /Wszystkie (\d+) wierszy zostaje odrzuconych/u,
-    de: /Alle (\d+) Zeilen werden abgelehnt/u,
+    what: 'the two materials of the correction file',
+    expected: [fixes[0]?.id, fixes[0]?.recycledContentPct, fixes[1]?.id],
+    en: /states (ACME-MAT-\d+) with (\d+) % recycled content and (ACME-MAT-\d+) as not a plastic/u,
+    pl: /podaje (ACME-MAT-\d+) z (\d+) % recyklatu i (ACME-MAT-\d+) jako nie tworzywo/u,
+    de: /nennt (ACME-MAT-\d+) mit (\d+) % Rezyklat und (ACME-MAT-\d+) als keinen Kunststoff/u,
   },
   {
-    what: 'what the supplemental import merges into a populated catalogue',
-    expected: [supplementalRows, catalog.packaging.length, catalog.packaging.length, complete.requirements - seeded.requirements],
-    en: /Its (\d+) rows merge into the populated catalogue, taking it to (\d+) packaging records and (\d+) bills of material, and (\d+) further evidence requirements/u,
-    pl: /Jego (\d+) wiersze scalają się z zapełnionym katalogiem, doprowadzając go do (\d+) rekordów opakowań i (\d+) struktur BOM, a reguła wyprowadza (\d+) kolejne wymagania dowodowe/u,
-    de: /Seine (\d+) Zeilen fügen sich in den gefüllten Katalog ein und bringen ihn auf (\d+) Verpackungsdatensätze und (\d+) Stücklisten; (\d+) weitere Nachweisanforderungen/u,
+    what: 'the rows the invalid sample rejects in version 2 and in version 1',
+    expected: [Number(rejectedMatch?.[1]), versionOneInvalidRows],
+    en: /(\d+) rows carry an error, not (\d+) as in version 1/u,
+    pl: /Błąd ma (\d+) wierszy, a nie (\d+) jak w wersji 1/u,
+    de: /(\d+) Zeilen tragen einen Fehler, nicht (\d+) wie in Version 1/u,
   },
   {
-    what: 'which catalogue each expected result belongs to',
-    expected: [seededRecords.length, catalog.packaging.length],
-    en: /On the (\d+) records bootstrap-acme leaves behind[\s\S]*?complete (\d+)-record catalogue/u,
-    pl: /Na (\d+) rekordach pozostawionych przez bootstrap-acme[\s\S]*?pełnym katalogu (\d+) rekordów/u,
-    de: /Auf den (\d+) Datensätzen, die bootstrap-acme hinterlässt[\s\S]*?vollständigen Katalog aus (\d+) Datensätzen/u,
+    what: 'which catalogue the expected result belongs to',
+    expected: [catalog.packaging.length],
+    en: /On the (\d+) packaging records the assessment reads/u,
+    pl: /Na (\d+) rekordach opakowań ocena daje/u,
+    de: /Auf den (\d+) Verpackungsdatensätzen ergibt die Bewertung/u,
   },
 ];
 
-// Not a figure, but the statement a reader loses money on if it is wrong: reset empties the
-// environment, and nothing puts the seeded demonstration back, because bootstrap cannot run twice.
+// Not a figure, but the statement a reader loses money on if it is wrong: reset empties the environment, and nothing puts the seeded
+// demonstration back, because bootstrap cannot run twice.
 const RESET_CLAIM = {
   what: 'that reset empties the environment and nothing re-seeds it',
   en: /Reset empties the environment\.[\s\S]*?nothing re-seeds it afterwards/u,
@@ -228,20 +216,20 @@ for (const locale of LOCALES) {
 
   const printed = [...text.matchAll(OUTCOME_PATTERN)].map((match) => match.slice(1, 5).map(Number));
   if (JSON.stringify(printed) !== JSON.stringify(OUTCOME_SEQUENCE)) {
-    findings.push(`acme-walkthrough/${locale}: assessment outcomes read ${printed.map((row) => row.join('/')).join(' then ') || '(none)'}; the dataset and the rule produce ${OUTCOME_SEQUENCE.map((row) => row.join('/')).join(' then ')}`);
+    findings.push(`acme-walkthrough/${locale}: assessment outcomes read ${printed.map((row) => row.join('/')).join(' then ') || '(none)'}; the demonstration test asserts ${OUTCOME_SEQUENCE.map((row) => row.join('/')).join(' then ')}`);
   }
 
   for (const claim of FIGURE_CLAIMS) {
     const match = claim[locale].exec(text);
     if (!match) { findings.push(`acme-walkthrough/${locale}: no longer states ${claim.what}`); continue; }
-    const stated = match.slice(1).map(Number);
-    if (stated.join(',') !== claim.expected.join(',')) {
+    const stated = match.slice(1).map(String);
+    if (stated.join(',') !== claim.expected.map(String).join(',')) {
       findings.push(`acme-walkthrough/${locale}: states ${stated.join('/')} for ${claim.what}; the product produces ${claim.expected.join('/')}`);
     }
   }
 
-  for (const id of seeded.blocking) {
-    if (!text.includes(id)) findings.push(`acme-walkthrough/${locale}: does not name ${id}, one of the records the seeded assessment leaves open`);
+  for (const id of blocking) {
+    if (!text.includes(id)) findings.push(`acme-walkthrough/${locale}: does not name ${id}, one of the records the first assessment leaves open`);
   }
 
   if (!RESET_CLAIM[locale].test(text)) findings.push(`acme-walkthrough/${locale}: no longer states ${RESET_CLAIM.what}`);
@@ -252,5 +240,5 @@ if (findings.length) {
   for (const finding of findings) console.error(`  ${finding}`);
   process.exitCode = 1;
 } else {
-  console.log(`DOCS_LANGUAGE_PASS areas=${DOCS_PAGES.length} translated=${CRITICAL_SLUGS.length} locales=${LOCALES.join(',')} acme_figures=${(FIGURE_CLAIMS.length + 1) * LOCALES.length + LOCALES.length} seeded=${seeded.initial.join('/')} complete=${complete.initial.join('/')}`);
+  console.log(`DOCS_LANGUAGE_PASS areas=${DOCS_PAGES.length} translated=${CRITICAL_SLUGS.length} locales=${LOCALES.join(',')} acme_figures=${(FIGURE_CLAIMS.length + 1) * LOCALES.length + LOCALES.length} initial=${initialOutcome.join("/")} remediated=${remediatedOutcome.join("/")}`);
 }

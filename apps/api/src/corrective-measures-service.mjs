@@ -880,13 +880,3 @@ export async function listAuthorityResponses(pool, identity, packagingId, reques
     return { items: page.rows.slice(0, limit).map(responseDto), limit, offset, hasMore: page.rows.length > limit };
   });
 }
-
-// ---------------------------------------------------------------------------------------------------
-// Append-only enforcement at the route
-
-// The refusal for PUT and DELETE on any collection of this register. A record is never changed or removed: the
-// runtime principal holds no UPDATE and no DELETE on the four tables (052). A correction is a new record that names
-// the one it replaces.
-export function rejectCorrectiveRewrite() {
-  return fail('CORRECTIVE_RECORD_IMMUTABLE', 'A recorded entry is not changed or removed; a correction is recorded as a new entry that names the entry it replaces.', 405);
-}

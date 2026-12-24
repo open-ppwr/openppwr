@@ -25,6 +25,7 @@ import * as restrictedFormats from '../src/restricted-formats-service.mjs';
 import * as siteDuties from '../src/site-duties-service.mjs';
 import * as substancesOfConcern from '../src/substances-of-concern-service.mjs';
 import * as obligationRecords from '../src/obligation-records-service.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database; let pool; let workerPool; let server; let baseUrl; let identities; let tenantId; let actorId;
 const operators = {};
@@ -75,7 +76,7 @@ async function deliver(path, options = {}) {
   const uploaded = await upload(path, options);
   assert.equal(uploaded.status, 202, JSON.stringify(uploaded.body));
   assert.equal((await scan()).scanStatus, 'clean');
-  assert.equal((await post(`/v1/evidence/${uploaded.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
+  assert.equal((await post(`/v2/evidence/${uploaded.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
   return uploaded.body;
 }
 
@@ -90,12 +91,12 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory, routeModules: ROUTE_MODULES });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, { method: 'POST', headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'direct-documents' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, { method: 'POST', headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'direct-documents' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   tenantId = (await admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   actorId = identities.compliance_manager.id;
   await admin(`INSERT INTO identities (tenant_id,id,display_name,role,supplier_id,token_hash) VALUES ($1,$2,'supplier one','supplier_user','SUP-1',$3)`, [tenantId, randomUUID(), tokenHash(supplierToken)]);
@@ -123,81 +124,81 @@ const conditionBody = (evidenceId) => ({ conditionKind: 'art_11_1_d_emptied_with
 
 test('a packaging with no evidence requirement: upload, scan, review, then a register entry cites the document', async () => {
   assert.equal((await admin('SELECT count(*)::int AS n FROM evidence_requirements WHERE packaging_id = $1', ['PKG-NOREQ'])).rows[0].n, 0, 'premise: PKG-NOREQ has no requirement');
-  const uploaded = await upload('/v1/packaging/PKG-NOREQ/documents', { kind: 'REUSE_CONDITION_PROOF' });
+  const uploaded = await upload('/v2/packaging/PKG-NOREQ/documents', { kind: 'REUSE_CONDITION_PROOF' });
   assert.equal(uploaded.status, 202, JSON.stringify(uploaded.body));
   assert.equal(uploaded.body.scanStatus, 'pending');
   // Not usable before the scan and the review, with the codes of every other file.
-  assert.equal(codeOf(await post('/v1/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_NOT_CLEAN');
+  assert.equal(codeOf(await post('/v2/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_NOT_CLEAN');
   assert.equal((await scan()).scanStatus, 'clean');
-  assert.equal(codeOf(await post('/v1/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_NOT_ACCEPTED');
-  assert.equal((await post(`/v1/evidence/${uploaded.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
-  const cited = await post('/v1/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor');
+  assert.equal(codeOf(await post('/v2/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_NOT_ACCEPTED');
+  assert.equal((await post(`/v2/evidence/${uploaded.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
+  const cited = await post('/v2/packaging/PKG-NOREQ/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor');
   assert.equal(cited.status, 201, JSON.stringify(cited.body));
   // The row: no requirement, no supplier, the kind, the subject.
   const row = (await admin('SELECT requirement_id, supplier_id, packaging_id, operator_id, document_kind, evidence_type, document_description, version FROM evidence_files WHERE id = $1', [uploaded.body.id])).rows[0];
   assert.deepEqual(row, { requirement_id: null, supplier_id: null, packaging_id: 'PKG-NOREQ', operator_id: null, document_kind: 'REUSE_CONDITION_PROOF', evidence_type: 'REUSE_CONDITION_PROOF', document_description: 'A fictional document', version: 1 });
   // Audit and download.
   assert.equal((await admin(`SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action IN ('evidence.quarantined','evidence.accepted')`, [tenantId, uploaded.body.id])).rows[0].n, 2);
-  const download = await fetch(`${baseUrl}/v1/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const download = await fetch(`${baseUrl}/v2/evidence/${uploaded.body.id}/download`, { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(download.status, 200);
   // Of its own packaging only: the document of PKG-NOREQ is refused for PKG-B (negative control).
-  assert.equal(codeOf(await post('/v1/packaging/PKG-B/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_OTHER_PACKAGING');
+  assert.equal(codeOf(await post('/v2/packaging/PKG-B/reuse-conditions', conditionBody(uploaded.body.id), 'packaging_editor')), 'EVIDENCE_OTHER_PACKAGING');
 });
 
 test('an operator linked to no supplier: the document is its own and its register entry cites it; another operator may not', async () => {
-  const path = (id) => `/v1/economic-operators/${id}/micro-enterprise-statements`;
+  const path = (id) => `/v2/economic-operators/${id}/micro-enterprise-statements`;
   const body = (evidenceId) => ({ isMicroEnterprise: true, validFrom: '2025-02-11', evidenceId });
-  const before = await upload(`/v1/economic-operators/${operators.unbridged}/documents`, { kind: 'MICRO_ENTERPRISE_PROOF' });
+  const before = await upload(`/v2/economic-operators/${operators.unbridged}/documents`, { kind: 'MICRO_ENTERPRISE_PROOF' });
   assert.equal(before.status, 202, JSON.stringify(before.body));
   assert.equal(codeOf(await post(path(operators.unbridged), body(before.body.id))), 'EVIDENCE_NOT_CLEAN');
   assert.equal((await scan()).scanStatus, 'clean');
-  assert.equal((await post(`/v1/evidence/${before.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
+  assert.equal((await post(`/v2/evidence/${before.body.id}/review`, { decision: 'accepted' }, 'evidence_reviewer')).status, 200);
   const cited = await post(path(operators.unbridged), body(before.body.id));
   assert.equal(cited.status, 201, JSON.stringify(cited.body));
   assert.equal(codeOf(await post(path(operators.other), { ...body(before.body.id), validFrom: '2025-03-11' })), 'EVIDENCE_OTHER_OPERATOR');
 });
 
 test('a re-use system run by an operator with no supplier cites that operator\'s document', async () => {
-  const delivered = await deliver(`/v1/economic-operators/${operators.unbridged}/documents`, { kind: 'REUSE_SYSTEM_PROOF' });
-  const system = await post('/v1/reuse-systems', { systemName: `System ${randomUUID()}`, loopType: 'open_loop', systemOperatorId: operators.unbridged, evidenceId: delivered.id }, 'packaging_editor');
+  const delivered = await deliver(`/v2/economic-operators/${operators.unbridged}/documents`, { kind: 'REUSE_SYSTEM_PROOF' });
+  const system = await post('/v2/reuse-systems', { systemName: `System ${randomUUID()}`, loopType: 'open_loop', systemOperatorId: operators.unbridged, evidenceId: delivered.id }, 'packaging_editor');
   assert.equal(system.status, 201, JSON.stringify(system.body));
 });
 
 test('a new version of a document replaces the earlier one: citing the earlier one is refused, citing the new one passes', async () => {
-  const first = await deliver('/v1/packaging/PKG-B/documents', { kind: 'VERSIONED_PROOF' });
+  const first = await deliver('/v2/packaging/PKG-B/documents', { kind: 'VERSIONED_PROOF' });
   assert.equal(first.version, 1);
-  const second = await deliver('/v1/packaging/PKG-B/documents', { kind: 'VERSIONED_PROOF' });
+  const second = await deliver('/v2/packaging/PKG-B/documents', { kind: 'VERSIONED_PROOF' });
   assert.equal(second.version, 2);
-  assert.equal(codeOf(await post('/v1/packaging/PKG-B/reuse-conditions', conditionBody(first.id), 'packaging_editor')), 'EVIDENCE_REPLACED');
-  assert.equal((await post('/v1/packaging/PKG-B/reuse-conditions', conditionBody(second.id), 'packaging_editor')).status, 201);
+  assert.equal(codeOf(await post('/v2/packaging/PKG-B/reuse-conditions', conditionBody(first.id), 'packaging_editor')), 'EVIDENCE_REPLACED');
+  assert.equal((await post('/v2/packaging/PKG-B/reuse-conditions', conditionBody(second.id), 'packaging_editor')).status, 201);
   // A document of another kind is not a version of it.
-  const other = await deliver('/v1/packaging/PKG-B/documents', { kind: 'ANOTHER_KIND' });
+  const other = await deliver('/v2/packaging/PKG-B/documents', { kind: 'ANOTHER_KIND' });
   assert.equal(other.version, 1);
 });
 
 test('expiry: a document that has expired is refused for citing', async () => {
-  const expired = await deliver('/v1/packaging/PKG-B/documents', { kind: 'SHORT_LIVED', expiresAt: new Date(Date.now() + 1500).toISOString() });
+  const expired = await deliver('/v2/packaging/PKG-B/documents', { kind: 'SHORT_LIVED', expiresAt: new Date(Date.now() + 1500).toISOString() });
   await new Promise((done) => setTimeout(done, 1800));
-  assert.equal(codeOf(await post('/v1/packaging/PKG-B/reuse-conditions', conditionBody(expired.id), 'packaging_editor')) ?? 'x', 'EVIDENCE_EXPIRED');
+  assert.equal(codeOf(await post('/v2/packaging/PKG-B/reuse-conditions', conditionBody(expired.id), 'packaging_editor')) ?? 'x', 'EVIDENCE_EXPIRED');
 });
 
 test('who may deliver: a supplier account does not, an unknown subject and a bad kind are refused, a file of the wrong type is refused', async () => {
-  assert.equal((await upload('/v1/packaging/PKG-A/documents', { token: supplierToken })).status, 404, 'a supplier account has no such route');
-  assert.equal((await upload(`/v1/economic-operators/${operators.unbridged}/documents`, { token: supplierToken })).status, 404);
-  assert.equal((await upload('/v1/packaging/PKG-NONE/documents')).status, 404);
-  assert.equal((await upload(`/v1/economic-operators/${randomUUID()}/documents`)).status, 404);
-  assert.equal(codeOf(await upload('/v1/packaging/PKG-A/documents', { kind: 'lower case' })), 'DOCUMENT_KIND_INVALID');
-  assert.equal(codeOf(await upload('/v1/packaging/PKG-A/documents', { kind: 'AB' })), 'DOCUMENT_KIND_INVALID');
-  assert.equal(codeOf(await upload('/v1/packaging/PKG-A/documents', { content: 'MZ not a pdf', name: 'document.pdf' })), 'EVIDENCE_MIME_MISMATCH');
-  assert.equal((await upload('/v1/packaging/PKG-A/documents', { as: 'read_only_auditor' })).status, 404, 'a role without evidence:upload');
+  assert.equal((await upload('/v2/packaging/PKG-A/documents', { token: supplierToken })).status, 404, 'a supplier account has no such route');
+  assert.equal((await upload(`/v2/economic-operators/${operators.unbridged}/documents`, { token: supplierToken })).status, 404);
+  assert.equal((await upload('/v2/packaging/PKG-NONE/documents')).status, 404);
+  assert.equal((await upload(`/v2/economic-operators/${randomUUID()}/documents`)).status, 404);
+  assert.equal(codeOf(await upload('/v2/packaging/PKG-A/documents', { kind: 'lower case' })), 'DOCUMENT_KIND_INVALID');
+  assert.equal(codeOf(await upload('/v2/packaging/PKG-A/documents', { kind: 'AB' })), 'DOCUMENT_KIND_INVALID');
+  assert.equal(codeOf(await upload('/v2/packaging/PKG-A/documents', { content: 'MZ not a pdf', name: 'document.pdf' })), 'EVIDENCE_MIME_MISMATCH');
+  assert.equal((await upload('/v2/packaging/PKG-A/documents', { as: 'read_only_auditor' })).status, 404, 'a role without evidence:upload');
 });
 
 test('a supplier account does not see a direct document; staff do', async () => {
-  const delivered = await deliver('/v1/packaging/PKG-A/documents', { kind: 'STAFF_ONLY_PROOF' });
-  const asSupplier = (await call('/v1/evidence?limit=200', { token: supplierToken })).body.items;
+  const delivered = await deliver('/v2/packaging/PKG-A/documents', { kind: 'STAFF_ONLY_PROOF' });
+  const asSupplier = (await call('/v2/evidence?limit=200', { token: supplierToken })).body.items;
   assert.ok(!asSupplier.some((item) => item.id === delivered.id));
-  assert.equal((await fetch(`${baseUrl}/v1/evidence/${delivered.id}/download`, { headers: { authorization: `Bearer ${supplierToken}` } })).status, 404);
-  const asStaff = (await call('/v1/evidence?limit=200')).body.items.find((item) => item.id === delivered.id);
+  assert.equal((await fetch(`${baseUrl}/v2/evidence/${delivered.id}/download`, { headers: { authorization: `Bearer ${supplierToken}` } })).status, 404);
+  const asStaff = (await call('/v2/evidence?limit=200')).body.items.find((item) => item.id === delivered.id);
   assert.ok(asStaff && asStaff.packaging_id === 'PKG-A' && asStaff.document_kind === 'STAFF_ONLY_PROOF' && asStaff.supplier_id === null);
 });
 
@@ -210,7 +211,7 @@ test('a direct document does not answer the required evidence of a rule: only a 
     await admin('INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,$5,$6,$7)', [tenantId, randomUUID(), 'PKG-A', 'SUP-1', 'REQUIRED_TYPE', rule.rule_id, rule.version]);
   }
   const wanted = (await admin(`SELECT id, packaging_id, supplier_id, evidence_type FROM evidence_requirements WHERE status <> 'superseded' ORDER BY id LIMIT 1`)).rows[0];
-  await deliver(`/v1/packaging/${wanted.packaging_id}/documents`, { kind: wanted.evidence_type.replace(/[^A-Z0-9_]/gu, '_').toUpperCase().padEnd(3, 'X') });
+  await deliver(`/v2/packaging/${wanted.packaging_id}/documents`, { kind: wanted.evidence_type.replace(/[^A-Z0-9_]/gu, '_').toUpperCase().padEnd(3, 'X') });
   const bound = (await admin('SELECT count(*)::int AS n FROM evidence_files WHERE requirement_id = $1', [wanted.id])).rows[0].n;
   assert.equal(bound, 0, 'the requirement has no file of its own: the direct document is bound to no requirement');
   // The reader the assessment uses for a requirement sees nothing under it.
@@ -237,17 +238,17 @@ test('every register with an evidenceId has a subject for which a document can b
 
 test('R2b-05: an expiry that is not a date is refused with 400 naming the field, not a 500; a good date and a date-time pass', async () => {
   for (const bad of ['2026-02-30', '0000-01-01', '2026-13-01', 'not-a-date', '2027-13-45', '31/12/2027', '2027-02-30T25:00:00Z']) {
-    const refused = await upload('/v1/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: bad });
+    const refused = await upload('/v2/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: bad });
     assert.equal(refused.status, 400, `${bad}: ${JSON.stringify(refused.body)}`);
     assert.equal(codeOf(refused), 'EVIDENCE_EXPIRES_AT_INVALID');
     assert.match(JSON.stringify(refused.body), /expiresAt/u);
   }
-  assert.equal((await upload('/v1/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: '2099-06-30' })).status, 202);
-  assert.equal((await upload('/v1/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: '2099-06-30T12:00:00Z' })).status, 202);
+  assert.equal((await upload('/v2/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: '2099-06-30' })).status, 202);
+  assert.equal((await upload('/v2/packaging/PKG-A/documents', { kind: 'EXPIRY_PROBE', expiresAt: '2099-06-30T12:00:00Z' })).status, 202);
 });
 
 test('R2b-06: uploads at the same moment get distinct, consecutive versions', async () => {
-  const results = await Promise.all(Array.from({ length: 6 }, () => upload('/v1/packaging/PKG-B/documents', { kind: 'PARALLEL_KIND' })));
+  const results = await Promise.all(Array.from({ length: 6 }, () => upload('/v2/packaging/PKG-B/documents', { kind: 'PARALLEL_KIND' })));
   assert.deepEqual(results.map((r) => r.status), Array(6).fill(202), JSON.stringify(results.map((r) => r.body)));
   assert.deepEqual(results.map((r) => r.body.version).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
 });

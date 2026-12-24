@@ -1,9 +1,9 @@
 {
   "schemaVersion": "ppwr-obligations-2",
   "regulation": "Regulation (EU) 2025/40 on packaging and packaging waste",
-  "measuredOn": "2026-12-22",
-  "measuredAtCommit": "0202f98",
-  "measuredTreeNote": "Statuses derived from a clean export of commit 0202f98 (rule package 2026.12.1, 2026.12.12), not from a working tree. The gate re-measures on every run; this note records what the stated statuses were derived from.",
+  "measuredOn": "2026-12-23",
+  "measuredAtCommit": "c61626a",
+  "measuredTreeNote": "Statuses re-measured on 2026-12-23 on the working tree on top of commit c61626a, after the rules about a packaging on a market (Articles 25, 9(1), 26(1)) and about a plant in a year (Article 7(1) and 7(2)) were added. The gate re-measures on every run; this note records what the stated statuses were derived from.",
   "actStatusAsOf": "2026-12-22",
   "expectedCounts": {
     "obligations": 121,
@@ -276,38 +276,8 @@
       "statusNote": "Not binding: the document states that it does not replace, add to or amend the Regulation. No rule takes a threshold from it."
     }
   ],
-  "rulePlacement": [
-    {
-      "ruleId": "DEMO-RECYCLED-CONSISTENCY",
-      "article": 7,
-      "paragraphs": [
-        "1"
-      ],
-      "reason": "A demonstration rule that cites Article 7 without a paragraph. It compares the declared recycled share with the bill of materials, which is the input of Article 7(1)."
-    },
-    {
-      "ruleId": "DEMO-EMPTY-SPACE",
-      "article": 24,
-      "paragraphs": [
-        "1"
-      ],
-      "reason": "A demonstration rule that cites Article 24 without a paragraph. It carries the 50 % of Article 24(1)."
-    },
-    {
-      "ruleId": "DEMO-CONTAINMENT",
-      "article": 24,
-      "paragraphs": [
-        "1"
-      ],
-      "reason": "A demonstration rule that cites Article 24 without a paragraph. It checks that the content fits the packaging, a consistency condition of the empty space ratio of Article 24(1)."
-    }
-  ],
-  "rulesOutsideRegister": [
-    {
-      "ruleId": "DEMO-MASS-BALANCE",
-      "reason": "A data-quality rule of the demonstration package: the mass of the components has to add up to the mass of the packaging. It cites Article 15 as context and implements no provision of the Regulation."
-    }
-  ],
+  "rulePlacement": [],
+  "rulesOutsideRegister": [],
   "retiredIds": [
     {
       "id": "PPWR-OBL-01",
@@ -650,8 +620,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/substances-assessments",
-          "/v1/packaging/:id/substances-assessments/:assessmentId/items"
+          "/v2/packaging/:id/substances-assessments",
+          "/v2/packaging/:id/substances-assessments/:assessmentId/items"
         ],
         "uiRegisters": [
           "substances-assessments",
@@ -747,9 +717,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/heavy-metal-results",
-          "/v1/packaging/:id/substance-facts",
-          "/v1/packaging/:id/heavy-metal-derogation-facts"
+          "/v2/packaging/:id/heavy-metal-results",
+          "/v2/packaging/:id/substance-facts",
+          "/v2/packaging/:id/heavy-metal-derogation-facts"
         ],
         "uiRegisters": [
           "heavy-metals",
@@ -825,8 +795,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/pfas-results",
-          "/v1/packaging/:id/substance-facts"
+          "/v2/packaging/:id/pfas-results",
+          "/v2/packaging/:id/substance-facts"
         ],
         "uiRegisters": [
           "pfas",
@@ -918,8 +888,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements",
-          "/v1/packaging/:id/pfas-results"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/pfas-results"
         ],
         "uiRegisters": [
           "statements",
@@ -994,8 +964,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements",
-          "/v1/packaging/:id/technical-documentation"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/technical-documentation"
         ],
         "uiRegisters": [
           "statements",
@@ -1066,7 +1036,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -1242,7 +1212,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/innovative-notification"
+          "/v2/packaging/:id/innovative-notification"
         ],
         "uiRegisters": [
           "innovative-notification"
@@ -1316,10 +1286,8 @@
       "thresholdInText": "Article 7(1): \"(a) 30 % for contact-sensitive packaging [...] made from polyethylene terephthalate (PET) as the major component; (b) 10 % for contact-sensitive packaging made from plastic materials other than PET [...]; (c) 30 % for single-use plastic beverage bottles; (d) 35 % for plastic packaging other than those referred to in points (a), (b) and (c)\".",
       "status": "AWAITING_ACT",
       "rationale": "The four percentages are in the text; the method of calculation and verification, and through it the date of application, are fixed by the implementing act of Article 7(8), which is not adopted.",
-      "productDoes": "Records recycled content per component and packaging, the polymer, contact sensitivity and the beverage-bottle fact, derives the category and the share from the bill of materials, and compares with the percentage of the category as a draft. The result is per packaging, not the average per plant and year that the text sets.",
-      "gaps": [
-        "The average per manufacturing plant and year is not computed; the rules judge one packaging."
-      ],
+      "productDoes": "Records recycled content per component and packaging, the polymer, contact sensitivity and the beverage-bottle fact, and the production of each packaging per manufacturing plant and calendar year. Computes, per plant and year, the average recycled share of each of the four categories (a working calculation, not the method of the implementing act of Article 7(8)) and compares the lowest with the percentage of the category as a draft. The finding is about the plant in the year, found once; it is UNKNOWN while no implementing act is recorded, while the average cannot be computed, or for a packaging that is assigned to no plant and year.",
+      "gaps": [],
       "limits": [
         "The rule is a draft without legal review."
       ],
@@ -1359,8 +1327,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/beverage-bottle-fact",
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/beverage-bottle-fact",
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "beverage-bottle-fact",
@@ -1370,8 +1338,7 @@
           "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
           "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
           "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
-          "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC",
-          "DEMO-RECYCLED-CONSISTENCY"
+          "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC"
         ],
         "computedInputs": [
           "recycledShareDeviation"
@@ -1403,12 +1370,36 @@
             ]
           },
           {
-            "file": "packages/rule-packages/test/shipped-example.test.mjs",
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
             "mentions": [
-              "DEMO-RECYCLED-CONSISTENCY"
+              "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC"
             ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET": "plant_year",
+        "PPWR-ART7-1-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER": "plant_year",
+        "PPWR-ART7-1-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE": "plant_year",
+        "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC": "plant_year"
       }
     },
     {
@@ -1436,7 +1427,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The same method of calculation governs the 2040 shares, which wait for the implementing act of Article 7(8).",
-      "productDoes": "Records the same data as for Article 7(1) and the average per manufacturing plant and calendar year of the recorded production. Four draft rules compare that average with the percentage of the category; the result is UNKNOWN while the average or the act is missing.",
+      "productDoes": "Records the same data as for Article 7(1) and computes the average per manufacturing plant and calendar year of the recorded production. Four draft rules compare the lowest average of the plant in the year with the percentage of the category; the finding is about the plant in the year, and the result is UNKNOWN while the average or the act is missing.",
       "gaps": [],
       "limits": [
         "The rules are drafts without legal review; the percentages are the ones in the text of paragraph 2, and the method waits for the act."
@@ -1454,9 +1445,40 @@
         ],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC"
+            ]
+          }
+        ]
       },
-      "thresholdInText": "Article 7(2): \"(a) 50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 65 % for single-use plastic beverage bottles; (d) 65 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph\"."
+      "thresholdInText": "Article 7(2): \"(a) 50 % for contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles; (b) 25 % for contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles; (c) 65 % for single-use plastic beverage bottles; (d) 65 % for plastic packaging other than those referred to in points (a), (b) and (c) of this paragraph\".",
+      "ruleSubjects": {
+        "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET": "plant_year",
+        "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER": "plant_year",
+        "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE": "plant_year",
+        "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC": "plant_year"
+      }
     },
     {
       "id": "PPWR-A07-3",
@@ -1547,7 +1569,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -1633,7 +1655,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The formats and the date are in the text; the criterion is \"the standard for composting\", and no harmonised standard exists under this Regulation.",
-      "productDoes": "Records which packaging is one of the formats of paragraph 1 and the statements about industrial and home composting. Two draft rules read those records; the standard they refer to does not exist, so no result is a verdict of conformity.",
+      "productDoes": "Records which packaging is one of the formats of paragraph 1 and the statements about industrial and home composting. Two draft rules read those records: the industrial one about the packaging, the home composting one about the packaging in each Member State that requires it; the standard they refer to does not exist, so no result is a verdict of conformity.",
       "gaps": [],
       "limits": [],
       "noRuleReason": null,
@@ -1647,7 +1669,17 @@
         ],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART9-1-HOME-COMPOSTABLE"
+            ]
+          }
+        ]
+      },
+      "ruleSubjects": {
+        "PPWR-ART9-1-HOME-COMPOSTABLE": "packaging_market"
       }
     },
     {
@@ -1790,9 +1822,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/minimisation-assessments",
-          "/v1/packaging/:id/minimisation-criteria",
-          "/v1/packaging/:id/minimisation"
+          "/v2/packaging/:id/minimisation-assessments",
+          "/v2/packaging/:id/minimisation-criteria",
+          "/v2/packaging/:id/minimisation"
         ],
         "uiRegisters": [
           "minimisation-assessments",
@@ -1868,8 +1900,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/minimisation-assessments",
-          "/v1/packaging/:id/minimisation"
+          "/v2/packaging/:id/minimisation-assessments",
+          "/v2/packaging/:id/minimisation"
         ],
         "uiRegisters": [
           "minimisation-assessments",
@@ -1950,8 +1982,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/minimisation-assessments",
-          "/v1/packaging/:id/minimisation-criteria"
+          "/v2/packaging/:id/minimisation-assessments",
+          "/v2/packaging/:id/minimisation-criteria"
         ],
         "uiRegisters": [
           "minimisation-assessments",
@@ -2031,8 +2063,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/reuse-conditions",
-          "/v1/packaging/:id/reuse-declarations"
+          "/v2/packaging/:id/reuse-conditions",
+          "/v2/packaging/:id/reuse-declarations"
         ],
         "uiRegisters": [
           "reuse-conditions",
@@ -2093,7 +2125,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/reuse-conditions"
+          "/v2/packaging/:id/reuse-conditions"
         ],
         "uiRegisters": [
           "reuse-conditions"
@@ -2258,7 +2290,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -2448,7 +2480,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -2514,8 +2546,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/environmental-claims",
-          "/v1/packaging/:id/claims-reviews"
+          "/v2/packaging/:id/environmental-claims",
+          "/v2/packaging/:id/claims-reviews"
         ],
         "uiRegisters": [
           "claims",
@@ -2584,8 +2616,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/environmental-claims",
-          "/v1/packaging/:id/claims-reviews"
+          "/v2/packaging/:id/environmental-claims",
+          "/v2/packaging/:id/claims-reviews"
         ],
         "uiRegisters": [
           "claims",
@@ -2647,7 +2679,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/environmental-claims"
+          "/v2/packaging/:id/environmental-claims"
         ],
         "uiRegisters": [
           "claims"
@@ -2770,10 +2802,10 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/technical-documentation",
-          "/v1/packaging/:id/declaration-of-conformity",
-          "/v1/packaging/:id/declaration-of-conformity/signatures",
-          "/v1/packaging/:id/annex-vii-exclusions"
+          "/v2/packaging/:id/technical-documentation",
+          "/v2/packaging/:id/declaration-of-conformity",
+          "/v2/packaging/:id/declaration-of-conformity/signatures",
+          "/v2/packaging/:id/annex-vii-exclusions"
         ],
         "uiRegisters": [
           "technical-documentation",
@@ -2860,7 +2892,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/technical-documentation"
+          "/v2/packaging/:id/technical-documentation"
         ],
         "uiRegisters": [
           "technical-documentation"
@@ -2921,7 +2953,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/change-log"
+          "/v2/packaging/:id/change-log"
         ],
         "uiRegisters": [
           "change-log"
@@ -2980,7 +3012,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/identification"
+          "/v2/packaging/:id/identification"
         ],
         "uiRegisters": [
           "identification"
@@ -3061,9 +3093,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/operators",
-          "/v1/economic-operators",
-          "/v1/economic-operators/:id/contact-point"
+          "/v2/packaging/:id/operators",
+          "/v2/economic-operators",
+          "/v2/economic-operators/:id/contact-point"
         ],
         "uiRegisters": [
           "packaging-operators",
@@ -3125,7 +3157,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -3198,8 +3230,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures",
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/corrective-measures",
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "corrective-measures",
@@ -3269,8 +3301,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures/:measureId/notifications",
-          "/v1/packaging/:id/markets"
+          "/v2/packaging/:id/corrective-measures/:measureId/notifications",
+          "/v2/packaging/:id/markets"
         ],
         "uiRegisters": [
           "measure-notifications",
@@ -3343,8 +3375,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/authority-requests",
-          "/v1/packaging/:id/authority-requests/:requestId/responses"
+          "/v2/packaging/:id/authority-requests",
+          "/v2/packaging/:id/authority-requests/:requestId/responses"
         ],
         "uiRegisters": [
           "authority-requests",
@@ -3432,9 +3464,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/micro-enterprise-statements",
-          "/v1/economic-operators",
-          "/v1/packaging/:id/own-name-arrangements"
+          "/v2/economic-operators/:id/micro-enterprise-statements",
+          "/v2/economic-operators",
+          "/v2/packaging/:id/own-name-arrangements"
         ],
         "uiRegisters": [
           "micro-enterprise-statements",
@@ -3510,9 +3542,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/evidence-requirements",
-          "/v1/suppliers/:supplierId/evidence-requests",
-          "/v1/evidence"
+          "/v2/evidence-requirements",
+          "/v2/suppliers/:supplierId/evidence-requests",
+          "/v2/evidence"
         ],
         "uiRegisters": [
           "suppliers"
@@ -3574,7 +3606,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -3654,9 +3686,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/mandates",
-          "/v1/economic-operators/:id/roles",
-          "/v1/packaging/:id/statements"
+          "/v2/economic-operators/:id/mandates",
+          "/v2/economic-operators/:id/roles",
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "operator-mandates",
@@ -3733,8 +3765,24 @@
             "mentions": [
               "PPWR-ART17-2E-REPRESENTATIVE-TERMINATES-MANDATE"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART17-MANDATE-CURRENT"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART17-MANDATE-SCOPE-LAWFUL"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-ART17-MANDATE-CURRENT": "operator",
+        "PPWR-ART17-MANDATE-SCOPE-LAWFUL": "operator"
       }
     },
     {
@@ -3788,8 +3836,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/authority-requests",
-          "/v1/packaging/:id/authority-requests/:requestId/responses"
+          "/v2/packaging/:id/authority-requests",
+          "/v2/packaging/:id/authority-requests/:requestId/responses"
         ],
         "uiRegisters": [
           "authority-requests",
@@ -3865,8 +3913,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/operator-verifications",
-          "/v1/packaging/:id/operators"
+          "/v2/packaging/:id/operator-verifications",
+          "/v2/packaging/:id/operators"
         ],
         "uiRegisters": [
           "operator-verifications",
@@ -3927,7 +3975,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -4001,8 +4049,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/operators",
-          "/v1/economic-operators"
+          "/v2/packaging/:id/operators",
+          "/v2/economic-operators"
         ],
         "uiRegisters": [
           "packaging-operators",
@@ -4063,7 +4111,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -4169,8 +4217,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures",
-          "/v1/packaging/:id/corrective-measures/:measureId/notifications"
+          "/v2/packaging/:id/corrective-measures",
+          "/v2/packaging/:id/corrective-measures/:measureId/notifications"
         ],
         "uiRegisters": [
           "corrective-measures",
@@ -4262,8 +4310,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/declaration-of-conformity",
-          "/v1/packaging/:id/importer-retention-records"
+          "/v2/packaging/:id/declaration-of-conformity",
+          "/v2/packaging/:id/importer-retention-records"
         ],
         "uiRegisters": [
           "declaration",
@@ -4341,8 +4389,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/authority-requests",
-          "/v1/packaging/:id/authority-requests/:requestId/responses"
+          "/v2/packaging/:id/authority-requests",
+          "/v2/packaging/:id/authority-requests/:requestId/responses"
         ],
         "uiRegisters": [
           "authority-requests",
@@ -4453,8 +4501,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/operator-verifications",
-          "/v1/packaging/:id/operators"
+          "/v2/packaging/:id/operator-verifications",
+          "/v2/packaging/:id/operators"
         ],
         "uiRegisters": [
           "operator-verifications",
@@ -4515,7 +4563,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -4656,8 +4704,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures",
-          "/v1/packaging/:id/corrective-measures/:measureId/notifications"
+          "/v2/packaging/:id/corrective-measures",
+          "/v2/packaging/:id/corrective-measures/:measureId/notifications"
         ],
         "uiRegisters": [
           "corrective-measures",
@@ -4743,8 +4791,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/authority-requests",
-          "/v1/packaging/:id/authority-requests/:requestId/responses"
+          "/v2/packaging/:id/authority-requests",
+          "/v2/packaging/:id/authority-requests/:requestId/responses"
         ],
         "uiRegisters": [
           "authority-requests",
@@ -4860,9 +4908,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/deemed-manufacturer-facts",
-          "/v1/economic-operators/:id/micro-enterprise-statements",
-          "/v1/packaging/:id/operators"
+          "/v2/packaging/:id/deemed-manufacturer-facts",
+          "/v2/economic-operators/:id/micro-enterprise-statements",
+          "/v2/packaging/:id/operators"
         ],
         "uiRegisters": [
           "deemed-manufacturer-facts",
@@ -4945,9 +4993,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/chain-of-custody",
-          "/v1/economic-operators",
-          "/v1/packaging/:id/recipient-completeness-statements"
+          "/v2/packaging/:id/chain-of-custody",
+          "/v2/economic-operators",
+          "/v2/packaging/:id/recipient-completeness-statements"
         ],
         "uiRegisters": [
           "chain-of-custody",
@@ -5023,7 +5071,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/chain-of-custody"
+          "/v2/packaging/:id/chain-of-custody"
         ],
         "uiRegisters": [
           "chain-of-custody"
@@ -5149,15 +5197,13 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
         ],
         "ruleIds": [
-          "PPWR-K1-A24-1-EMPTY-SPACE",
-          "DEMO-EMPTY-SPACE",
-          "DEMO-CONTAINMENT"
+          "PPWR-K1-A24-1-EMPTY-SPACE"
         ],
         "computedInputs": [
           "containmentRatio"
@@ -5168,18 +5214,6 @@
             "file": "packages/rule-packages/test/k1-package.test.mjs",
             "mentions": [
               "PPWR-K1-A24-1-EMPTY-SPACE"
-            ]
-          },
-          {
-            "file": "packages/rule-packages/test/shipped-example.test.mjs",
-            "mentions": [
-              "DEMO-EMPTY-SPACE"
-            ]
-          },
-          {
-            "file": "packages/rule-packages/test/shipped-example.test.mjs",
-            "mentions": [
-              "DEMO-CONTAINMENT"
             ]
           }
         ]
@@ -5226,7 +5260,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -5273,7 +5307,7 @@
       ],
       "status": "COVERED",
       "rationale": "The six formats of Annex V are in the text; the Commission guidelines of Article 25(6) explain and do not condition the ban.",
-      "productDoes": "Records the format class of a packaging (six rows of Annex V or not listed) and the national derogations per market, and counts the markets where a prohibited format has no exemption.",
+      "productDoes": "Records the format class of a packaging (six rows of Annex V or not listed) and the national derogations per market, and judges the packaging in each Member State where it is on the market: a derogation of one State covers that State only.",
       "gaps": [],
       "limits": [
         "The rule is a draft without legal review."
@@ -5311,9 +5345,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/format-classifications",
-          "/v1/packaging/:id/format-derogations",
-          "/v1/packaging/:id/markets"
+          "/v2/packaging/:id/format-classifications",
+          "/v2/packaging/:id/format-derogations",
+          "/v2/packaging/:id/markets"
         ],
         "uiRegisters": [
           "format-classifications",
@@ -5331,8 +5365,17 @@
             "mentions": [
               "PPWR-ART25-PROHIBITED-FORMATS"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART25-PROHIBITED-FORMATS"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-ART25-PROHIBITED-FORMATS": "packaging_market"
       }
     },
     {
@@ -5355,7 +5398,7 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "The duty applies from 12 August 2026 and depends on no act. Version 1 had no entry for Articles 26 and 27.",
-      "productDoes": "Records, per re-use system and Member State, whether an existing system is used and whether there is a collection incentive, and counts the markets of a reusable packaging without one.",
+      "productDoes": "Records, per re-use system and Member State, whether an existing system is used and whether there is a collection incentive, and judges a reusable packaging in each Member State where it is on the market.",
       "gaps": [],
       "limits": [
         "The rule is a draft without legal review."
@@ -5391,10 +5434,10 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems",
-          "/v1/reuse-systems/:systemId/markets",
-          "/v1/packaging/:id/reuse-system-obligations",
-          "/v1/packaging/:id/reuse-declarations"
+          "/v2/reuse-systems",
+          "/v2/reuse-systems/:systemId/markets",
+          "/v2/packaging/:id/reuse-system-obligations",
+          "/v2/packaging/:id/reuse-declarations"
         ],
         "uiRegisters": [
           "reuse-systems",
@@ -5413,8 +5456,17 @@
             "mentions": [
               "PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-ART26-1-REUSE-SYSTEM-INCENTIVE": "packaging_market"
       }
     },
     {
@@ -5458,8 +5510,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems/:systemId/confirmations",
-          "/v1/packaging/:id/reuse-system-obligations"
+          "/v2/reuse-systems/:systemId/confirmations",
+          "/v2/packaging/:id/reuse-system-obligations"
         ],
         "uiRegisters": [
           "reuse-system-confirmations",
@@ -5540,10 +5592,10 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems/:systemId/requirements",
-          "/v1/reuse-systems/:systemId/facts",
-          "/v1/reuse-systems/:systemId/annex-vi-points",
-          "/v1/packaging/:id/reuse-system-obligations"
+          "/v2/reuse-systems/:systemId/requirements",
+          "/v2/reuse-systems/:systemId/facts",
+          "/v2/reuse-systems/:systemId/annex-vi-points",
+          "/v2/packaging/:id/reuse-system-obligations"
         ],
         "uiRegisters": [
           "reuse-system-requirements",
@@ -5605,8 +5657,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems/:systemId/requirements",
-          "/v1/reuse-systems/:systemId/annex-vi-points"
+          "/v2/reuse-systems/:systemId/requirements",
+          "/v2/reuse-systems/:systemId/annex-vi-points"
         ],
         "uiRegisters": [
           "reuse-system-requirements",
@@ -5675,8 +5727,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems/:systemId/requirements",
-          "/v1/reuse-systems"
+          "/v2/reuse-systems/:systemId/requirements",
+          "/v2/reuse-systems"
         ],
         "uiRegisters": [
           "reuse-system-requirements",
@@ -5750,9 +5802,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -5827,9 +5879,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -5904,9 +5956,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -5982,9 +6034,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6053,8 +6105,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/transport-classifications",
-          "/v1/packaging/:id/reuse-targets"
+          "/v2/packaging/:id/transport-classifications",
+          "/v2/packaging/:id/reuse-targets"
         ],
         "uiRegisters": [
           "transport-classifications",
@@ -6125,8 +6177,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/transport-classifications",
-          "/v1/packaging/:id/reuse-targets"
+          "/v2/packaging/:id/transport-classifications",
+          "/v2/packaging/:id/reuse-targets"
         ],
         "uiRegisters": [
           "transport-classifications",
@@ -6205,8 +6257,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/transport-classifications",
-          "/v1/packaging/:id/reuse-targets"
+          "/v2/packaging/:id/transport-classifications",
+          "/v2/packaging/:id/reuse-targets"
         ],
         "uiRegisters": [
           "transport-classifications",
@@ -6560,9 +6612,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6637,9 +6689,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6716,9 +6768,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6795,9 +6847,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6874,9 +6926,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -6954,9 +7006,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/distribution-sites",
-          "/v1/economic-operators/:id/site-duty-statements",
-          "/v1/economic-operators/:id/site-duty-results"
+          "/v2/economic-operators/:id/distribution-sites",
+          "/v2/economic-operators/:id/site-duty-statements",
+          "/v2/economic-operators/:id/site-duty-results"
         ],
         "uiRegisters": [
           "distribution-sites",
@@ -7016,7 +7068,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -7104,10 +7156,10 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements",
-          "/v1/packaging/:id/declaration-of-conformity",
-          "/v1/packaging/:id/declaration-of-conformity/signatures",
-          "/v1/packaging/:id/change-log"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/declaration-of-conformity",
+          "/v2/packaging/:id/declaration-of-conformity/signatures",
+          "/v2/packaging/:id/change-log"
         ],
         "uiRegisters": [
           "statements",
@@ -7203,10 +7255,10 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-status",
-          "/v1/packaging/:id/epr-references",
-          "/v1/packaging/:id/markets",
-          "/v1/packaging/:id/epr-rule-inputs"
+          "/v2/economic-operators/:id/epr-status",
+          "/v2/packaging/:id/epr-references",
+          "/v2/packaging/:id/markets",
+          "/v2/packaging/:id/epr-rule-inputs"
         ],
         "uiRegisters": [
           "epr-status",
@@ -7226,8 +7278,24 @@
             "mentions": [
               "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-2-APPLICATION-FILED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED": "operator_market",
+        "PPWR-EPR-A44-2-APPLICATION-FILED": "operator_market"
       }
     },
     {
@@ -7274,7 +7342,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-status"
@@ -7284,7 +7352,17 @@
         ],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY"
+            ]
+          }
+        ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY": "operator_market"
       }
     },
     {
@@ -7343,7 +7421,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-status"
@@ -7353,7 +7431,17 @@
         ],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED"
+            ]
+          }
+        ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED": "operator_market"
       }
     },
     {
@@ -7411,9 +7499,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/market-quantities",
-          "/v1/packaging/:id/epr-categories",
-          "/v1/epr/annual-statement"
+          "/v2/packaging/:id/market-quantities",
+          "/v2/packaging/:id/epr-categories",
+          "/v2/epr/annual-statement"
         ],
         "uiRegisters": [
           "market-quantities",
@@ -7433,8 +7521,17 @@
             "mentions": [
               "computeAnnualStatement"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED": "operator_market_year"
       }
     },
     {
@@ -7481,8 +7578,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/market-quantities",
-          "/v1/epr/annual-statement"
+          "/v2/packaging/:id/market-quantities",
+          "/v2/epr/annual-statement"
         ],
         "uiRegisters": [
           "market-quantities",
@@ -7590,8 +7687,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/registration-change-notifications",
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/registration-change-notifications",
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-change-notifications",
@@ -7608,8 +7705,17 @@
             "mentions": [
               "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED": "operator_market"
       }
     },
     {
@@ -7734,9 +7840,9 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-mandates",
-          "/v1/economic-operators/:id/epr-status",
-          "/v1/packaging/:id/epr-rule-inputs"
+          "/v2/economic-operators/:id/epr-mandates",
+          "/v2/economic-operators/:id/epr-status",
+          "/v2/packaging/:id/epr-rule-inputs"
         ],
         "uiRegisters": [
           "epr-mandates",
@@ -7754,8 +7860,17 @@
             "mentions": [
               "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED": "operator_market"
       }
     },
     {
@@ -7835,7 +7950,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-data-transfers"
+          "/v2/economic-operators/:id/epr-data-transfers"
         ],
         "uiRegisters": [
           "epr-data-transfers"
@@ -8044,8 +8159,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-authorisations",
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-authorisations",
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-status",
@@ -8062,8 +8177,17 @@
             "mentions": [
               "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR": "operator_market"
       }
     },
     {
@@ -8109,7 +8233,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-authorisation-changes"
+          "/v2/economic-operators/:id/epr-authorisation-changes"
         ],
         "uiRegisters": [
           "epr-authorisation-changes"
@@ -8125,8 +8249,17 @@
             "mentions": [
               "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED": "operator_market"
       }
     },
     {
@@ -8209,8 +8342,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-end-user-information",
-          "/v1/packaging/:id/epr-rule-inputs"
+          "/v2/economic-operators/:id/epr-end-user-information",
+          "/v2/packaging/:id/epr-rule-inputs"
         ],
         "uiRegisters": [
           "epr-end-user-information",
@@ -8227,8 +8360,17 @@
             "mentions": [
               "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED"
             ]
+          },
+          {
+            "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
+            "mentions": [
+              "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED"
+            ]
           }
         ]
+      },
+      "ruleSubjects": {
+        "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED": "operator_market"
       }
     },
     {
@@ -8293,8 +8435,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-end-user-information",
-          "/v1/packaging/:id/statements"
+          "/v2/economic-operators/:id/epr-end-user-information",
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "epr-end-user-information",
@@ -8411,7 +8553,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures"
+          "/v2/packaging/:id/corrective-measures"
         ],
         "uiRegisters": [
           "corrective-measures"
@@ -8480,7 +8622,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/corrective-measures"
+          "/v2/packaging/:id/corrective-measures"
         ],
         "uiRegisters": [
           "corrective-measures"
@@ -8532,7 +8674,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-status"
@@ -8600,7 +8742,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -8648,7 +8790,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/heavy-metal-derogation-facts"
+          "/v2/packaging/:id/heavy-metal-derogation-facts"
         ],
         "uiRegisters": [
           "heavy-metal-derogation-facts"
@@ -8694,7 +8836,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -8733,7 +8875,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -8772,7 +8914,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -8843,8 +8985,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems",
-          "/v1/reuse-systems/:systemId/facts"
+          "/v2/reuse-systems",
+          "/v2/reuse-systems/:systemId/facts"
         ],
         "uiRegisters": [
           "reuse-systems",
@@ -8886,7 +9028,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/epr-references"
+          "/v2/packaging/:id/epr-references"
         ],
         "uiRegisters": [
           "epr-references"
@@ -8957,7 +9099,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -9075,7 +9217,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -9121,7 +9263,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -9172,7 +9314,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/mandates"
+          "/v2/economic-operators/:id/mandates"
         ],
         "uiRegisters": [
           "operator-mandates"
@@ -9290,7 +9432,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts"
         ],
         "uiRegisters": [
           "exemption-facts"
@@ -9338,7 +9480,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/format-derogations"
+          "/v2/packaging/:id/format-derogations"
         ],
         "uiRegisters": [
           "format-derogations"
@@ -9379,7 +9521,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/format-derogations"
+          "/v2/packaging/:id/format-derogations"
         ],
         "uiRegisters": [
           "format-derogations"
@@ -9417,7 +9559,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/reuse-systems"
+          "/v2/reuse-systems"
         ],
         "uiRegisters": [
           "reuse-systems"
@@ -9484,7 +9626,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/transport-classifications"
+          "/v2/packaging/:id/transport-classifications"
         ],
         "uiRegisters": [
           "transport-classifications"
@@ -9534,8 +9676,8 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/micro-enterprise-statements",
-          "/v1/packaging/:id/market-quantities"
+          "/v2/economic-operators/:id/micro-enterprise-statements",
+          "/v2/packaging/:id/market-quantities"
         ],
         "uiRegisters": [
           "micro-enterprise-statements",
@@ -9575,7 +9717,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/micro-enterprise-statements"
+          "/v2/economic-operators/:id/micro-enterprise-statements"
         ],
         "uiRegisters": [
           "micro-enterprise-statements"
@@ -9624,7 +9766,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -9788,7 +9930,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-status"
         ],
         "uiRegisters": [
           "epr-status"
@@ -9829,7 +9971,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/statements"
+          "/v2/packaging/:id/statements"
         ],
         "uiRegisters": [
           "statements"
@@ -9872,7 +10014,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/market-quantities"
+          "/v2/packaging/:id/market-quantities"
         ],
         "uiRegisters": [
           "market-quantities"
@@ -9939,7 +10081,7 @@
           }
         ],
         "apiRoutes": [
-          "/v1/packaging/:id/directive-2019-904-classifications"
+          "/v2/packaging/:id/directive-2019-904-classifications"
         ],
         "uiRegisters": [
           "directive-2019-904"

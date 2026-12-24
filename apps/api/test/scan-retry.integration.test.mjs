@@ -22,10 +22,10 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
 import { VerdictStubScanner, processNextScanJob, scanQueueSnapshot } from '@openppwr/worker';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
+import { loadLegacyDemoCatalogue, makeClient } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -52,7 +52,7 @@ async function upload(identity, requirement, bytes, { filename = 'declaration.pd
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([bytes], { type: mime }), filename);
-  const result = await jsonRequest('/v1/evidence', { method: 'POST', headers: { authorization: `Bearer ${identity.token}` }, body: form });
+  const result = await jsonRequest('/v2/evidence', { method: 'POST', headers: { authorization: `Bearer ${identity.token}` }, body: form });
   assert.equal(result.response.status, 202, `upload failed: ${JSON.stringify(result.body)}`);
   return result.body;
 }
@@ -89,20 +89,18 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
   });
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
-  const imported = await jsonRequest('/v1/imports', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'scan-retry-catalog' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
-  });
-  assert.equal(imported.response.status, 201);
-  const listed = await jsonRequest('/v1/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
+  // The demonstration rule (format 1) reads the legacy columns, which a file of /v2 no longer writes: loadLegacyDemoCatalogue sets them the way a database
+  // upgraded from 1.4.0 carries them, so the requirements of the rule exist (they follow the data).
+  const imported = await loadLegacyDemoCatalogue(makeClient({ baseUrl, tokenOf: (role) => identities[role].token }), database, { key: 'scan-retry-catalog' });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  const listed = await jsonRequest('/v2/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
   requirements = listed.body.items;
   assert.ok(requirements.length >= 5, `need several requirements, got ${requirements.length}`);
   worker = await createVerifiedContext(pool, identities.worker.token);
@@ -237,7 +235,7 @@ test('the infrastructure budget is bounded and ends in the same terminal state',
 
 // 7. No silent drop.
 test('the terminal state is visible in the API, the queue snapshot and the audit chain', async () => {
-  const listed = await jsonRequest('/v1/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const listed = await jsonRequest('/v2/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(listed.response.status, 200);
   assert.ok(listed.body.items.length >= 2, `expected the terminal jobs to be listed, got ${listed.body.items.length}`);
   for (const item of listed.body.items) {
@@ -269,14 +267,14 @@ test('the terminal state is visible in the API, the queue snapshot and the audit
     assert.ok(row.payload.correlationId);
     assert.ok(Object.hasOwn(row.payload, 'attempts') && Object.hasOwn(row.payload, 'infrastructureAttempts'));
   }
-  const verified = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const verified = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(verified.body.valid, true, 'the chain must still verify after the terminal events');
 });
 
 // The listing is an operator surface, not a compliance one.
 test('the scan job listing is denied to roles without the operator permission', async () => {
   for (const role of ['compliance_manager', 'evidence_reviewer', 'read_only_auditor', 'supplier_user', 'evidence_contributor']) {
-    const denied = await jsonRequest('/v1/scan-jobs', { headers: { authorization: `Bearer ${identities[role].token}` } });
+    const denied = await jsonRequest('/v2/scan-jobs', { headers: { authorization: `Bearer ${identities[role].token}` } });
     assert.equal(denied.response.status, 404, `${role} must not read the scanning queue: ${JSON.stringify(denied.body)}`);
     assert.equal(denied.body.error.code, 'RESOURCE_NOT_FOUND');
   }
@@ -284,12 +282,12 @@ test('the scan job listing is denied to roles without the operator permission', 
 
 // 8.
 test('an operator requeue resets both budgets and a non-terminal job cannot be requeued', async () => {
-  const listed = await jsonRequest('/v1/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const listed = await jsonRequest('/v2/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   const target = listed.body.items.find((item) => item.terminalReason === 'content_attempts_exhausted');
   assert.ok(target, 'the content-exhausted job must be present for this test to mean anything');
   assert.equal(target.attempts, 3);
 
-  const requeued = await jsonRequest(`/v1/scan-jobs/${target.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const requeued = await jsonRequest(`/v2/scan-jobs/${target.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(requeued.response.status, 200);
   assert.equal(requeued.body.attempts, 0);
   assert.equal(requeued.body.infrastructureAttempts, 0);
@@ -304,7 +302,7 @@ test('an operator requeue resets both budgets and a non-terminal job cannot be r
 
   // Requeueing it again is refused, because it is no longer terminal. A remedy that silently succeeds
   // against a running job would hide the fact that nothing needed fixing.
-  const again = await jsonRequest(`/v1/scan-jobs/${target.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const again = await jsonRequest(`/v2/scan-jobs/${target.jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(again.response.status, 409);
   assert.equal(again.body.error.code, 'SCAN_JOB_NOT_DEAD');
 
@@ -379,9 +377,9 @@ test('a reclaimed job that exhausts its item budget on an infrastructure failure
   assert.ok(row.terminal_at, 'a terminal row records when');
 
   // And the operator can now both see it and recover it — neither was possible before.
-  const listed = await jsonRequest('/v1/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const listed = await jsonRequest('/v2/scan-jobs?requiresAttention=true', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.ok(listed.body.items.some((entry) => entry.jobId === jobId), 'the terminal job must be visible to an operator');
-  const requeued = await jsonRequest(`/v1/scan-jobs/${jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const requeued = await jsonRequest(`/v2/scan-jobs/${jobId}/requeue`, { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(requeued.response.status, 200);
   assert.equal(requeued.body.attempts, 0);
 });

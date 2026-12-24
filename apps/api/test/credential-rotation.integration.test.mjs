@@ -45,13 +45,13 @@ async function jsonRequest(path, options = {}) {
 
 function rotate(targetRole, asRole) {
   const targetId = typeof targetRole === 'string' && identities[targetRole] ? identities[targetRole].id : targetRole;
-  return jsonRequest(`/v1/identities/${targetId}/rotate-credential`, {
+  return jsonRequest(`/v2/identities/${targetId}/rotate-credential`, {
     method: 'POST',
     headers: { authorization: `Bearer ${live.get(asRole)}` },
   });
 }
 
-const sessionFor = (token) => jsonRequest('/v1/session', { headers: { authorization: `Bearer ${token}` } });
+const sessionFor = (token) => jsonRequest('/v2/session', { headers: { authorization: `Bearer ${token}` } });
 
 const identityRow = async (id) => (await database.admin.query(
   'SELECT tenant_id, role, supplier_id, active, token_expires_at, token_rotated_at FROM identities WHERE id = $1',
@@ -74,7 +74,7 @@ before(async () => {
   const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/rotation-${randomUUID()}` });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -196,11 +196,12 @@ test('rotating does not change role, tenant or supplier scope', async () => {
   assert.equal(session.response.status, 200);
   assert.equal(session.body.role, 'supplier_user');
   assert.equal(session.body.supplierId, 'ACME-SUP-001');
-  assert.deepEqual(session.body.permissions, ['read-own', 'evidence:upload', 'evidence:download-own']);
+  // 2.0.0: a supplier account also answers the questionnaires sent to it (`survey:answer`, apps/api/src/permissions.mjs); nothing else was added.
+  assert.deepEqual(session.body.permissions, ['read-own', 'evidence:upload', 'evidence:download-own', 'survey:answer']);
 });
 
 test('a session derived from the rotated identity is refused afterwards', async () => {
-  const signedIn = await jsonRequest('/v1/login', {
+  const signedIn = await jsonRequest('/v2/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'read-only-auditor@dummymail.example', password: 'demo' }),
@@ -224,15 +225,15 @@ test('rotation refuses an unknown identity, a malformed one and an unauthenticat
   assert.equal(unknown.response.status, 404);
   assert.equal(unknown.body.error.code, 'RESOURCE_NOT_FOUND', 'an unknown target and an unentitled one must be indistinguishable');
 
-  const malformed = await jsonRequest('/v1/identities/not-a-uuid/rotate-credential', {
+  const malformed = await jsonRequest('/v2/identities/not-a-uuid/rotate-credential', {
     method: 'POST', headers: { authorization: `Bearer ${live.get('tenant_admin')}` },
   });
   assert.equal(malformed.response.status, 404, 'a malformed identifier must not reach a query, and must not be distinguishable from an unknown one');
 
-  const anonymous = await jsonRequest(`/v1/identities/${identities.evidence_reviewer.id}/rotate-credential`, { method: 'POST' });
+  const anonymous = await jsonRequest(`/v2/identities/${identities.evidence_reviewer.id}/rotate-credential`, { method: 'POST' });
   assert.equal(anonymous.response.status, 401);
 
-  const expired = await jsonRequest(`/v1/identities/${identities.evidence_reviewer.id}/rotate-credential`, {
+  const expired = await jsonRequest(`/v2/identities/${identities.evidence_reviewer.id}/rotate-credential`, {
     method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` },
   });
   assert.equal(expired.response.status, 401, 'a credential already rotated away cannot authorise a rotation');
@@ -262,7 +263,7 @@ test('every rotation is recorded through the canonical audit path, and the chain
   assert.ok(administrative, 'an administrator rotating somebody else must be recorded as exactly that');
   assert.notEqual(administrative.actor_id, administrative.entity_id);
 
-  const verified = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${live.get('tenant_admin')}` } });
+  const verified = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${live.get('tenant_admin')}` } });
   assert.equal(verified.response.status, 200);
   assert.equal(verified.body.valid, true, 'a rotation that breaks the hash chain is worse than one that is not recorded');
 });

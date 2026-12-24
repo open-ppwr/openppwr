@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 const installer=resolve('scripts/installer/openppwr-installer');
 const compose=await readFile(resolve('deploy/community/docker-compose.yml'),'utf8');
 const source=await readFile(installer,'utf8');
-const requiredCommands=['preflight','install','verify-archive','configure','start','bootstrap','bootstrap-acme','verify','credentials','backup-key','journal-retention','backup','restore','upgrade','rollback','status','uninstall'];
+const requiredCommands=['preflight','install','verify-archive','configure','start','bootstrap','bootstrap-acme','verify','credentials','backup-key','journal-retention','backup','restore','upgrade-check','upgrade','rollback','status','uninstall'];
 for(const command of requiredCommands)assert.match(source,new RegExp(`\\b${command.replace('-','_')}\\b|${command.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`));
 assert.match(source,/only Debian 13 x86_64 is supported/);
 assert.match(source,/data_preserved=true/);
@@ -107,6 +107,9 @@ try{
     // discovers, at the worst possible moment, that recovery is not available.
     assert.ok(keys.includes('OPENPPWR_ROTATION_DATABASE_PASSWORD'),`${profile.name} is missing the credential-rotation principal`);
     assert.ok(keys.includes('OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD'),`${profile.name} is missing the supplier-access principal`);
+    assert.ok(keys.includes('OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD'),`${profile.name} is missing the staff-access principal`);
+    assert.ok(keys.includes('OPENPPWR_ASSESSOR_DATABASE_PASSWORD'),`${profile.name} is missing the assessor principal`);
+    assert.ok(keys.includes('OPENPPWR_VERIFIER_DATABASE_PASSWORD'),`${profile.name} is missing the verifier principal`);
     assert.equal(new Set(keys).size,keys.length,`${profile.name} assigns a key twice`);
 
     const privileged=['OPENPPWR_AUTH_DATABASE_PASSWORD','OPENPPWR_MAINTENANCE_DATABASE_PASSWORD'];

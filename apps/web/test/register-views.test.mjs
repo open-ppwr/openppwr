@@ -96,8 +96,8 @@ test('the quantity import reports a refusal by row, column and code, and a file 
 });
 
 test('the statement request carries only what is set, and a year outside 2000 to 2100 is refused before sending', () => {
-  assert.equal(views.statementPath({ year: '2025', format: 'json' }), '/v1/epr/annual-statement?year=2025&format=json');
-  assert.equal(views.statementPath({ year: '2025', countryCode: 'DE', producerOperatorId: 'p', format: 'csv' }), '/v1/epr/annual-statement?year=2025&countryCode=DE&producerOperatorId=p&format=csv');
+  assert.equal(views.statementPath({ year: '2025', format: 'json' }), '/v2/epr/annual-statement?year=2025');
+  assert.equal(views.statementPath({ year: '2025', countryCode: 'DE', producerOperatorId: 'p', format: 'csv' }), '/v2/epr/annual-statement.csv?year=2025&countryCode=DE&producerOperatorId=p');
   assert.equal(views.isStatementYear('1999'), false);
   assert.equal(views.isStatementYear('2025'), true);
   assert.equal(views.isCountryCode('de'), false);
@@ -114,4 +114,23 @@ test('a result is drawn with "not established" for null and the reason in the la
   assert.match(unknown, /<code>some_new_code<\/code>/u, 'a code without a text is shown as the code');
   const unresolved = renderToStaticMarkup(createElement(ReasonText, { locale: 'en', reason: 'applicability_unresolved_not_horeca' }));
   assert.match(unresolved, /hospitality/u);
+});
+
+// The API refuses a query parameter its contract does not declare (QUERY_PARAMETER_UNKNOWN), so the screen must not send one: the result views of the registers
+// offer and send a date (`at`) only where the route of the register declares it.
+test('the registers whose result view has no date are exactly the result routes whose contract has no `at`', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { REGISTERS } = await import('../src/registers-spec.js');
+  const contract = JSON.parse(readFileSync(new URL('../../../docs/api/openapi-v2.json', import.meta.url), 'utf8'));
+  const queryOf = (route) => (contract.paths[route.replace(/:([A-Za-z]+)/gu, '{$1}')]?.get?.parameters ?? []).filter((item) => item.in === 'query').map((item) => item.name);
+  const results = REGISTERS.filter((item) => item.view === 'custom' && item.custom === 'result-tree');
+  assert.ok(results.length >= 9, `result registers: ${results.length}`);
+  for (const item of results) {
+    const known = contract.paths[item.list.route.replace(/:([A-Za-z]+)/gu, '{$1}')];
+    assert.ok(known, `${item.id}: the route ${item.list.route} is in the contract`);
+    assert.equal(queryOf(item.list.route).includes('at'), !views.RESULT_REGISTERS_WITHOUT_AT.includes(item.id), `${item.id}: date field and contract agree`);
+  }
+  // The annual statement: JSON is the route, CSV is a path suffix, and neither sends `format`.
+  assert.deepEqual(queryOf('/v2/epr/annual-statement').sort(), ['countryCode', 'producerOperatorId', 'year']);
+  assert.equal(views.statementPath({ year: '2025', format: 'csv' }).includes('format='), false);
 });

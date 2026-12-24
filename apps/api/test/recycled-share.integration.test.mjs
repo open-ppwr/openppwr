@@ -19,12 +19,15 @@ import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2, importCatalog, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `recycled-${randomUUID()}`);
 
 async function jsonRequest(path, options = {}) {
@@ -97,15 +100,21 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'recycled-catalog' }, body: JSON.stringify(payload) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(consistencyRule) });
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'recycled-catalog' }, body: JSON.stringify(catalogueV2(payload)) });
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
+  // The rule applies to `packaging_type = sales` and the declared share is the legacy column `recycled_content_pct`; the /v2 import no longer writes
+  // them, so they are set from the file the way a database upgraded from 1.4.0 carries them.
+  for (const row of payload.packaging) await database.admin.query('UPDATE packaging SET packaging_type = $1, recycled_content_pct = $2, recycled_content_basis = COALESCE(recycled_content_basis, \'declared\') WHERE id = $3', [row.packagingType, row.recycledContentPct, row.id]);
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(consistencyRule) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
@@ -114,8 +123,12 @@ after(async () => {
 });
 
 async function snapshots() {
-  const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(run.response.status, 201, JSON.stringify(run.body));
+  // The run is a job; the trace of a result is read from the list of assessments (`explanationJson`), where v1 put it in the answer of the run.
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body));
+  const listed = await client.send('/v2/assessments?current=true&limit=200', { as: 'compliance_manager' });
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  run.body.results = listed.body.items.map((item) => ({ ...item, trace: JSON.parse(item.explanationJson) }));
   const stored = await database.admin.query("SELECT packaging_id, input_snapshot FROM assessments WHERE rule_id='DATA-RECYCLED-CONSISTENCY'");
   return { run, byPackaging: new Map(stored.rows.map((row) => [row.packaging_id, row.input_snapshot])) };
 }
@@ -203,16 +216,18 @@ test('an out-of-range component share and a non-boolean plastic flag are refused
     materials: [{ id: 'MAT-BAD', name: 'Bad', family: 'polymer', isPlastic: 'yes' }],
     packaging: [{ id: 'PKG-BAD', name: 'Bad', packagingType: 'sales', country: 'PL', supplierId: 'SUP-1', recycledContentPct: 10, bom: { id: 'BOM-BAD', version: 1, lines: [piece('CMP-BOTTLE')] } }],
   };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `bad-${randomUUID()}` }, body: JSON.stringify(bad) });
+  const rejected = await importCatalog(client, bad, { key: `bad-${randomUUID()}` });
   assert.equal(rejected.body.status, 'rejected');
-  const codes = rejected.body.errors[0].errors.map((item) => item.code);
+  const codes = rejected.body.errors.map((item) => item.code);
   assert.ok(codes.includes('COMPONENT_RECYCLED_CONTENT_INVALID'), JSON.stringify(codes));
   assert.ok(codes.includes('MATERIAL_IS_PLASTIC_INVALID'), JSON.stringify(codes));
 });
 
 test('an unknown recycled-content basis is refused', async () => {
   const bad = { ...payload, materials: [], components: [], packaging: [{ id: 'PKG-BASIS', name: 'Basis', packagingType: 'sales', country: 'PL', supplierId: 'SUP-1', recycledContentPct: 10, recycledContentBasis: 'guessed', bom: { id: 'BOM-BASIS', version: 1, lines: [piece('CMP-BOTTLE')] } }] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `basis-${randomUUID()}` }, body: JSON.stringify(bad) });
-  assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'RECYCLED_CONTENT_BASIS_INVALID'), true);
+  // v2 takes no basis on the packaging at all (the basis goes with the figure on materials and components), so a file that states one is refused as a
+  // whole with FIELD_REMOVED, whatever the value; the row-level code RECYCLED_CONTENT_BASIS_INVALID of 1.4.0 is not reachable through the import any more.
+  const rejected = await importCatalog(client, bad, { key: `basis-${randomUUID()}`, convert: false });
+  assert.equal(rejected.status, 422, JSON.stringify(rejected.body).slice(0, 300));
+  assert.equal(rejected.body.error.code, 'FIELD_REMOVED');
 });

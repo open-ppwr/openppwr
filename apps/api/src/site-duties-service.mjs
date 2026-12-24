@@ -88,9 +88,9 @@ export async function loadSiteDutyResults(client, tenantId, operatorId, { at = n
 export function registerSiteDutiesRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requireUuid, withTenantTransaction } = deps;
   const scopeOf = (request) => requireUuid(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/economic-operators/:id/distribution-sites', register: distributionSites, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/economic-operators/:id/site-duty-statements', register: siteDutyStatements, scopeOf, permission: 'gap:manage' });
-  app.get('/v1/economic-operators/:id/site-duty-results', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/economic-operators/:id/distribution-sites', register: distributionSites, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/economic-operators/:id/site-duty-statements', register: siteDutyStatements, scopeOf, permission: 'gap:manage' });
+  app.get('/v2/economic-operators/:id/site-duty-results', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const operatorId = scopeOf(request);
     const at = readAssessmentDate(request.query);

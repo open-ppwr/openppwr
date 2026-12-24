@@ -44,8 +44,8 @@ export async function loadActCriteria(client) {
 
 export function registerActCriteriaRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requirePkgId, withTenantTransaction } = deps;
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/act-assessments', register: packagingActAssessments, scopeOf: (request) => requirePkgId(request.params.id), permission: 'gap:manage' });
-  app.get('/v1/act-criteria', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/act-assessments', register: packagingActAssessments, scopeOf: (request) => requirePkgId(request.params.id), permission: 'gap:manage' });
+  app.get('/v2/act-criteria', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     response.json(await withTenantTransaction(pool, request.identity, (client) => loadActCriteria(client)));
   }));

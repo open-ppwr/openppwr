@@ -1,0 +1,10 @@
+{
+  "demonstration-rule-package.json": {
+    "digest": "b1524060ccd3df0ce3e988c45039ab8e7f3f0cda0876302641fed0e8b9739c19",
+    "canonicalLength": 5517
+  },
+  "ppwr-k1-rule-package.json": {
+    "digest": "96d0cb94bdef248021711e8f7c4be5b3ba0c024f9513878aed159ed6f9a9bf71",
+    "canonicalLength": 449142
+  }
+}

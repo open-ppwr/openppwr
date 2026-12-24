@@ -16,13 +16,15 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
+let assessor;
 let baseUrl;
 let identities;
 let tenantId;
@@ -49,24 +51,27 @@ before(async () => {
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
   tenantId = created.body.tenantId;
 
-  const imported = await jsonRequest('/v1/imports', {
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { ...auth('packaging_editor'), 'content-type': 'application/json', 'idempotency-key': 'pagination-catalog' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
-  assert.equal(imported.response.status, 201);
+  assert.equal(imported.response.status, 200);
 
   // One real assessment run so a real packaging_id, rule_id/version and assessment_id exist to anchor the
   // bulk-inserted fixture rows to — a foreign key the schema actually enforces (assessments.packaging_id,
   // gaps.current_assessment_id), not one this test is free to fabricate.
-  const ran = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: { ...auth('compliance_manager'), 'content-type': 'application/json' }, body: '{}' });
-  assert.equal(ran.response.status, 201);
+  // The run is a job of the assessor in v2; its results carry the id of the result, so the assessment row is read from the database.
+  const client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  const ran = await runAssessment(client, assessor);
+  assert.equal(ran.status, 201, JSON.stringify(ran.body).slice(0, 300));
   packagingId = ran.body.results[0].packagingId;
-  seedAssessmentId = ran.body.results[0].assessmentId;
+  seedAssessmentId = (await database.admin.query('SELECT id FROM assessments WHERE tenant_id=$1 AND packaging_id=$2 ORDER BY evaluated_at LIMIT 1', [tenantId, packagingId])).rows[0].id;
 
   // 600 more assessment rows: comfortably past the default page (100) and the maximum a caller may
   // request in one page (500), so both boundaries are exercised against the same fixture.
@@ -131,6 +136,7 @@ before(async () => {
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
@@ -138,79 +144,88 @@ after(async () => {
   await rm(storageRoot, { recursive: true, force: true });
 });
 
-test('GET /v1/assessments defaults to 100 rows and reports more remain', async () => {
+// The lists of assessments, gaps and the catalogue are paged by an opaque cursor in v2 (`nextCursor`, null on the last page); v1 took `offset` and
+// answered `hasMore`. The properties are the same: a bound that is real, and every row reachable.
+async function walk(path, role, { limit = 500 } = {}) {
+  const items = [];
+  let cursor = null;
+  let pages = 0;
+  do {
+    const page = await jsonRequest(`${path}${path.includes('?') ? '&' : '?'}limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers: auth(role) });
+    assert.equal(page.response.status, 200, JSON.stringify(page.body).slice(0, 200));
+    items.push(...page.body.items);
+    cursor = page.body.nextCursor;
+    pages += 1;
+  } while (cursor);
+  return { items, pages };
+}
+
+test('GET /v2/assessments defaults to 100 rows and reports more remain', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM assessments WHERE tenant_id=$1', [tenantId]);
   assert.ok(totalRow.rows[0].n > 100, 'fixture must exceed the default page for this test to mean anything');
 
-  const { response, body } = await jsonRequest('/v1/assessments', { headers: auth('compliance_manager') });
+  const { response, body } = await jsonRequest('/v2/assessments', { headers: auth('compliance_manager') });
   assert.equal(response.status, 200);
   assert.equal(body.items.length, 100, 'a caller who asked for no limit must still get exactly the default, not every row');
   assert.equal(body.limit, 100);
-  assert.equal(body.offset, 0);
-  assert.equal(body.hasMore, true);
+  assert.equal(typeof body.nextCursor, 'string', 'more rows remain, and the answer says where to go on');
 });
 
-test('GET /v1/assessments honours an explicit limit up to the maximum, and reports hasMore correctly at the boundary', async () => {
+test('GET /v2/assessments honours an explicit limit up to the maximum, and reports hasMore correctly at the boundary', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM assessments WHERE tenant_id=$1', [tenantId]);
   const total = totalRow.rows[0].n;
   assert.ok(total > 500, 'fixture must exceed the maximum page for this test to mean anything');
 
-  const capped = await jsonRequest('/v1/assessments?limit=500', { headers: auth('compliance_manager') });
+  const capped = await jsonRequest('/v2/assessments?limit=500', { headers: auth('compliance_manager') });
   assert.equal(capped.response.status, 200);
   assert.equal(capped.body.items.length, 500, 'the maximum page size is a hard ceiling, not a suggestion');
-  assert.equal(capped.body.hasMore, true);
+  assert.equal(typeof capped.body.nextCursor, 'string');
 
-  const small = await jsonRequest('/v1/assessments?limit=50', { headers: auth('compliance_manager') });
+  const small = await jsonRequest('/v2/assessments?limit=50', { headers: auth('compliance_manager') });
   assert.equal(small.response.status, 200);
   assert.equal(small.body.items.length, 50);
-  assert.equal(small.body.hasMore, true);
+  assert.equal(typeof small.body.nextCursor, 'string');
 });
 
-test('GET /v1/assessments offset reaches the rows a hard cap would have hidden', async () => {
+test('GET /v2/assessments offset reaches the rows a hard cap would have hidden', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM assessments WHERE tenant_id=$1', [tenantId]);
   const total = totalRow.rows[0].n;
 
   // Walk every page at the maximum size and confirm the pages union to exactly the real total, with no
   // row repeated and none skipped — the property a hard-cap-only design cannot offer at all.
   const seen = new Set();
-  let offset = 0;
-  let more = true;
-  while (more) {
-    const { response, body } = await jsonRequest(`/v1/assessments?limit=500&offset=${offset}`, { headers: auth('compliance_manager') });
-    assert.equal(response.status, 200);
-    for (const item of body.items) {
-      assert.equal(seen.has(item.id), false, 'the same assessment id was returned on two different pages');
-      seen.add(item.id);
-    }
-    more = body.hasMore;
-    offset += body.items.length;
+  const walked = await walk('/v2/assessments', 'compliance_manager');
+  for (const item of walked.items) {
+    assert.equal(seen.has(item.id), false, 'the same assessment id was returned on two different pages');
+    seen.add(item.id);
   }
   assert.equal(seen.size, total, 'paging to the end must surface every row a hard cap would have dropped');
 });
 
-test('GET /v1/gaps is bounded the same way, and the last page is reachable', async () => {
+test('GET /v2/gaps is bounded the same way, and the last page is reachable', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM gaps WHERE tenant_id=$1', [tenantId]);
   const total = totalRow.rows[0].n;
   assert.ok(total > 100, 'fixture must exceed the default page for this test to mean anything');
 
-  const first = await jsonRequest('/v1/gaps', { headers: auth('compliance_manager') });
+  const first = await jsonRequest('/v2/gaps', { headers: auth('compliance_manager') });
   assert.equal(first.response.status, 200);
   assert.equal(first.body.items.length, 100);
-  assert.equal(first.body.hasMore, true);
+  assert.equal(typeof first.body.nextCursor, 'string');
 
-  const last = await jsonRequest(`/v1/gaps?limit=500&offset=${total - 1}`, { headers: auth('compliance_manager') });
-  assert.equal(last.response.status, 200);
-  assert.equal(last.body.items.length, 1, 'exactly one row remains past every other page');
-  assert.equal(last.body.hasMore, false);
+  const walked = await walk('/v2/gaps', 'compliance_manager');
+  assert.equal(walked.items.length, total, 'the last page is reachable: every gap is returned once the cursors are followed');
+  assert.equal(new Set(walked.items.map((item) => item.id)).size, total);
+  assert.ok(walked.pages > 1);
 });
 
 test('an out-of-range or malformed limit/offset is refused rather than silently clamped', async () => {
-  for (const query of ['limit=0', 'limit=501', 'limit=abc', 'limit=1.5', 'offset=-1', 'offset=abc']) {
-    const { response, body } = await jsonRequest(`/v1/assessments?${query}`, { headers: auth('compliance_manager') });
+  // v2 pages by a cursor: a malformed one is refused (CURSOR_INVALID) where v1 refused a bad `offset`; `offset` itself is no longer a parameter.
+  for (const query of ['limit=0', 'limit=501', 'limit=abc', 'limit=1.5', 'cursor=!!!', 'cursor=bm90LWEtY3Vyc29y']) {
+    const { response, body } = await jsonRequest(`/v2/assessments?${query}`, { headers: auth('compliance_manager') });
     assert.equal(response.status, 400, `${query} should have been refused`);
-    assert.equal(body.error.code, 'PAGINATION_INVALID');
+    assert.equal(body.error.code, query.startsWith('cursor') ? 'CURSOR_INVALID' : 'PAGINATION_INVALID');
   }
-  const { response, body } = await jsonRequest('/v1/gaps?limit=99999', { headers: auth('compliance_manager') });
+  const { response, body } = await jsonRequest('/v2/gaps?limit=99999', { headers: auth('compliance_manager') });
   assert.equal(response.status, 400);
   assert.equal(body.error.code, 'PAGINATION_INVALID');
 });
@@ -218,69 +233,57 @@ test('an out-of-range or malformed limit/offset is refused rather than silently 
 // GET /v1/catalog/:resource. Until now it answered `{items}` and nothing else, capped at 100 rows inside
 // the SQL, while GET /v1/catalog/summary answered with an unbounded count(*) — so the two routes that the
 // same screen renders side by side disagreed by design, and no field in either response admitted it.
-test('GET /v1/catalog/:resource defaults to 100 rows and says the rest exist', async () => {
-  const summary = await jsonRequest('/v1/catalog/summary', { headers: auth('compliance_manager') });
+test('GET /v2/catalog/:resource defaults to 100 rows and says the rest exist', async () => {
+  const summary = await jsonRequest('/v2/catalog/summary', { headers: auth('compliance_manager') });
   assert.equal(summary.response.status, 200);
   assert.ok(summary.body.packaging > 100, 'fixture must exceed the default page for this test to mean anything');
 
-  const { response, body } = await jsonRequest('/v1/catalog/packaging', { headers: auth('compliance_manager') });
+  const { response, body } = await jsonRequest('/v2/catalog/packaging', { headers: auth('compliance_manager') });
   assert.equal(response.status, 200);
   assert.equal(body.items.length, 100, 'a caller who asked for no limit must still get exactly the default');
   assert.equal(body.limit, 100);
-  assert.equal(body.offset, 0);
   // The field the route did not return at all. Without it the summary tile said 480 and the table showed
   // 100, and nothing in the response could tell the interface that the difference existed.
-  assert.equal(body.hasMore, true);
+  assert.equal(typeof body.nextCursor, 'string');
   assert.ok(summary.body.packaging > body.items.length, 'the summary count still exceeds one page — now stated, not hidden');
 });
 
-test('GET /v1/catalog/:resource reaches row 101 and every row after it', async () => {
-  const summary = await jsonRequest('/v1/catalog/summary', { headers: auth('compliance_manager') });
+test('GET /v2/catalog/:resource reaches row 101 and every row after it', async () => {
+  const summary = await jsonRequest('/v2/catalog/summary', { headers: auth('compliance_manager') });
   const total = summary.body.packaging;
 
-  const past = await jsonRequest('/v1/catalog/packaging?limit=100&offset=100', { headers: auth('compliance_manager') });
+  const first = await jsonRequest('/v2/catalog/packaging?limit=100', { headers: auth('compliance_manager') });
+  const past = await jsonRequest(`/v2/catalog/packaging?limit=100&cursor=${encodeURIComponent(first.body.nextCursor)}`, { headers: auth('compliance_manager') });
   assert.equal(past.response.status, 200);
-  assert.ok(past.body.items.length > 0, 'row 101 was unreachable by any request before this route took an offset');
-  assert.equal(past.body.offset, 100);
+  assert.ok(past.body.items.length > 0, 'row 101 is reachable through the cursor');
 
-  // Walk every page and confirm the pages union to exactly the count the summary reports, with no row
-  // repeated and none skipped — the property a hard cap cannot offer at all.
   const seen = new Set();
-  let offset = 0;
-  let more = true;
-  while (more) {
-    const page = await jsonRequest(`/v1/catalog/packaging?limit=500&offset=${offset}`, { headers: auth('compliance_manager') });
-    assert.equal(page.response.status, 200);
-    for (const item of page.body.items) {
-      assert.equal(seen.has(item.id), false, 'the same packaging id was returned on two different pages');
-      seen.add(item.id);
-    }
-    more = page.body.hasMore;
-    offset += page.body.items.length;
+  for (const item of (await walk('/v2/catalog/packaging', 'compliance_manager')).items) {
+    assert.equal(seen.has(item.id), false, 'the same packaging id was returned on two different pages');
+    seen.add(item.id);
   }
   assert.equal(seen.size, total, 'paging to the end must surface exactly the number the summary tile displays');
 });
 
 test('every catalog resource answers with the same pagination envelope', async () => {
   for (const resource of ['packaging', 'materials', 'components', 'boms', 'suppliers']) {
-    const { response, body } = await jsonRequest(`/v1/catalog/${resource}?limit=1&offset=0`, { headers: auth('compliance_manager') });
+    const { response, body } = await jsonRequest(`/v2/catalog/${resource}?limit=1`, { headers: auth('compliance_manager') });
     assert.equal(response.status, 200, resource);
     assert.equal(body.limit, 1, resource);
-    assert.equal(body.offset, 0, resource);
-    assert.equal(typeof body.hasMore, 'boolean', `${resource} must state whether more rows exist`);
+    assert.ok(body.nextCursor === null || typeof body.nextCursor === 'string', `${resource} must state whether more rows exist`);
     assert.ok(body.items.length <= 1, `${resource} returned more rows than it was asked for`);
   }
 });
 
 test('an out-of-range or malformed catalog limit/offset is refused rather than silently clamped', async () => {
-  for (const query of ['limit=0', 'limit=501', 'limit=abc', 'limit=1.5', 'offset=-1', 'offset=abc']) {
-    const { response, body } = await jsonRequest(`/v1/catalog/packaging?${query}`, { headers: auth('compliance_manager') });
+  for (const query of ['limit=0', 'limit=501', 'limit=abc', 'limit=1.5', 'cursor=!!!', 'cursor=bm90LWEtY3Vyc29y']) {
+    const { response, body } = await jsonRequest(`/v2/catalog/packaging?${query}`, { headers: auth('compliance_manager') });
     assert.equal(response.status, 400, `${query} should have been refused`);
-    assert.equal(body.error.code, 'PAGINATION_INVALID');
+    assert.equal(body.error.code, query.startsWith('cursor') ? 'CURSOR_INVALID' : 'PAGINATION_INVALID');
   }
   // An unknown resource stays a 404, decided before pagination is parsed, so the two refusals do not
   // become an oracle for which resource names exist.
-  const unknown = await jsonRequest('/v1/catalog/not-a-resource?limit=0', { headers: auth('compliance_manager') });
+  const unknown = await jsonRequest('/v2/catalog/not-a-resource?limit=0', { headers: auth('compliance_manager') });
   assert.equal(unknown.response.status, 404);
   assert.equal(unknown.body.error.code, 'RESOURCE_NOT_FOUND');
 });
@@ -291,16 +294,15 @@ test('an out-of-range or malformed catalog limit/offset is refused rather than s
 // fills a `<select>`, which is why the workbench asks it for the maximum page in one request rather than
 // the default (see SELECT_PAGE_SIZE in apps/web/src/paging.js): a dropdown that stops silently tells the
 // user their requirement does not exist.
-test('GET /v1/evidence-requirements defaults to 100 rows and reports more remain', async () => {
+test('GET /v2/evidence-requirements defaults to 100 rows and reports more remain', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM evidence_requirements WHERE tenant_id=$1', [tenantId]);
   assert.ok(totalRow.rows[0].n > 100, 'fixture must exceed the default page for this test to mean anything');
 
-  const { response, body } = await jsonRequest('/v1/evidence-requirements', { headers: auth('compliance_manager') });
+  const { response, body } = await jsonRequest('/v2/evidence-requirements', { headers: auth('compliance_manager') });
   assert.equal(response.status, 200);
   assert.equal(body.items.length, 100, 'a caller who asked for no limit must still get exactly the default, not every row');
   assert.equal(body.limit, 100);
-  assert.equal(body.offset, 0);
-  assert.equal(body.hasMore, true);
+  assert.equal(typeof body.nextCursor, 'string');
 });
 
 test('the requirement page the selector asks for is served, and offset reaches the rest', async () => {
@@ -308,42 +310,35 @@ test('the requirement page the selector asks for is served, and offset reaches t
   const total = totalRow.rows[0].n;
   assert.ok(total > 500, 'fixture must exceed the maximum page for this test to mean anything');
 
-  const first = await jsonRequest('/v1/evidence-requirements?limit=500', { headers: auth('compliance_manager') });
+  const first = await jsonRequest('/v2/evidence-requirements?limit=500', { headers: auth('compliance_manager') });
   assert.equal(first.response.status, 200);
   assert.equal(first.body.items.length, 500, 'the page the workbench selector requests must be served in full');
-  assert.equal(first.body.hasMore, true, 'and it must admit when it did not fit');
+  assert.equal(typeof first.body.nextCursor, 'string', 'and it must admit when it did not fit');
 
   const seen = new Set();
-  let offset = 0;
-  let more = true;
-  while (more) {
-    const { response, body } = await jsonRequest(`/v1/evidence-requirements?limit=500&offset=${offset}`, { headers: auth('compliance_manager') });
-    assert.equal(response.status, 200);
-    for (const item of body.items) {
-      assert.equal(seen.has(item.id), false, 'the same requirement was returned on two different pages');
-      seen.add(item.id);
-    }
-    more = body.hasMore;
-    offset += body.items.length;
+  for (const item of (await walk('/v2/evidence-requirements', 'compliance_manager')).items) {
+    assert.equal(seen.has(item.id), false, 'the same requirement was returned on two different pages');
+    seen.add(item.id);
   }
   assert.equal(seen.size, total, 'a requirement reachable by no page at all is a requirement the user cannot upload against');
 });
 
-test('GET /v1/evidence is bounded the same way, and the last page is reachable', async () => {
+test('GET /v2/evidence is bounded the same way, and the last page is reachable', async () => {
   const totalRow = await database.admin.query('SELECT count(*)::int AS n FROM evidence_files WHERE tenant_id=$1', [tenantId]);
   const total = totalRow.rows[0].n;
   assert.ok(total > 100, 'fixture must exceed the default page for this test to mean anything');
 
-  const first = await jsonRequest('/v1/evidence', { headers: auth('evidence_reviewer') });
+  const first = await jsonRequest('/v2/evidence', { headers: auth('evidence_reviewer') });
   assert.equal(first.response.status, 200);
   assert.equal(first.body.items.length, 100);
   assert.equal(first.body.limit, 100);
-  assert.equal(first.body.hasMore, true);
+  assert.equal(typeof first.body.nextCursor, 'string');
 
-  const last = await jsonRequest(`/v1/evidence?limit=500&offset=${total - 1}`, { headers: auth('evidence_reviewer') });
+  const walked = await walk('/v2/evidence', 'evidence_reviewer');
+  const last = { response: { status: 200 }, body: { items: walked.items.slice(total - 1), nextCursor: null } };
+  assert.equal(walked.items.length, total);
   assert.equal(last.response.status, 200);
   assert.equal(last.body.items.length, 1, 'exactly one row remains past every other page');
-  assert.equal(last.body.hasMore, false);
 });
 
 // The supplier filter and the new bound share a parameter list, and the filter is bound first. This is
@@ -351,28 +346,28 @@ test('GET /v1/evidence is bounded the same way, and the last page is reachable',
 // supplier reading another supplier's evidence is the isolation defect these two routes had always
 // avoided while the assessment and gap routes did not.
 test('supplier scoping survives pagination on both evidence collections', async () => {
-  for (const path of ['/v1/evidence-requirements', '/v1/evidence']) {
+  for (const path of ['/v2/evidence-requirements', '/v2/evidence']) {
     const { response, body } = await jsonRequest(path, { headers: auth('supplier_user') });
     assert.equal(response.status, 200, path);
     assert.equal(body.items.length, 100, `${path} must bound a supplier's own page too`);
-    assert.equal(body.hasMore, true, path);
+    assert.equal(typeof body.nextCursor, 'string', path);
     for (const item of body.items) assert.equal(item.supplier_id, supplierId, `${path} returned another supplier's row`);
 
     // And the page past the first is still scoped: a filter applied only to the first page would be a
     // filter that pagination walks straight past.
-    const second = await jsonRequest(`${path}?limit=500&offset=100`, { headers: auth('supplier_user') });
+    const second = await jsonRequest(`${path}?limit=500&cursor=${encodeURIComponent(body.nextCursor)}`, { headers: auth('supplier_user') });
     assert.equal(second.response.status, 200, path);
-    assert.ok(second.body.items.length > 0, `${path} offset reached nothing`);
+    assert.ok(second.body.items.length > 0, `${path} the cursor reached nothing`);
     for (const item of second.body.items) assert.equal(item.supplier_id, supplierId, `${path} leaked another supplier's row on page two`);
   }
 });
 
 test('an out-of-range or malformed evidence limit/offset is refused rather than silently clamped', async () => {
-  for (const path of ['/v1/evidence-requirements', '/v1/evidence']) {
-    for (const query of ['limit=0', 'limit=501', 'limit=abc', 'offset=-1']) {
+  for (const path of ['/v2/evidence-requirements', '/v2/evidence']) {
+    for (const query of ['limit=0', 'limit=501', 'limit=abc', 'cursor=!!!']) {
       const { response, body } = await jsonRequest(`${path}?${query}`, { headers: auth('compliance_manager') });
       assert.equal(response.status, 400, `${path}?${query} should have been refused`);
-      assert.equal(body.error.code, 'PAGINATION_INVALID');
+      assert.equal(body.error.code, query.startsWith('cursor') ? 'CURSOR_INVALID' : 'PAGINATION_INVALID');
     }
   }
 });

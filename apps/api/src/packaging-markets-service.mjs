@@ -178,7 +178,7 @@ function marketDto(row) {
   const superseded = row.superseded === true;
   return {
     id: row.id, packagingId: row.packaging_id, countryCode: row.country_code,
-    // Null = not stated. A copied row (origin "backfilled_from_packaging_country") states the country and nothing else.
+    // Null = not stated. A copied row (origin "backfilled_from_packaging_country" or "backfilled_from_legacy_country_2_0_0") states the country and nothing else.
     marketRole: row.market_role ?? null,
     firstMadeAvailableOn: row.first_made_available_on ?? null,
     withdrawnOn: row.withdrawn_on ?? null,
@@ -259,14 +259,4 @@ export async function recordPackagingMarket(pool, identity, packagingId, body, {
     const stored = await client.query(`SELECT ${MARKET_COLUMNS} FROM packaging_markets m WHERE m.tenant_id = $1 AND m.id = $2`, [identity.tenantId, id]);
     return marketDto(stored.rows[0]);
   });
-}
-
-// ---------------------------------------------------------------------------------------------------
-// Append-only enforcement at the route
-
-// The refusal for PUT and DELETE on the collection. It RETURNS the error and the route throws it
-// (`throw rejectPackagingMarketRewrite()`), as `substance-service.mjs` does. The runtime principal holds no UPDATE and no DELETE on the
-// table (056); a correction or a withdrawal is a new record that names the one it replaces.
-export function rejectPackagingMarketRewrite() {
-  return fail('PACKAGING_MARKET_RECORD_IMMUTABLE', 'A recorded market is not changed or removed; a correction or a withdrawal is recorded as a new entry that names the entry it replaces.', 405);
 }

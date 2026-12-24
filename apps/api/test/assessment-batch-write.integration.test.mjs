@@ -3,7 +3,7 @@
 // Two databases are loaded with the same data and the same rule package and assessed at the same instant: one through the writer a
 // run uses, one through a reference writer that issues the statements of the one-result-at-a-time implementation (a lock read,
 // an update, two inserts, the gap reconciliation and one audit call per result). A second run follows on changed data, so the
-// `supersedes_id` chain, the reopening and closing of gaps and their history are exercised too. Everything the run stores is then
+// `supersedes_id` chain, the reopening and closing of gaps and their history are exercised too (with the four demonstration rules a third run reopens a closed gap). Everything the run stores is then
 // compared field by field: assessments (inputs, evidence snapshots, chain), results, gaps with their history, and the audit
 // events of the run in their order, with every random identifier replaced by the key it stands for. The audit chain of both
 // databases must verify. The scenario with 200 packaging records and the whole K1 package prints the time and the heap each writer
@@ -18,11 +18,11 @@ import { resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { appendAudit, createPool, migrate, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
-import { createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
+import { acmeRowVersion2, createAcmeCatalog, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
-import { ROUTE_MODULES } from '../src/route-modules.mjs';
 import { gapIdentity, runAssessments } from '../src/assessment-service.mjs';
+import { importCatalog, importMasterDataCsv, makeClient } from './v2-client.mjs';
 
 const environments = [];
 after(async () => {
@@ -37,7 +37,7 @@ after(async () => {
 });
 
 // One tenant, the 32 ACME packaging records (28 by JSON, 4 by CSV) and the given rule package.
-async function startEnvironment(name, rulePackageFile) {
+async function startEnvironment(name, rulePackageFile, { legacyColumns = true } = {}) {
   delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
   const database = await startTestDatabase(name);
   await migrate(database.adminUrl);
@@ -49,16 +49,17 @@ async function startEnvironment(name, rulePackageFile) {
   for (const key of Object.keys(rules)) rules[key] = big;
   const bootstrapSecret = `boot-${randomUUID()}-${randomUUID()}`;
   const app = createApp({
-    pool, bootstrapToken: bootstrapSecret, storageRoot, routeModules: ROUTE_MODULES,
+    pool, bootstrapToken: bootstrapSecret, storageRoot,
     rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules }),
   });
   const server = await new Promise((done) => { const s = app.listen(0, '127.0.0.1', () => done(s)); });
   const env = { database, pool, workerPool, server, storageRoot, baseUrl: `http://127.0.0.1:${server.address().port}` };
   environments.push(env);
-  const created = await fetch(`${env.baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${env.baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   env.identities = bootstrapped.identities;
+  env.client = makeClient({ baseUrl: env.baseUrl, tokenOf: (role) => env.identities[role].token });
   env.call = async (path, { method = 'GET', as = 'compliance_manager', body, headers = {} } = {}) => {
     const response = await fetch(`${env.baseUrl}${path}`, {
       method, headers: { authorization: `Bearer ${env.identities[as].token}`, ...headers }, body,
@@ -70,16 +71,26 @@ async function startEnvironment(name, rulePackageFile) {
   };
   const jsonHeaders = { 'content-type': 'application/json' };
   const documents = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', rulePackageFile), 'utf8'));
-  const loaded = await env.call('/v1/rule-packages', { method: 'POST', as: 'tenant_admin', body: JSON.stringify(documents), headers: jsonHeaders });
+  const loaded = await env.call('/v2/rule-packages', { method: 'POST', as: 'tenant_admin', body: JSON.stringify(documents), headers: jsonHeaders });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
   env.loaded = loaded.body;
+  // The catalogue as a visitor loads it: 28 records by JSON, 4 by CSV. Version 2 answers 200 with the run (rowCounts), also for the CSV file.
+  // The four demonstration rules (format 1) read the legacy columns `packaging_type` and `recycled_content_pct`, which a file of version 2 does not
+  // write: with `legacyColumns` the figures of the 1.x fixture are set on them, as a database upgraded from 1.4.0 carries them, and the file is
+  // applied once more with every record renamed so that the evidence requirements follow the data.
   env.importCatalogue = async (tag) => {
-    const first = await env.call('/v1/imports', { method: 'POST', as: 'packaging_editor', body: JSON.stringify(createAcmeValidJsonImport()), headers: { ...jsonHeaders, 'idempotency-key': `acme-json-${tag}` } });
-    assert.equal(first.status, 201, JSON.stringify(first.body));
-    assert.equal(first.body.rejectedRows, 0);
-    const second = await env.call('/v1/imports', { method: 'POST', as: 'packaging_editor', body: createAcmeSupplementalCsv(), headers: { 'content-type': 'text/csv', 'idempotency-key': `acme-csv-${tag}` } });
-    assert.equal(second.status, 201, JSON.stringify(second.body));
-    assert.equal(second.body.rejectedRows, 0);
+    const first = await importCatalog(env.client, createAcmeValidJsonImportV2(), { key: `${tag}-json` });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.rowCounts.rejected, 0);
+    const second = await importMasterDataCsv(env.client, createAcmeSupplementalCsv(), { key: `${tag}-csv` });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(second.body.rowCounts.rejected, 0);
+    if (!legacyColumns) return;
+    const catalogue = createAcmeCatalog();
+    for (const row of catalogue.packaging) await database.admin.query('UPDATE packaging SET recycled_content_pct = $1, packaging_type = $2 WHERE id = $3', [row.recycledContentPct ?? null, row.packagingType ?? null, row.id]);
+    const renamed = { ...createAcmeValidJsonImportV2(), packaging: catalogue.packaging.map((row) => ({ ...acmeRowVersion2(row), name: `${row.name} (updated)` })) };
+    const again = await importCatalog(env.client, { payload: renamed, decisions: Object.fromEntries(renamed.packaging.map((row) => [row.id, { conformityMayBeAffected: false, reassessmentRequired: false }])) }, { key: `${tag}-again`, as: 'compliance_manager' });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
   };
   env.count = async (sql) => Number((await database.admin.query(sql)).rows[0].n);
   await env.importCatalogue('first');
@@ -202,14 +213,18 @@ async function scenario({ name, rulePackageFile, packagingTotal = 32, runs = 2 }
   for (const env of [reference, batched]) if (packagingTotal > 32) await growCatalogue(env, packagingTotal);
   const first = new Date(Date.now() - 3_600_000);
   const timings = [];
+  // ACME-PKG-009 is the record of the demonstration set whose mass balance fails: taking its mass away closes that gap, giving it back reopens it.
+  const offBalance = await reference.count(`SELECT mass_g AS n FROM packaging WHERE id = 'ACME-PKG-009'`);
   for (let index = 0; index < runs; index += 1) {
     const at = new Date(first.getTime() + index * 600_000);
-    if (index > 0) {
+    if (index === 1) {
       // Changed data between runs: outcomes flip, gaps reopen and close, every result of the second run supersedes one of the first.
       for (const env of [reference, batched]) {
         await env.database.admin.query(`UPDATE packaging SET recycled_content_pct = CASE WHEN recycled_content_pct IS NULL THEN 33 ELSE recycled_content_pct + 17 END WHERE id IN (SELECT id FROM packaging ORDER BY id LIMIT 12)`);
-        await env.database.admin.query(`UPDATE packaging SET mass_g = NULL WHERE id IN (SELECT id FROM packaging ORDER BY id OFFSET 12 LIMIT 5)`);
+        await env.database.admin.query(`UPDATE packaging SET mass_g = NULL WHERE id IN (SELECT id FROM packaging ORDER BY id OFFSET 12 LIMIT 5) OR id = 'ACME-PKG-009'`);
       }
+    } else if (index === 2) {
+      for (const env of [reference, batched]) await env.database.admin.query(`UPDATE packaging SET mass_g = $1 WHERE id = 'ACME-PKG-009'`, [offBalance]);
     }
     const old = await runWith(reference, writeOneResultAtATime, at, `${name} run=${index + 1} writer=one-at-a-time`);
     const fresh = await runWith(batched, undefined, at, `${name} run=${index + 1} writer=per-packaging`);
@@ -225,7 +240,9 @@ async function scenario({ name, rulePackageFile, packagingTotal = 32, runs = 2 }
   const b = await snapshotStorage(batched);
   assert.ok(a.assessments.length > 0 && a.gaps.length > 0 && a.audit.length === a.assessments.length, 'control: the reference stored assessments, gaps and one audit event each');
   assert.ok(runs < 2 || a.assessments.some((row) => row.supersedes !== null), 'control: the second run chained to the first');
-  assert.ok(a.gaps.some((gap) => gap.history.some((event) => event.action === 'closed_by_reassessment' || event.action === 'reopened')) || runs < 2, 'control: gap histories were extended');
+  const recorded = new Set(a.gaps.flatMap((gap) => gap.history.map((event) => event.action)));
+  assert.ok(runs < 2 || recorded.has('closed_by_reassessment'), 'control: the second run closed a gap');
+  assert.ok(runs < 3 || recorded.has('reopened'), 'control: the third run reopened a gap');
   assert.deepEqual(b.assessments, a.assessments, 'assessments, inputs, evidence snapshots, results and the supersedes chain');
   assert.deepEqual(b.gaps, a.gaps, 'gaps and their history');
   assert.deepEqual(b.audit, a.audit, 'audit events of the run, in order');
@@ -238,7 +255,7 @@ async function scenario({ name, rulePackageFile, packagingTotal = 32, runs = 2 }
 }
 
 test('the stored result of a run is identical for the batched writer and the one-result-at-a-time writer: the four demonstration rules', async () => {
-  const outcome = await scenario({ name: 'wb-demo4', rulePackageFile: 'demonstration-rule-package.json' });
+  const outcome = await scenario({ name: 'wb-demo4', rulePackageFile: 'demonstration-rule-package.json', runs: 3 });
   assert.ok(outcome.results > 0);
 });
 

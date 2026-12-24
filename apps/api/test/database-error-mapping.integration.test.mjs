@@ -45,7 +45,7 @@ before(async () => {
   const app = createApp({ pool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/errmap-${randomUUID()}` });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -67,7 +67,7 @@ after(async () => {
 test('a deployment that is not a demonstration answers the reset as a resource that does not exist', async () => {
   await database.admin.query(`UPDATE deployment_metadata SET deployment_mode='production', synthetic_tenant=false WHERE singleton`);
   try {
-    const refused = await jsonRequest('/v1/demo/reset', {
+    const refused = await jsonRequest('/v2/demo/reset', {
       method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` },
     });
     assert.equal(refused.response.status, 404);
@@ -86,7 +86,7 @@ test('a deployment that is not a demonstration answers the reset as a resource t
 test('a missing grant surfaces as an internal fault, never as a missing route', async () => {
   await database.admin.query('REVOKE EXECUTE ON FUNCTION reset_openppwr_demo_tenant() FROM openppwr_maintenance');
   try {
-    const broken = await jsonRequest('/v1/demo/reset', {
+    const broken = await jsonRequest('/v2/demo/reset', {
       method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` },
     });
     assert.equal(broken.response.status, 500, 'a misconfigured deployment was reported as a route that does not exist');
@@ -103,7 +103,7 @@ test('a missing grant surfaces as an internal fault, never as a missing route', 
 
 // The general rule, checked away from the reset so it is not a property of one route.
 test('a raw SQLSTATE is never echoed as an error code', async () => {
-  const malformed = await jsonRequest('/v1/evidence/not-a-uuid/download', {
+  const malformed = await jsonRequest('/v2/evidence/not-a-uuid/download', {
     headers: { authorization: `Bearer ${identities.compliance_manager.token}` },
   });
   assert.equal(malformed.response.status, 404, 'a malformed identifier must be indistinguishable from an unknown one');
@@ -117,7 +117,7 @@ test('the reset is a not-found when no maintenance credential is configured', as
   const isolated = withoutMaintenance.listen(0, '127.0.0.1');
   await new Promise((listening) => isolated.once('listening', listening));
   try {
-    const response = await fetch(`http://127.0.0.1:${isolated.address().port}/v1/demo/reset`, {
+    const response = await fetch(`http://127.0.0.1:${isolated.address().port}/v2/demo/reset`, {
       method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}` },
     });
     assert.equal(response.status, 404);

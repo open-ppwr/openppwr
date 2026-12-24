@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Locked, lockOf } from './Locked.jsx';
 import { enumLabel, translate } from './i18n.js';
-import { appendPage, pagePath } from './paging.js';
+import { appendPage, nextCursorOf, pagePath } from './paging.js';
 import { permissionLabel } from './RoleMatrix.jsx';
 import { DOCUMENT_FORMATS, documentBannerKey, documentFilename, withQuery } from './results-logic.js';
 import {
@@ -444,7 +444,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   const [systemQuery, setSystemQuery] = useState('');
   const [currentOnly, setCurrentOnly] = useState(false);
   const [extraRows, setExtraRows] = useState([]);
-  const [extraMore, setExtraMore] = useState(null);
+  const [extraCursor, setExtraCursor] = useState(undefined);
   const [downloadResult, setDownloadResult] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
 
@@ -468,7 +468,8 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   // file under the name the API would give it. A refusal is shown beside the buttons, not thrown into the page.
   const downloadDocument = rawFetch ? async (item, document) => {
     try {
-      const path = `${fillRoute(register.list.route, target.params)}?locale=${encodeURIComponent(document?.locale || locale)}&format=${item.format}${Number.isInteger(document?.version) ? `&version=${document.version}` : ''}`;
+      const suffix = item.format === 'pdf' ? '.pdf' : item.format === 'text' ? '.txt' : '';
+      const path = `${fillRoute(register.list.route, target.params)}${suffix}?locale=${encodeURIComponent(document?.locale || locale)}${Number.isInteger(document?.version) ? `&version=${document.version}` : ''}`;
       const response = await rawFetch(path);
       if (!response.ok) throw new Error(String(response.status));
       const blob = await response.blob();
@@ -485,31 +486,31 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   } : null;
 
   // ---- choosers: packaging, operators and the parent entries of a child register --------------------------
-  const [packagings, packagingsState] = useLoaded(api, ready && canRead ? { path: '/v1/catalog/packaging', paged: (offset) => pagePath('/v1/catalog/packaging', { limit: CHOOSER_PAGE_LIMIT, offset }) } : null, [ready, canRead, identity?.tenantId], onSessionEnded);
-  const [operatorsLoad, reloadOperators] = useLoaded(api, ready && canRead ? { path: '/v1/economic-operators', paged: (offset) => pagePath('/v1/economic-operators', { limit: CHOOSER_PAGE_LIMIT, offset }) } : null, [ready, canRead, identity?.tenantId], onSessionEnded);
+  const [packagings, packagingsState] = useLoaded(api, ready && canRead ? { path: '/v2/catalog/packaging', paged: (cursor) => pagePath('/v2/catalog/packaging', { limit: CHOOSER_PAGE_LIMIT, cursor }) } : null, [ready, canRead, identity?.tenantId], onSessionEnded);
+  const [operatorsLoad, reloadOperators] = useLoaded(api, ready && canRead ? { path: '/v2/economic-operators', paged: (cursor) => pagePath('/v2/economic-operators', { limit: CHOOSER_PAGE_LIMIT, cursor }) } : null, [ready, canRead, identity?.tenantId], onSessionEnded);
   const packagingItems = packagings.status === 'ready' ? packagings.body.items || [] : [];
   const operators = operatorsLoad.status === 'ready' ? operatorsLoad.body.items || [] : [];
   void packagingsState;
 
   const parentRegister = register.parent ? REGISTER_BY_ID.get(register.parent.register) : null;
-  const parentRequest = parentRegister && packagingId && canRead ? { path: fillRoute(parentRegister.list.route, { id: packagingId }), paged: (offset) => `${pagePath(fillRoute(parentRegister.list.route, { id: packagingId }), { limit: CHOOSER_PAGE_LIMIT, offset })}&current=true` } : null;
+  const parentRequest = parentRegister && packagingId && canRead ? { path: fillRoute(parentRegister.list.route, { id: packagingId }), paged: (cursor) => `${pagePath(fillRoute(parentRegister.list.route, { id: packagingId }), { limit: CHOOSER_PAGE_LIMIT, cursor })}&current=true` } : null;
   const [parents] = useLoaded(api, parentRequest, [registerId, packagingId, canRead], onSessionEnded);
   const parentItems = parents.status === 'ready' ? parents.body.items || [] : [];
 
   // The technical documentation a declaration refers to: read from the API, so it survives a page reload.
-  const documentationRequest = registerId === 'declaration' && packagingId && canRead ? { path: `/v1/packaging/${packagingId}/technical-documentation?locale=${encodeURIComponent(locale)}&format=json` } : null;
+  const documentationRequest = registerId === 'declaration' && packagingId && canRead ? { path: `/v2/packaging/${packagingId}/technical-documentation?locale=${encodeURIComponent(locale)}` } : null;
   const [documentationLoad] = useLoaded(api, documentationRequest, [registerId, packagingId, canRead, recordedTick], onSessionEnded);
   const documentations = documentationLoad.status === 'ready' && documentationLoad.body?.documentationId
     ? [{ id: documentationLoad.body.documentationId, label: fill(t('regDocumentationOption'), { version: documentationLoad.body.version, id: shortId(documentationLoad.body.documentationId) }) }] : [];
   // The re-use systems a declaration can name, read from the register of systems.
-  const reuseSystemRequest = (registerId === 'reuse-declarations' || register.scope === 'reuseSystem') && canRead ? { path: '/v1/reuse-systems', paged: (offset) => `${pagePath('/v1/reuse-systems', { limit: CHOOSER_PAGE_LIMIT, offset })}&current=true` } : null;
+  const reuseSystemRequest = (registerId === 'reuse-declarations' || register.scope === 'reuseSystem') && canRead ? { path: '/v2/reuse-systems', paged: (cursor) => `${pagePath('/v2/reuse-systems', { limit: CHOOSER_PAGE_LIMIT, cursor })}&current=true` } : null;
   const [reuseSystemLoad] = useLoaded(api, reuseSystemRequest, [registerId, canRead, recordedTick], onSessionEnded);
   const reuseSystems = reuseSystemLoad.status === 'ready' ? (reuseSystemLoad.body.items || []).map((item) => ({ id: item.id, label: `${item.systemName} (${shortId(item.id)})` })) : [];
   // Recent assessments of the chosen packaging (change-log), uploaded evidence files and recorded mandates: the
   // identifiers a person used to type.
-  const assessmentRequest = registerUsesChooser(register, 'assessment') && packagingId && canRead ? { path: pagePath(withQuery('/v1/assessments', { packagingId, sort: 'newest' }), { limit: 50 }) } : null;
+  const assessmentRequest = registerUsesChooser(register, 'assessment') && packagingId && canRead ? { path: pagePath(withQuery('/v2/assessments', { packagingId }), { limit: 50 }) } : null;
   const [assessmentLoad] = useLoaded(api, assessmentRequest, [registerId, packagingId, canRead, recordedTick], onSessionEnded);
-  const evidenceRequest = registerUsesChooser(register, 'evidenceFile') && canRead ? { path: pagePath('/v1/evidence', { limit: 100 }) } : null;
+  const evidenceRequest = registerUsesChooser(register, 'evidenceFile') && canRead ? { path: pagePath('/v2/evidence', { limit: 100 }) } : null;
   const [evidenceLoad] = useLoaded(api, evidenceRequest, [registerId, canRead, recordedTick], onSessionEnded);
   const fillText = (text, values) => fill(text, values);
   const choices = {
@@ -527,14 +528,14 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   const listRequest = useMemo(() => {
     if (!ready || !canRead || !target.ready || register.view === 'custom') return null;
     const base = fillRoute(register.list.route, target.params);
-    if (register.view === 'document') return { path: `${base}?locale=${encodeURIComponent(locale)}&format=json` };
+    if (register.view === 'document') return { path: `${base}?locale=${encodeURIComponent(locale)}` };
     if (register.view === 'record' || register.list.derive === 'history') return { path: base };
     const limit = register.list.derive ? 500 : ROWS_LIMIT;
     const filter = register.current && currentOnly ? '&current=true' : '';
     return { path: `${pagePath(base, { limit })}${filter}` };
   }, [ready, canRead, target.key, registerId, currentOnly, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loaded, reload] = useLoaded(api, listRequest, [ready, canRead, target.key, registerId, currentOnly, locale], onSessionEnded);
-  useEffect(() => { setExtraRows([]); setExtraMore(null); }, [target.key, registerId, currentOnly]);
+  useEffect(() => { setExtraRows([]); setExtraCursor(undefined); }, [target.key, registerId, currentOnly]);
 
   const view = useMemo(() => {
     if (loaded.status !== 'ready') return null;
@@ -543,7 +544,9 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
     return deriveRows(register, loaded.body, target);
   }, [loaded, registerId, target.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = view?.items ? [...view.items, ...extraRows] : [];
-  const hasMore = extraMore === null ? Boolean(view?.hasMore) : extraMore;
+  // The cursor of the next page: the one of the first answer until "load more" has read a page, then the one of the latest page.
+  const nextCursor = extraCursor === undefined ? (view?.nextCursor ?? null) : extraCursor;
+  const hasMore = Boolean(nextCursor);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const loadMore = async () => {
@@ -551,9 +554,9 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
     try {
       const base = fillRoute(register.list.route, target.params);
       const filter = register.current && currentOnly ? '&current=true' : '';
-      const body = await api(`${pagePath(base, { limit: ROWS_LIMIT, offset: rows.length })}${filter}`);
+      const body = await api(`${pagePath(base, { limit: ROWS_LIMIT, cursor: nextCursor })}${filter}`);
       setExtraRows((existing) => appendPage(existing, body.items || []));
-      setExtraMore(Boolean(body.hasMore));
+      setExtraCursor(nextCursorOf(body));
     } catch (error) {
       if (error?.status === 401) onSessionEnded?.(error);
     } finally { setLoadingMore(false); }
@@ -599,7 +602,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
       setRecorded(result);
       setRecordedTick((value) => value + 1);
       setValues(emptyValues(write.fields)); setCorrecting(null);
-      setExtraRows([]); setExtraMore(null);
+      setExtraRows([]); setExtraCursor(undefined);
       reload();
       if (registerId === 'operators') reloadOperators();
       if (registerId === 'operator-roles' || registerId === 'operator-mandates') reloadOperators();
@@ -618,7 +621,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
       await send(action, { ...target.params, [action.rowParam]: withdrawing.id }, payload);
       setWithdrawing(null); setWithdrawValues({ reason: '' });
       setRecorded({ done: true });
-      setExtraRows([]); setExtraMore(null);
+      setExtraRows([]); setExtraCursor(undefined);
       reload();
     } catch (error) {
       if (error?.status === 401) onSessionEnded?.(error);
@@ -767,7 +770,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
       <input type="checkbox" data-testid="reg-current-only" checked={currentOnly} onChange={(event) => setCurrentOnly(event.target.checked)} /> {t('regCurrentOnly')}
     </label>}
     <div className="reg-body" data-testid="reg-body" aria-live="polite">{bodyState}</div>
-    {registerId === 'market-quantities' && ready && canRead && <QuantityImport t={t} locale={locale} api={api} canWrite={can('packaging:write')} busy={busy} onImported={() => { setRecordedTick((value) => value + 1); setExtraRows([]); setExtraMore(null); reload(); }} />}
+    {registerId === 'market-quantities' && ready && canRead && <QuantityImport t={t} locale={locale} api={api} canWrite={can('packaging:write')} busy={busy} onImported={() => { setRecordedTick((value) => value + 1); setExtraRows([]); setExtraCursor(undefined); reload(); }} />}
 
     {ready && recorded && <p className="sign-in-status ok" role="status" data-testid="reg-recorded">
       {registerId === 'claims-reviews' ? t('regRecordedAttestation') : t('regRecorded')}

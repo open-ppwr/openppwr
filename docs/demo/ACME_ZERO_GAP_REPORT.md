@@ -1,5 +1,11 @@
 # ACME zero-gap report
 
+> **Historical audit of 2026-07-29 (1.x). The counts and the list of packages below are not rewritten.** Since then the sample was
+> reshaped for 2.0.0 (the two deliberate findings sit in the materials, `acme-correction-materials.json` corrects them, an invalid
+> file is refused with 7 rejected rows instead of the 8 counted below) and the packages `@openppwr/core` and
+> `@openppwr/reconciliation` that this report lists as never loaded were removed. The current walk is
+> `docs/demo/GUIDED_E2E_DEMO.md`.
+
 Final feature-to-data audit: does every Community feature that actually exists have deterministic
 fictional data exercising it?
 

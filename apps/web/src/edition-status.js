@@ -12,18 +12,18 @@
 export const EDITIONS = Object.freeze(['community', 'cloud', 'connect', 'regulatory', 'enterprise', 'services']);
 
 export const EDITION_STATUS = Object.freeze({
-  community: 'available', // stable releases 1.0.0, 1.1.1, 1.2.0, 1.3.0 and 1.4.0; public repository and image
+  community: 'available', // stable releases; public repository and image
   cloud: 'planned', // no code, no customer installation and no onboarding process
-  connect: 'earlyAccess', // a SAP connector exists as private code, checked in a laboratory on synthetic data; never run on a live SAP system or at a customer
+  connect: 'inPreparation', // the SAP module is private code in preparation: its code has been checked, it has not been tested against an SAP system; no date
   regulatory: 'awaitingLegalReview', // a maintained pack does not exist until a named legal review has taken place
   enterprise: 'planned', // no code
   services: 'available',
 });
 
 export const STATUS_LABELS = Object.freeze({
-  en: { available: 'Available', earlyAccess: 'Early access', planned: 'Planned', awaitingLegalReview: 'Awaiting legal review', preview: 'Preview' },
-  pl: { available: 'Dostępne', earlyAccess: 'Wczesny dostęp', planned: 'Planowane', awaitingLegalReview: 'Czeka na przegląd prawny', preview: 'Preview' },
-  de: { available: 'Verfügbar', earlyAccess: 'Früher Zugang', planned: 'Geplant', awaitingLegalReview: 'Wartet auf rechtliche Prüfung', preview: 'Vorschau' },
+  en: { available: 'Available', inPreparation: 'In preparation', planned: 'Planned', awaitingLegalReview: 'Awaiting legal review', preview: 'Preview' },
+  pl: { available: 'Dostępne', inPreparation: 'W przygotowaniu', planned: 'Planowane', awaitingLegalReview: 'Czeka na przegląd prawny', preview: 'Preview' },
+  de: { available: 'Verfügbar', inPreparation: 'In Vorbereitung', planned: 'Geplant', awaitingLegalReview: 'Wartet auf rechtliche Prüfung', preview: 'Vorschau' },
 });
 
 export const editionStatus = (edition) => EDITION_STATUS[edition];

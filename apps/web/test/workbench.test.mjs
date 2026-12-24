@@ -22,7 +22,7 @@ const render = (props) => renderToStaticMarkup(createElement(ResetPanel, { t: la
 
 test('the reset panel is offered only where the reset can actually succeed', () => {
   // The one case the endpoint accepts: a demonstration that wired the maintenance credential, and a
-  // role holding the permission `POST /v1/demo/reset` requires.
+  // role holding the permission `POST /v2/demo/reset` requires.
   assert.equal(canResetEnvironment({ identity: ADMIN, demo: DEMONSTRATION }), true);
   // Every other case is a guaranteed refusal, and the interface must not invite the user into it.
   assert.equal(canResetEnvironment({ identity: REVIEWER, demo: DEMONSTRATION }), false, 'six of the seven demonstration roles do not hold scan:requeue');
@@ -30,6 +30,16 @@ test('the reset panel is offered only where the reset can actually succeed', () 
   assert.equal(canResetEnvironment({ identity: ADMIN, demo: { ...DEMONSTRATION, resetAvailable: false } }), false, 'demonstration sign-in without the maintenance credential still answers 404');
   assert.equal(canResetEnvironment({ identity: null, demo: DEMONSTRATION }), false, 'nobody is signed in');
   assert.equal(canResetEnvironment(), false);
+});
+
+test('the reset button is hidden whenever the installation does not say it runs the reset, and shown when it does (both directions)', () => {
+  // D-AI-105: shown only on an answer of exactly `true`; hidden in production mode (no demonstration route, or `resetAvailable: false`).
+  for (const answer of [false, undefined, null, 'true', 1, 'false', {}]) {
+    assert.equal(canResetEnvironment({ identity: ADMIN, demo: { ...DEMONSTRATION, resetAvailable: answer } }), false, `answer ${JSON.stringify(answer)}`);
+    assert.equal(render({ identity: ADMIN, demo: { ...DEMONSTRATION, resetAvailable: answer } }), '');
+  }
+  assert.equal(canResetEnvironment({ identity: ADMIN, demo: { ...DEMONSTRATION, resetAvailable: true } }), true);
+  assert.match(render({ identity: ADMIN, demo: { ...DEMONSTRATION, resetAvailable: true } }), /data-testid="reset-environment"/u);
 });
 
 test('a self-hosted deployment is never shown a button that deletes its data', () => {
@@ -46,7 +56,7 @@ test('a deployment that cannot be reached is reported as unreachable, not as a s
   const original = globalThis.fetch;
   globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
   try {
-    const error = await fetchOrNetworkError('/v1/session').then(() => null, (raised) => raised);
+    const error = await fetchOrNetworkError('/v2/session').then(() => null, (raised) => raised);
     assert.equal(error.code, 'CLIENT_NETWORK_ERROR');
     // There was no response, so there is no status and no support reference to quote. The generic
     // service message asks the user for one; that is the sentence this defect produced.
@@ -68,7 +78,7 @@ test('a response that arrives is passed through untouched, whatever its status',
   try {
     // Only a transport failure is a network error. A refusal is a response and keeps its own code, or
     // every 404 in the product would start claiming the deployment is down.
-    assert.equal(await fetchOrNetworkError('/v1/demo/reset', { method: 'POST' }), answer);
+    assert.equal(await fetchOrNetworkError('/v2/demo/reset', { method: 'POST' }), answer);
   } finally {
     globalThis.fetch = original;
   }

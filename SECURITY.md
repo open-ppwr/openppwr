@@ -4,7 +4,8 @@
 
 | Version | Security updates |
 | --- | --- |
-| `1.x` | Supported |
+| `2.x` | Receives fixes, security fixes included |
+| `1.x` | Receives no fixes, security fixes included, from the release of `2.0.0` (decision D-AI-116) |
 | `0.2.x` beta | Not supported — superseded by `1.0.0` |
 | `0.1.x` beta | Not supported — superseded by `0.2.x` before any public release |
 | Earlier private development versions | Not supported |
@@ -17,9 +18,15 @@ states that other side plainly. The one response target this project publishes i
 the triage target below, and it is a target for answering you, not for fixing the
 defect.
 
-This table names the line, not a date. There is no published end-of-life
-schedule for `1.x` and none is implied; if one is set it will appear here
-rather than being announced elsewhere.
+From the release of `2.0.0` only `2.x` receives fixes, security fixes included. `1.x` receives none, and a vulnerability found in `1.x` is fixed in `2.x` only. An installation of `1.x` that needs a fix upgrades; the path starts from `1.4.0` (`docs/release/UPGRADE_NOTES_2.0.0.md`).
+
+## Accounts and services in 2.0.0
+
+Each person has a named account in one of six staff roles; a tenant administrator creates, blocks and renews them, so the audit chain records
+who acted. Creating accounts, rotating credentials, supplier accounts, the background assessor and the verifier each run on a database role of their own that
+holds the few functions it needs and nothing else, with a password that must differ from every other. A background assessment is valid only after the
+verifier, a second service on a second role, has computed it again and found it identical; a taken-over assessor alone cannot leave a valid false result. Residual risk, accepted by the owner of the project (AR-AI-19): whoever takes over the verifier service alone can read the data of the companies, keep reviews blocked, falsify counters and messages, add text to the history of gaps, and freeze a review with a PASS that was true on the day of the assessment and is out of date by the passage of time at the moment of the freeze (for example an expired mandate); the dossier states the date of the assessment. Whoever takes over the assessor alone can read the data of the companies and stop assessments. Whoever takes over both services, or the whole server, can change results. The reviews of this release were carried out by AI agents, not by people. (`docs/release/KNOWN_LIMITATIONS.md`). The product has had no assessment of its security by anyone outside
+Attentus; `docs/release/KNOWN_LIMITATIONS.md` says so.
 
 ## Reporting a vulnerability
 

@@ -21,6 +21,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { migrate } from '../../database/src/migrate.mjs';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
+import { GERMAN_REVIEW_MARKER } from '../src/v2/catalog.mjs';
 import {
   DE_REGULATORY_REVIEW_MARKER, DOCUMENT_STATUS, DocumentValidationError, addYearsIso, buildTechnicalDocumentation,
   generateTechnicalDocumentation, loadTechnicalDocumentation, recordTechnicalDocumentation,
@@ -228,9 +229,10 @@ test('3. another tenant sees nothing, and a write with a foreign tenant_id is re
 });
 
 test('4. German output carries the marker of the German dossier; English and Polish do not', async () => {
-  // The marker must be the one the German dossier uses. That file is frozen, so the constant is compared with its source.
-  const dossierSource = await readFile(resolve(here, '../src/index.mjs'), 'utf8');
-  assert.ok(dossierSource.includes(`review:'${DE_REGULATORY_REVIEW_MARKER}'`), 'the constant equals the dossier marker');
+  // The marker must be the one the German dossier uses: both schemas. The file of schema 1 is frozen, so the constant is compared with its source.
+  const dossierSource = await readFile(resolve(here, '../src/v1/index.mjs'), 'utf8');
+  assert.ok(dossierSource.includes(`review:'${DE_REGULATORY_REVIEW_MARKER}'`), 'the constant equals the marker of the dossier of schema 1');
+  assert.equal(DE_REGULATORY_REVIEW_MARKER, GERMAN_REVIEW_MARKER, 'the constant equals the marker of the dossier of schema 2');
   const output = {};
   for (const locale of ['en', 'pl', 'de']) output[locale] = await inTenant(tenantA, (c) => generateTechnicalDocumentation(c, { packagingId: 'PKG-1', locale, generatedAt: GENERATED_AT }));
   assert.equal(output.de.regulatoryReview, DE_REGULATORY_REVIEW_MARKER);

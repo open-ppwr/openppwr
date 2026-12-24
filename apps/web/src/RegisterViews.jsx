@@ -17,7 +17,7 @@ import { Locked, lockOf } from './Locked.jsx';
 import { translate } from './i18n.js';
 import { describeRefusal, shortId } from './registers-logic.js';
 import {
-  IMPORT_LIMITS, STATEMENT_FORMATS, defaultStatementYear, formatMass, dutyStatusKey, importFileProblem, importRefusal, importTemplate, isCountryCode, isStatementYear, reasonKeys, statementPath, withAt,
+  IMPORT_LIMITS, RESULT_REGISTERS_WITHOUT_AT, STATEMENT_FORMATS, defaultStatementYear, formatMass, dutyStatusKey, importFileProblem, importRefusal, importTemplate, isCountryCode, isStatementYear, reasonKeys, statementPath, withAt,
 } from './registers-views-logic.js';
 
 const fill = (text, values = {}) => String(text).replace(/\{(\w+)\}/gu, (match, name) => (Object.hasOwn(values, name) ? String(values[name]) : match));
@@ -114,11 +114,11 @@ export function Tree({ locale, name = '', value, depth = 0 }) {
   return <Scalar locale={locale} name={name} value={value} />;
 }
 
-export function ResultView({ t, locale, api, path, onSessionEnded, testId }) {
+export function ResultView({ t, locale, api, path, onSessionEnded, testId, dated = true }) {
   const [at, setAt] = useState('');
-  const [state, reload] = useRead(api, path ? withAt(path, at) : null, [path, at], onSessionEnded);
+  const [state, reload] = useRead(api, path ? (dated ? withAt(path, at) : path) : null, [path, at], onSessionEnded);
   return <div className="reg-result" data-testid={testId || 'reg-result'}>
-    <div className="form-grid"><AtField t={t} id="reg-result-at" at={at} onChange={setAt} /></div>
+    {dated && <div className="form-grid"><AtField t={t} id="reg-result-at" at={at} onChange={setAt} /></div>}
     {state.status === 'loading' && <Loading t={t} />}
     {state.status === 'error' && <ReadProblem t={t} locale={locale} error={state.error} onReload={reload} />}
     {state.status === 'ready' && <Tree locale={locale} value={state.body} />}
@@ -262,7 +262,7 @@ export function QuantityImport({ t, locale, api, canWrite, busy, onImported }) {
     setWorking(true); setOutcome(null);
     try {
       const body = await file.text();
-      const result = await api('/v1/market-quantities/import', { method: 'POST', headers: { 'content-type': 'text/csv' }, body });
+      const result = await api('/v2/market-quantities/import', { method: 'POST', headers: { 'content-type': 'text/csv' }, body });
       setOutcome({ kind: 'done', imported: result?.imported ?? null });
       onImported?.();
     } catch (error) { setOutcome(importRefusal(error)); } finally { setWorking(false); }
@@ -315,7 +315,7 @@ export function QuantityImport({ t, locale, api, canWrite, busy, onImported }) {
 
 export function SiteDutyResults({ t, locale, api, operatorId, onSessionEnded }) {
   const [at, setAt] = useState('');
-  const [state, reload] = useRead(api, operatorId ? withAt(`/v1/economic-operators/${encodeURIComponent(operatorId)}/site-duty-results`, at) : null, [operatorId, at], onSessionEnded);
+  const [state, reload] = useRead(api, operatorId ? withAt(`/v2/economic-operators/${encodeURIComponent(operatorId)}/site-duty-results`, at) : null, [operatorId, at], onSessionEnded);
   const body = state.status === 'ready' ? state.body : null;
   return <div className="reg-site-results" data-testid="reg-site-results">
     <div className="form-grid"><AtField t={t} id="reg-site-at" at={at} onChange={setAt} /></div>
@@ -346,7 +346,7 @@ export function SiteDutyResults({ t, locale, api, operatorId, onSessionEnded }) 
 
 export function ReuseTargetsView({ t, locale, api, packagingId, onSessionEnded }) {
   const [at, setAt] = useState('');
-  const [state, reload] = useRead(api, packagingId ? withAt(`/v1/packaging/${encodeURIComponent(packagingId)}/reuse-targets`, at) : null, [packagingId, at], onSessionEnded);
+  const [state, reload] = useRead(api, packagingId ? withAt(`/v2/packaging/${encodeURIComponent(packagingId)}/reuse-targets`, at) : null, [packagingId, at], onSessionEnded);
   const body = state.status === 'ready' ? state.body : null;
   return <div className="reg-targets" data-testid="reg-targets">
     <div className="form-grid"><AtField t={t} id="reg-targets-at" at={at} onChange={setAt} /></div>
@@ -379,5 +379,5 @@ export function CustomView({ register, t, locale, api, rawFetch, target, operato
     const params = target.params;
     return register.list.route.replace(/:([A-Za-z]+)/gu, (_m, name) => encodeURIComponent(params[name]));
   })() : null;
-  return <ResultView t={t} locale={locale} api={api} path={path} onSessionEnded={onSessionEnded} testId={`reg-result-${register.id}`} />;
+  return <ResultView t={t} locale={locale} api={api} path={path} onSessionEnded={onSessionEnded} testId={`reg-result-${register.id}`} dated={!RESULT_REGISTERS_WITHOUT_AT.includes(register.id)} />;
 }

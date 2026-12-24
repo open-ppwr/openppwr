@@ -16,6 +16,7 @@ import { createApp } from '../src/app.mjs';
 import { runAssessments } from '../src/assessment-service.mjs';
 import { ROUTE_MODULES } from '../src/route-modules.mjs';
 import { requiredPoints } from '../../../packages/packaging-master/src/reuse-systems.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database; let pool; let server; let baseUrl; let identity; let tenantId; let results;
 const storageRoot = resolve('.runtime-test', `obligations-${randomUUID()}`);
@@ -50,16 +51,16 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, routeModules: ROUTE_MODULES });
   await new Promise((done) => { server = app.listen(0, '127.0.0.1', done); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const body = await created.json();
   assert.equal(created.status, 201, JSON.stringify(body));
   tenantId = body.tenantId;
   tokensByRole = Object.fromEntries(Object.entries(body.identities).map(([role, value]) => [role, value.token]));
   identity = { tenantId, actorId: body.identities.compliance_manager.id, credentialHash: tokenHash(body.identities.compliance_manager.token) };
-  const imported = await fetch(`${baseUrl}/v1/imports`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'obligations-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'obligations-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   const k1 = JSON.parse(await readFile(fileURLToPath(new URL('../../../docs/examples/ppwr-k1-rule-package.json', import.meta.url)), 'utf8'));
-  const loaded = await fetch(`${baseUrl}/v1/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
+  const loaded = await fetch(`${baseUrl}/v2/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
   assert.equal(loaded.status, 201, JSON.stringify(await loaded.json()));
 });
 
@@ -210,11 +211,12 @@ test('Article 22(1)(b): recipients complete is a statement; no statement is UNKN
   expectAll(R.A221B, { 'A22-PASS': 'PASS', 'A22-FAIL': 'FAIL', 'A22-UNK': 'UNKNOWN', 'A22-NONE': 'NOT_APPLICABLE', 'A22-DENY-NOTRANSFER': 'FAIL', 'A22-DENY-OTHER': 'FAIL' });
   // R1c C5: the result names the missing input in the language of the request, not only by its code.
   const token = (await tokens()).compliance_manager;
-  const listed = await fetch(`${baseUrl}/v1/assessments?packagingId=A22-UNK&ruleId=${R.A221B}`, { headers: { authorization: `Bearer ${token}`, 'accept-language': 'pl' } });
-  const item = (await listed.json()).items.find((entry) => entry.rule_id === R.A221B);
-  assert.deepEqual(item.missing_inputs, ['derived.recipientsCompleteStated']);
-  assert.match(item.localized_missing_inputs[0].label, /art\. 22 ust\. 1 lit\. b/u);
-  assert.equal(item.localized_missing_inputs[0].name, 'derived.recipientsCompleteStated');
+  const listed = await fetch(`${baseUrl}/v2/assessments?packagingId=A22-UNK&ruleId=${R.A221B}`, { headers: { authorization: `Bearer ${token}`, 'accept-language': 'pl' } });
+  const item = (await listed.json()).items.find((entry) => entry.ruleId === R.A221B);
+  // /v2 lists camelCase and carries the localized missing inputs in `missingInputs` itself ([{ name, label }]); /v1 had `missing_inputs` (codes) beside `localized_missing_inputs`.
+  assert.deepEqual(item.missingInputs.map((entry) => entry.name), ['derived.recipientsCompleteStated']);
+  assert.match(item.missingInputs[0].label, /art\. 22 ust\. 1 lit\. b/u);
+  assert.equal(item.missingInputs[0].name, 'derived.recipientsCompleteStated');
 });
 
 test('Article 47(1): individual fulfilment needs an application; an organisation is not applicable; no statement is UNKNOWN', async () => {
@@ -243,32 +245,33 @@ const call = async (path, token, body) => {
 test('the registers refuse what the Articles contradict and take what they allow, with a code that names the problem', async () => {
   await build();
   const token = (await tokens()).compliance_manager;
-  const importer = await call('/v1/packaging/A18-NONE/importer-retention-records', token, {
+  const importer = await call('/v2/packaging/A18-NONE/importer-retention-records', token, {
     importerOperatorId: ops.IMPORTER, reusability: 'single_use', placedOnMarketOn: '2026-09-01', declarationCopyHeld: true, documentationAccessEnsured: true, keptUntil: '2031-08-31', statedOn: '2026-10-01',
   });
   assert.equal(importer.status, 422, JSON.stringify(importer.body));
   assert.equal(importer.body.error.code, 'IMPORTER_RETENTION_KEPT_UNTIL_BEFORE_PERIOD_END');
-  const accepted = await call('/v1/packaging/A18-NONE/importer-retention-records', token, {
+  const accepted = await call('/v2/packaging/A18-NONE/importer-retention-records', token, {
     importerOperatorId: ops.IMPORTER, reusability: 'single_use', placedOnMarketOn: '2026-09-01', declarationCopyHeld: true, documentationAccessEnsured: true, keptUntil: '2031-09-01', statedOn: '2026-10-01',
   });
   assert.equal(accepted.status, 201, JSON.stringify(accepted.body));
-  const notImporter = await call('/v1/packaging/A18-NONE/importer-retention-records', token, {
+  const notImporter = await call('/v2/packaging/A18-NONE/importer-retention-records', token, {
     importerOperatorId: ops.BRAND, reusability: 'single_use', placedOnMarketOn: '2026-09-01', declarationCopyHeld: true, documentationAccessEnsured: true, keptUntil: '2031-09-01', statedOn: '2026-10-01',
   });
   assert.equal(notImporter.body.error.code, 'IMPORTER_RETENTION_ROLE_NOT_HELD');
-  const same = await call('/v1/packaging/A12-NONE/own-name-arrangements', token, { brandOwnerOperatorId: ops.BRAND, supplierOperatorId: ops.BRAND, statedOn: '2026-10-01' });
+  const same = await call('/v2/packaging/A12-NONE/own-name-arrangements', token, { brandOwnerOperatorId: ops.BRAND, supplierOperatorId: ops.BRAND, statedOn: '2026-10-01' });
   assert.equal(same.body.error.code, 'OWN_NAME_ARRANGEMENT_PARTIES_NOT_DISTINCT');
-  const arrangementOk = await call('/v1/packaging/A12-NONE/own-name-arrangements', token, { brandOwnerOperatorId: ops.BRAND, supplierOperatorId: ops['SUPPLIER-EU'], statedOn: '2026-10-01' });
+  const arrangementOk = await call('/v2/packaging/A12-NONE/own-name-arrangements', token, { brandOwnerOperatorId: ops.BRAND, supplierOperatorId: ops['SUPPLIER-EU'], statedOn: '2026-10-01' });
   assert.equal(arrangementOk.status, 201, JSON.stringify(arrangementOk.body));
-  const completenessOk = await call('/v1/packaging/A22-NONE/recipient-completeness-statements', token, { operatorId: ops.SENDER, recipientsComplete: true, statedOn: '2026-10-01' });
+  const completenessOk = await call('/v2/packaging/A22-NONE/recipient-completeness-statements', token, { operatorId: ops.SENDER, recipientsComplete: true, statedOn: '2026-10-01' });
   assert.equal(completenessOk.status, 201, JSON.stringify(completenessOk.body));
-  const badDates = await call(`/v1/economic-operators/${ops['PROD-SILENT']}/epr-authorisations`, token, { countryCode: 'DE', authorisationStatus: 'not_applied', appliedOn: '2026-09-01' });
+  const badDates = await call(`/v2/economic-operators/${ops['PROD-SILENT']}/epr-authorisations`, token, { countryCode: 'DE', authorisationStatus: 'not_applied', appliedOn: '2026-09-01' });
   assert.equal(badDates.body.error.code, 'EPR_AUTHORISATION_DATES_DO_NOT_MATCH_STATUS');
-  const authorisationOk = await call(`/v1/economic-operators/${ops['PROD-SILENT']}/epr-authorisations`, token, { countryCode: 'DE', authorisationStatus: 'granted', grantedOn: '2026-10-01', authorisationReference: 'AUTH-1' });
+  const authorisationOk = await call(`/v2/economic-operators/${ops['PROD-SILENT']}/epr-authorisations`, token, { countryCode: 'DE', authorisationStatus: 'granted', grantedOn: '2026-10-01', authorisationReference: 'AUTH-1' });
   assert.equal(authorisationOk.status, 201, JSON.stringify(authorisationOk.body));
-  const badNotification = await call(`/v1/economic-operators/${ops['PROD-SILENT']}/epr-authorisation-changes`, token, { countryCode: 'DE', changeKind: 'permanent_cessation', changedOn: '2026-11-01', notificationState: 'pending', notifiedOn: '2026-11-02' });
+  const badNotification = await call(`/v2/economic-operators/${ops['PROD-SILENT']}/epr-authorisation-changes`, token, { countryCode: 'DE', changeKind: 'permanent_cessation', changedOn: '2026-11-01', notificationState: 'pending', notifiedOn: '2026-11-02' });
   assert.equal(badNotification.body.error.code, 'EPR_AUTHORISATION_CHANGE_NOTIFICATION_DATE_DOES_NOT_MATCH_STATE');
   // PUT and DELETE are refused: an append-only register.
-  const put = await fetch(`${baseUrl}/v1/packaging/A12-NONE/own-name-arrangements`, { method: 'PUT', headers: { authorization: `Bearer ${token}` } });
-  assert.equal(put.status, 405);
+  const put = await fetch(`${baseUrl}/v2/packaging/A12-NONE/own-name-arrangements`, { method: 'PUT', headers: { authorization: `Bearer ${token}` } });
+  // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+  assert.equal(put.status, 404);
 });

@@ -23,6 +23,24 @@ This table is written by hand, and `scripts/validation/permission-matrix-gate.mj
 | Rotate another identity's credential | A | - | - | - | - | - | - | - | - |
 | Load a rule package or withdraw a rule | A | - | - | - | - | - | - | - | - |
 | Process scan job | - | - | - | - | - | - | - | - | A |
+| Manage supplier surveys (templates and requests) | A | A | - | - | - | - | - | - | - |
+| Review supplier survey answers | A | A | - | - | A | - | - | - | - |
+| Answer a supplier survey | - | - | - | - | - | - | A | - | - |
+
+## Accounts of people and services (2.0.0)
+
+- **Named staff account.** Created by a tenant administrator (`credential:rotate`) through `/v2/accounts`, in one of `tenant_admin`, `compliance_manager`, `packaging_editor`, `evidence_contributor`, `evidence_reviewer`, `read_only_auditor`. The credential is a bearer credential, shown once, valid 1 to 365 days (default 90); there is no password. The database role that creates it is `openppwr_staff_access` (migration 098).
+- **Supplier account.** Created by a tenant administrator through `/v2/suppliers/{supplierId}/accounts`, in the role `supplier_user`, bound to one supplier. Bearer credential, shown once. Database role `openppwr_supplier_access` (migration 075).
+- **Replacement of a credential.** A tenant administrator replaces the credential of one identity through `/v2/identities/{id}/rotate-credential`. Database role `openppwr_rotation`.
+- **Background assessor.** A service, not an identity of a person. It connects with a database password from the environment file, as `openppwr_assessor` (migration 099).
+- **Verifier.** A second service on a second database principal, `openppwr_verifier` (migration 115). The assessor computes and only PROPOSES (assessments of the status `proposed`, which no reader sees); the verifier recomputes each chunk from the data in the database, compares it with the proposal and promotes the identical ones through one database function, writes gaps, requirements and the confirmation instant, ends the run and is the only writer of review snapshots. A result that differs fails the run (`VERIFICATION_MISMATCH`), rejects the proposals and writes the audit event `assessment_run.verification_failed`. Residual risk, stated: an attacker who holds the credentials of both services, or the server, can make a false result valid; what a verifier taken over alone can and cannot do is in `docs/release/KNOWN_LIMITATIONS.md` (AR-AI-19). A change of the data while a run is computed makes the chunk be computed again, and a run that cannot cover the change ends as `incomplete`.
+
+- The staff roles are written as a literal list in the database function, not read from a parameter; a role outside the list is refused as a caller without the right would be (404).
+- The last usable tenant administrator cannot be blocked. A tenant holds at most 500 active staff accounts.
+- The staff functions leave supplier accounts and machine identities out and refuse them; the list of staff accounts shows staff only.
+- The assessor acts for the person who requested a run: the audit event of its work names that person as the actor and carries the run it belongs to. It
+  cannot write an action that the audit action register does not list for its role.
+- There is no single sign-on, no SCIM and no custom role in Community.
 
 ## Identity boundary
 

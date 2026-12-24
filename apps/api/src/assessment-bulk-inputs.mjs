@@ -10,6 +10,7 @@
 //
 // Everything is read through the `*_current` views by `standingRows`, so a corrected row and its correction are never both seen.
 
+import { RECORDED_MARKETS_CURRENT } from './market-origin.mjs';
 import { loadCitableEvidence, MINIMISATION_EVIDENCE_TYPE } from './evidence-scope.mjs';
 import { newestPerIdentity, standingRows } from './reuse-route-kit.mjs';
 import { computeCompostable } from '../../../packages/packaging-master/src/derogations.mjs';
@@ -55,7 +56,7 @@ async function loadEprChangeInputs(client, tenantId, producerIds) {
 export async function loadEprInputsForRun(client, tenantId, packagingIds, { at = new Date() } = {}) {
   const scope = scopeOf(packagingIds);
   const markets = groupBy((await client.query(
-    `SELECT packaging_id, country_code, market_role, withdrawn_on::text AS withdrawn_on FROM packaging_markets_current
+    `SELECT packaging_id, country_code, market_role, withdrawn_on::text AS withdrawn_on FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets
       WHERE tenant_id = $1 AND ${scope.where} ORDER BY packaging_id, country_code`,
     [tenantId, ...scope.parameters],
   )).rows.map((row) => ({ packagingId: row.packaging_id, countryCode: row.country_code, marketRole: row.market_role, withdrawnOn: row.withdrawn_on })), 'packagingId');
@@ -175,7 +176,7 @@ export async function loadReuseSystemRowsForRun(client, tenantId, packages, { at
     [tenantId, ...scope.parameters],
   )).rows.map((row) => [row.packaging_id, row.reuse_system_id]));
   const marketsOf = groupBy((await client.query(
-    `SELECT DISTINCT packaging_id, country_code FROM packaging_markets_current
+    `SELECT DISTINCT packaging_id, country_code FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets
       WHERE tenant_id = $1 AND ${scope.where} AND (first_made_available_on IS NULL OR first_made_available_on <= $${scope.parameters.length + 2}::date)
         AND (withdrawn_on IS NULL OR withdrawn_on > $${scope.parameters.length + 2}::date)`,
     [tenantId, ...scope.parameters, day],

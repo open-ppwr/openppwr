@@ -100,7 +100,7 @@ function importRoute() {
     express: { raw: pass, json: pass }, pool: { connect: async () => { throw new Error('the pool must not be used'); } }, rateLimit: pass, asyncRoute: (handler) => handler,
     requirePermission() {}, requirePkgId: (value) => value, requireUuid: (value) => value, withTenantTransaction: async () => ({}), isAllowed: () => true, parsePagination: () => ({}), scopeToOwn: () => null,
   });
-  return handlers['/v1/economic-operators/:id/beverage-sales/import'];
+  return handlers['/v2/economic-operators/:id/beverage-sales/import'];
 }
 async function call(text, language) {
   const out = {};

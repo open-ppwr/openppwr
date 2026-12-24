@@ -39,7 +39,7 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/gu, (m, name) => values[n
 
 test('assessment options show rule, result, date and a short identifier; an empty list stays empty', () => {
   const choices = logic.assessmentChoices(
-    [{ id: '12345678-aaaa-4bbb-8ccc-123456789012', rule_id: 'R1', outcome: 'PASS', evaluated_at: '2026-12-01T10:00:00Z' }],
+    [{ id: '12345678-aaaa-4bbb-8ccc-123456789012', ruleId: 'R1', outcome: 'PASS', evaluatedAt: '2026-12-01T10:00:00Z' }],
     fill, { option: '{rule} - {outcome} - {date} ({id})', outcome: (value) => value.toLowerCase() },
   );
   assert.deepEqual(choices, [{ id: '12345678-aaaa-4bbb-8ccc-123456789012', label: 'R1 - pass - 2026-12-01 (12345678…)' }]);

@@ -18,6 +18,7 @@ import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security'
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
 import { registerEprRoutes } from '../src/epr-routes.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -95,16 +96,16 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory, routeModules: [registerEprRoutes] });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'epr-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   tenantId = (await admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   actorId = identities.compliance_manager.id;
 
@@ -145,21 +146,21 @@ const quantity = (extra = {}) => ({ countryCode: 'DE', periodStart: '2025-01-01'
 // Annex II categories
 
 test('category: record, correct, a second original and a second correction are refused, a number outside 1..22 is refused', async () => {
-  const first = await call('/v1/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 3 } });
+  const first = await call('/v2/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 3 } });
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.annexIICategory, 3);
   assert.equal(first.body.supersedesId, null);
-  assert.equal(codeOf(await call('/v1/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 4 } })), 'EPR_CATEGORY_ALREADY_RECORDED');
-  const corrected = await call('/v1/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 4, supersedesId: first.body.id } });
+  assert.equal(codeOf(await call('/v2/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 4 } })), 'EPR_CATEGORY_ALREADY_RECORDED');
+  const corrected = await call('/v2/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 4, supersedesId: first.body.id } });
   assert.equal(corrected.status, 201, JSON.stringify(corrected.body));
-  const again = await call('/v1/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 5, supersedesId: first.body.id } });
+  const again = await call('/v2/packaging/PKG-A/epr-categories', { method: 'POST', body: { annexIICategory: 5, supersedesId: first.body.id } });
   assert.equal(again.status, 409);
   assert.equal(codeOf(again), 'EPR_CATEGORY_ALREADY_SUPERSEDED');
-  for (const bad of [0, 23, 1.5, '3']) assert.equal(codeOf(await call('/v1/packaging/PKG-B/epr-categories', { method: 'POST', body: { annexIICategory: bad } })), 'EPR_CATEGORY_FIELD_INVALID', String(bad));
-  assert.equal(codeOf(await call('/v1/packaging/PKG-B/epr-categories', { method: 'POST', body: {} })), 'EPR_CATEGORY_FIELD_REQUIRED');
-  const current = await call('/v1/packaging/PKG-A/epr-categories?current=true');
+  for (const bad of [0, 23, 1.5, '3']) assert.equal(codeOf(await call('/v2/packaging/PKG-B/epr-categories', { method: 'POST', body: { annexIICategory: bad } })), 'EPR_CATEGORY_FIELD_INVALID', String(bad));
+  assert.equal(codeOf(await call('/v2/packaging/PKG-B/epr-categories', { method: 'POST', body: {} })), 'EPR_CATEGORY_FIELD_REQUIRED');
+  const current = await call('/v2/packaging/PKG-A/epr-categories?current=true');
   assert.deepEqual(current.body.items.map((item) => item.annexIICategory), [4]);
-  const second = await call('/v1/packaging/PKG-B/epr-categories', { method: 'POST', body: { annexIICategory: 1 } });
+  const second = await call('/v2/packaging/PKG-B/epr-categories', { method: 'POST', body: { annexIICategory: 1 } });
   assert.equal(second.status, 201);
 });
 
@@ -167,28 +168,28 @@ test('category: record, correct, a second original and a second correction are r
 // Quantities
 
 test('quantity: write, correct within the same period, and the refusals that keep a total honest', async () => {
-  const q1 = await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity() });
+  const q1 = await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity() });
   assert.equal(q1.status, 201, JSON.stringify(q1.body));
   assert.equal(q1.body.quantity, 10000);
   // A wrong figure, then its correction over the same period: the replaced row is not an overlap with its replacement.
-  const wrong = await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 4000, source: 'estimate' }) });
+  const wrong = await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 4000, source: 'estimate' }) });
   assert.equal(wrong.status, 201);
-  const fixed = await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 5000, supersedesId: wrong.body.id }) });
+  const fixed = await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 5000, supersedesId: wrong.body.id }) });
   assert.equal(fixed.status, 201, JSON.stringify(fixed.body));
   // The replaced row cannot be corrected twice.
-  assert.equal(codeOf(await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 1, supersedesId: wrong.body.id }) })), 'EPR_QUANTITY_ALREADY_SUPERSEDED');
+  assert.equal(codeOf(await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-07-01', periodEnd: '2025-12-31', quantity: 1, supersedesId: wrong.body.id }) })), 'EPR_QUANTITY_ALREADY_SUPERSEDED');
   // An overlapping addition would count the same units twice.
-  const overlap = await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-06-30', periodEnd: '2025-07-15', quantity: 1 }) });
+  const overlap = await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-06-30', periodEnd: '2025-07-15', quantity: 1 }) });
   assert.equal(overlap.status, 409);
   assert.equal(codeOf(overlap), 'EPR_QUANTITY_PERIOD_OVERLAP');
   // Another country or another packaging does not overlap.
-  assert.equal((await call('/v1/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ countryCode: 'FR', periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 2000 }) })).status, 201);
-  assert.equal((await call('/v1/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 100, quantityUnit: 'kg' }) })).status, 201);
+  assert.equal((await call('/v2/packaging/PKG-A/market-quantities', { method: 'POST', body: quantity({ countryCode: 'FR', periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 2000 }) })).status, 201);
+  assert.equal((await call('/v2/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 100, quantityUnit: 'kg' }) })).status, 201);
   // A recorded zero is a statement.
-  assert.equal((await call('/v1/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ countryCode: 'NL', periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, quantityUnit: 'kg' }) })).status, 201);
+  assert.equal((await call('/v2/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ countryCode: 'NL', periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, quantityUnit: 'kg' }) })).status, 201);
   // Refusals.
   const refuse = async (extra, code, status = 422) => {
-    const response = await call('/v1/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ countryCode: 'AT', ...extra }) });
+    const response = await call('/v2/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ countryCode: 'AT', ...extra }) });
     assert.equal(response.status, status, JSON.stringify(response.body));
     assert.equal(codeOf(response), code);
   };
@@ -202,16 +203,17 @@ test('quantity: write, correct within the same period, and the refusals that kee
   await refuse({ periodStart: '2099-01-01', periodEnd: '2099-12-31' }, 'EPR_QUANTITY_DATE_IN_FUTURE');
   await refuse({ tenantId: randomUUID() }, 'EPR_QUANTITY_FIELD_UNKNOWN');
   await refuse({ evidenceId: randomUUID() }, 'EPR_QUANTITY_REFERENCE_NOT_FOUND');
-  assert.equal((await call('/v1/packaging/NO-SUCH/market-quantities', { method: 'POST', body: quantity() })).status, 404);
+  assert.equal((await call('/v2/packaging/NO-SUCH/market-quantities', { method: 'POST', body: quantity() })).status, 404);
   // A correction names a row of the same packaging and country.
-  assert.equal(codeOf(await call('/v1/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ supersedesId: q1.body.id }) })), 'EPR_QUANTITY_SUPERSEDES_MISMATCH');
+  assert.equal(codeOf(await call('/v2/packaging/PKG-B/market-quantities', { method: 'POST', body: quantity({ supersedesId: q1.body.id }) })), 'EPR_QUANTITY_SUPERSEDES_MISMATCH');
   // PUT and DELETE are refused; nothing is rewritten.
   for (const method of ['PUT', 'DELETE']) {
-    const response = await call('/v1/packaging/PKG-A/market-quantities', { method, body: {} });
-    assert.equal(response.status, 405);
-    assert.equal(codeOf(response), 'EPR_QUANTITY_RECORD_IMMUTABLE');
+    const response = await call('/v2/packaging/PKG-A/market-quantities', { method, body: {} });
+    // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+    assert.equal(response.status, 404);
+    assert.equal(codeOf(response), 'RESOURCE_NOT_FOUND');
   }
-  const list = await call('/v1/packaging/PKG-A/market-quantities?current=true&countryCode=DE');
+  const list = await call('/v2/packaging/PKG-A/market-quantities?current=true&countryCode=DE');
   assert.deepEqual(list.body.items.map((item) => item.quantity).sort((a, b) => a - b), [5000, 10000]);
 });
 
@@ -249,7 +251,7 @@ test('quantity: the database refuses an overlap that gets past the service, and 
 const cell = (statement, country, material) => statement.rows.filter((row) => row.countryCode === country && row.materialGroup === material);
 
 test('annual statement equals the figure worked out by hand, in kg and in t', async () => {
-  const response = await call('/v1/epr/annual-statement?year=2025');
+  const response = await call('/v2/epr/annual-statement?year=2025');
   assert.equal(response.status, 200, JSON.stringify(response.body));
   const statement = response.body;
   assert.equal(statement.format, 'openppwr-epr-working-format-1');
@@ -275,14 +277,14 @@ test('annual statement equals the figure worked out by hand, in kg and in t', as
   assert.equal(de.art44_8_lessThanTenTonnes, true);
   assert.equal(de.art29_13_atMostOneThousandKg, true);
   // A country filter narrows without changing the figure.
-  const fr = await call('/v1/epr/annual-statement?year=2025&countryCode=FR');
+  const fr = await call('/v2/epr/annual-statement?year=2025&countryCode=FR');
   assert.deepEqual(fr.body.totalsByCountry.map((item) => [item.countryCode, item.massKg]), [['FR', '25.000000']]);
 });
 
 test('annual statement: a quantity whose mass cannot be resolved is listed with a reason and never counted as zero', async () => {
-  const added = await call('/v1/packaging/PKG-M/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 10 }) });
+  const added = await call('/v2/packaging/PKG-M/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 10 }) });
   assert.equal(added.status, 201, JSON.stringify(added.body));
-  const statement = (await call('/v1/epr/annual-statement?year=2025')).body;
+  const statement = (await call('/v2/epr/annual-statement?year=2025')).body;
   assert.equal(statement.totalsByCountry.find((item) => item.countryCode === 'DE').massKg, EXPECTED.DE.total, 'the resolved total is unchanged');
   assert.equal(statement.unresolved.length, 1);
   assert.equal(statement.unresolved[0].packagingId, 'PKG-M');
@@ -293,19 +295,19 @@ test('annual statement: a quantity whose mass cannot be resolved is listed with 
   assert.equal(statement.indicators.find((item) => item.countryCode === 'DE').art44_8_lessThanTenTonnes, null);
   // A quantity of a packaging with no approved bill of materials is unresolved too.
   await admin(`INSERT INTO packaging (tenant_id,id,name,packaging_type,country,supplier_id) VALUES ($1,'PKG-NOBOM','No BOM','sales','DE','SUP-1')`, [tenantId]);
-  assert.equal((await call('/v1/packaging/PKG-NOBOM/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 3 }) })).status, 201);
-  const second = (await call('/v1/epr/annual-statement?year=2025')).body;
+  assert.equal((await call('/v2/packaging/PKG-NOBOM/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 3 }) })).status, 201);
+  const second = (await call('/v2/epr/annual-statement?year=2025')).body;
   assert.ok(second.unresolved.some((item) => item.packagingId === 'PKG-NOBOM' && item.reason === 'bom_not_approved'));
   // Take the two unresolved rows out of the later tests by correcting them to zero.
-  const rows = (await call('/v1/packaging/PKG-M/market-quantities?current=true')).body.items;
-  await call('/v1/packaging/PKG-M/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, supersedesId: rows[0].id }) });
-  const nobom = (await call('/v1/packaging/PKG-NOBOM/market-quantities?current=true')).body.items;
-  await call('/v1/packaging/PKG-NOBOM/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, supersedesId: nobom[0].id }) });
-  assert.equal((await call('/v1/epr/annual-statement?year=2025')).body.unresolved.length, 0);
+  const rows = (await call('/v2/packaging/PKG-M/market-quantities?current=true')).body.items;
+  await call('/v2/packaging/PKG-M/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, supersedesId: rows[0].id }) });
+  const nobom = (await call('/v2/packaging/PKG-NOBOM/market-quantities?current=true')).body.items;
+  await call('/v2/packaging/PKG-NOBOM/market-quantities', { method: 'POST', body: quantity({ periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 0, supersedesId: nobom[0].id }) });
+  assert.equal((await call('/v2/epr/annual-statement?year=2025')).body.unresolved.length, 0);
 });
 
 test('annual statement: CSV export is RFC 4180 with a working-format name and carries the same figures', async () => {
-  const response = await raw('/v1/epr/annual-statement?year=2025&format=csv');
+  const response = await raw('/v2/epr/annual-statement.csv?year=2025');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /^text\/csv/u);
   assert.match(response.headers.get('content-disposition'), /working-format-2025\.csv/u);
@@ -316,19 +318,20 @@ test('annual statement: CSV export is RFC 4180 with a working-format name and ca
   assert.ok(lines.includes('openppwr-epr-working-format-1,2025,DE,country_total_resolved,,,287.500000,0.287500000,,'), text);
   assert.ok(lines.includes('openppwr-epr-working-format-1,2025,DE,mass,paper_cardboard,4,150.000000,0.150000000,,'), text);
   // Bad selections are refused with a code, not served as if the parameter were absent.
-  assert.equal(codeOf(await call('/v1/epr/annual-statement')), 'EPR_YEAR_INVALID');
-  assert.equal(codeOf(await call('/v1/epr/annual-statement?year=1999')), 'EPR_YEAR_INVALID');
-  assert.equal(codeOf(await call('/v1/epr/annual-statement?year[]=2025')), 'EPR_FORMAT_INVALID');
-  assert.equal(codeOf(await call('/v1/epr/annual-statement?year=2025&format=xml')), 'EPR_FORMAT_INVALID');
-  assert.equal(codeOf(await call('/v1/epr/annual-statement?year=2025&producerOperatorId=nope')), 'EPR_FORMAT_INVALID');
-  assert.equal((await call(`/v1/epr/annual-statement?year=2025&producerOperatorId=${randomUUID()}`)).status, 404);
+  assert.equal(codeOf(await call('/v2/epr/annual-statement')), 'EPR_YEAR_INVALID');
+  assert.equal(codeOf(await call('/v2/epr/annual-statement?year=1999')), 'EPR_YEAR_INVALID');
+  assert.equal(codeOf(await call('/v2/epr/annual-statement?year[]=2025')), 'EPR_FORMAT_INVALID');
+  // 2.0.0: format is no query parameter (the csv is its own path) and a strict query refuses it before the handler.
+  assert.equal(codeOf(await call('/v2/epr/annual-statement?year=2025&format=xml')), 'QUERY_PARAMETER_UNKNOWN');
+  assert.equal(codeOf(await call('/v2/epr/annual-statement?year=2025&producerOperatorId=nope')), 'EPR_FORMAT_INVALID');
+  assert.equal((await call(`/v2/epr/annual-statement?year=2025&producerOperatorId=${randomUUID()}`)).status, 404);
 });
 
 // ---------------------------------------------------------------------------------------------------
 // CSV import
 
 const header = 'packaging_id,country_code,period_start,period_end,quantity,quantity_unit,source,source_reference,evidence_id,supersedes_id';
-const importCsv = (lines, { token } = {}) => raw('/v1/market-quantities/import', { method: 'POST', as: 'packaging_editor', token, body: [header, ...lines].join('\r\n'), headers: { 'content-type': 'text/csv' } });
+const importCsv = (lines, { token } = {}) => raw('/v2/market-quantities/import', { method: 'POST', as: 'packaging_editor', token, body: [header, ...lines].join('\r\n'), headers: { 'content-type': 'text/csv' } });
 const countRows = async () => Number((await admin('SELECT count(*) AS n FROM packaging_market_quantities WHERE tenant_id = $1', [tenantId])).rows[0].n);
 const importEvents = async () => Number((await admin(`SELECT count(*) AS n FROM audit_events WHERE tenant_id = $1 AND action = 'packaging.epr_quantity_import_completed'`, [tenantId])).rows[0].n);
 
@@ -346,7 +349,7 @@ test('import: a good file is recorded whole, with one audit event for the import
   assert.deepEqual(body.records.map((record) => record.row), [2, 3, 4]);
   assert.equal(await countRows(), before + 3);
   assert.equal(await importEvents(), events + 1);
-  const stored = (await call('/v1/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items;
+  const stored = (await call('/v2/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items;
   assert.deepEqual(stored.map((item) => item.quantity).sort((a, b) => a - b), [100, 200.5]);
   assert.ok(stored.some((item) => item.sourceReference === 'invoice 1, batch "A"'));
 });
@@ -373,7 +376,7 @@ test('import: one bad row rejects the whole file and every error is reported wit
   assert.equal(body.error.rowErrors[0].field, 'quantity');
   assert.equal(await countRows(), before, 'the valid first row was not recorded');
   // The message is localised for the caller who asked for it.
-  const german = await raw('/v1/market-quantities/import', { method: 'POST', as: 'packaging_editor', body: `${header}\r\nPKG-A,IT,2025-07-01,2025-12-31,-5,piece,sales_records,,,`, headers: { 'content-type': 'text/csv', 'accept-language': 'de' } });
+  const german = await raw('/v2/market-quantities/import', { method: 'POST', as: 'packaging_editor', body: `${header}\r\nPKG-A,IT,2025-07-01,2025-12-31,-5,piece,sales_records,,,`, headers: { 'content-type': 'text/csv', 'accept-language': 'de' } });
   assert.match((await german.json()).error.message, /abgelehnt/u);
 });
 
@@ -391,17 +394,17 @@ test('import: a row that only fails against the database (overlap, unknown packa
   assert.deepEqual(body.error.rowErrors.map((error) => [error.row, error.code]), [[3, 'EPR_QUANTITY_PERIOD_OVERLAP'], [4, 'RESOURCE_NOT_FOUND']]);
   assert.equal(await countRows(), before);
   assert.equal(await importEvents(), events);
-  const none = await call('/v1/packaging/PKG-A/market-quantities?countryCode=IT');
+  const none = await call('/v2/packaging/PKG-A/market-quantities?countryCode=IT');
   assert.equal(none.body.items.length, 0);
   // A correction inside the file is allowed to name a row of the database.
-  const standing = (await call('/v1/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items.find((item) => item.quantity === 100);
+  const standing = (await call('/v2/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items.find((item) => item.quantity === 100);
   const corrected = await importCsv([`PKG-A,ES,2025-01-01,2025-06-30,150,piece,sales_records,,,${standing.id}`]);
   assert.equal(corrected.status, 201, JSON.stringify(await corrected.json()));
-  assert.equal((await call('/v1/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items.some((item) => item.quantity === 150), true);
+  assert.equal((await call('/v2/packaging/PKG-A/market-quantities?current=true&countryCode=ES')).body.items.some((item) => item.quantity === 150), true);
 });
 
 test('import: the file itself is checked before any row', async () => {
-  const send = (text, type = 'text/csv') => raw('/v1/market-quantities/import', { method: 'POST', as: 'packaging_editor', body: text, headers: { 'content-type': type } });
+  const send = (text, type = 'text/csv') => raw('/v2/market-quantities/import', { method: 'POST', as: 'packaging_editor', body: text, headers: { 'content-type': type } });
   const code = async (response) => (await response.json()).error.code;
   assert.equal(await code(await send(`${header}\r\n`)), 'EPR_IMPORT_INVALID'); // header only
   assert.equal(await code(await send('packaging_id,country_code\r\nPKG-A,DE')), 'EPR_IMPORT_INVALID'); // missing columns
@@ -416,7 +419,7 @@ test('import: the file itself is checked before any row', async () => {
 // Operator-scoped registers
 
 test('producer status: record, one original, correction, the PRO fields only with a PRO, a number needs its date', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-status`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-status`;
   const first = await call(path, { method: 'POST', as: 'compliance_manager', body: { countryCode: 'FR', basis: 'art_3_1_15_d', fulfilmentMode: 'individual' } });
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(codeOf(await call(path, { method: 'POST', body: { countryCode: 'FR', basis: 'art_3_1_15_c' } })), 'EPR_STATUS_ALREADY_RECORDED');
@@ -431,13 +434,15 @@ test('producer status: record, one original, correction, the PRO fields only wit
   // The registration number is free text: no format is imposed while the act of Article 44(14) is not adopted.
   const registered = await call(path, { method: 'POST', body: { countryCode: 'DE', basis: 'art_3_1_15_a', registrationNumber: 'WEEE-like 12/34', registeredOn: '2025-02-01', fulfilmentMode: 'individual' } });
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
-  assert.equal((await call(`/v1/economic-operators/${randomUUID()}/epr-status`, { method: 'POST', body: { countryCode: 'DE', basis: 'art_3_1_15_a' } })).status, 404);
-  assert.equal((await call(path, { method: 'PUT', body: {} })).status, 405);
-  assert.equal((await call(path, { method: 'DELETE' })).status, 405);
+  assert.equal((await call(`/v2/economic-operators/${randomUUID()}/epr-status`, { method: 'POST', body: { countryCode: 'DE', basis: 'art_3_1_15_a' } })).status, 404);
+  // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+  assert.equal((await call(path, { method: 'PUT', body: {} })).status, 404);
+  // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+  assert.equal((await call(path, { method: 'DELETE' })).status, 404);
 });
 
 test('representative mandate: written reference required, not the producer itself, established in the State of the mandate', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-mandates`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-mandates`;
   const body = (extra = {}) => ({ representativeOperatorId: operators.representativeFr, countryCode: 'FR', writtenMandateReference: 'Mandate 2025/17', validFrom: '2025-01-01', ...extra });
   const first = await call(path, { method: 'POST', body: body() });
   assert.equal(first.status, 201, JSON.stringify(first.body));
@@ -450,11 +455,11 @@ test('representative mandate: written reference required, not the producer itsel
   assert.equal(codeOf(await call(path, { method: 'POST', body: body({ validFrom: '2026-04-01', validTo: '2026-03-01' }) })), 'EPR_MANDATE_PERIOD_INVALID');
   assert.equal(codeOf(await call(path, { method: 'POST', body: body({ representativeOperatorId: randomUUID(), validFrom: '2026-05-01' }) })), 'EPR_MANDATE_REFERENCE_NOT_FOUND');
   // The represented operator of another tenant is not found, whatever it is called.
-  assert.equal((await call(`/v1/economic-operators/${other.operatorId}/epr-mandates`, { method: 'POST', body: body({ validFrom: '2026-06-01' }) })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${other.operatorId}/epr-mandates`, { method: 'POST', body: body({ validFrom: '2026-06-01' }) })).status, 404);
 });
 
 test('data transfers: something stated, a self-certification whole, a contract only with a fulfilment provider', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-data-transfers`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-data-transfers`;
   const body = (extra = {}) => ({ recipientKind: 'online_platform', recipientName: 'Fictional marketplace', countryCode: 'FR', transferredOn: '2025-03-01', registrationReference: 'FR-EPR-0001', ...extra });
   const first = await call(path, { method: 'POST', body: body() });
   assert.equal(first.status, 201, JSON.stringify(first.body));
@@ -472,7 +477,7 @@ test('data transfers: something stated, a self-certification whole, a contract o
 });
 
 test('end-user information: a means for what is provided, none for what is not, an address that is a web address', async () => {
-  const path = `/v1/economic-operators/${operators.producer}/epr-end-user-information`;
+  const path = `/v2/economic-operators/${operators.producer}/epr-end-user-information`;
   const body = (extra = {}) => ({ countryCode: 'FR', item: 'art_55_1_a_prevention_role', state: 'provided', providedBy: 'producer', channel: 'electronic_communication', informationUrl: 'https://example.invalid/prevention', informationUpdatedOn: '2025-05-01', ...extra });
   const first = await call(path, { method: 'POST', body: body() });
   assert.equal(first.status, 201, JSON.stringify(first.body));
@@ -497,7 +502,7 @@ test('rule inputs: absent records are null (unknown) with a reason, a recorded f
   await admin(
     `INSERT INTO packaging_markets (tenant_id, id, packaging_id, country_code, market_role, first_made_available_on, origin, recorded_by)
      VALUES ($1, gen_random_uuid(), 'PKG-B', 'ES', 'first_market', '2025-03-01', 'recorded', $2)`, [tenantId, actorId]);
-  const none = await call('/v1/packaging/PKG-B/epr-rule-inputs');
+  const none = await call('/v2/packaging/PKG-B/epr-rule-inputs');
   assert.equal(none.status, 200, JSON.stringify(none.body));
   assert.equal(none.body.inputs['derived.eprFirstMarketCount'], 1);
   assert.equal(none.body.inputs['derived.eprFirstMarketRegistrationMissingCount'], null, 'a missing registration number is unknown, never a positive count');
@@ -506,40 +511,40 @@ test('rule inputs: absent records are null (unknown) with a reason, a recorded f
   await admin(
     `INSERT INTO packaging_epr_references (tenant_id, id, packaging_id, market_id, country_code, producer_operator_id, identified_by_data_carrier, recorded_by)
      VALUES ($1, gen_random_uuid(), 'PKG-B', $2, 'ES', $3, true, $4)`, [tenantId, market, operators.producer, actorId]);
-  const statusPath = `/v1/economic-operators/${operators.producer}/epr-status`;
-  const linked = await call('/v1/packaging/PKG-B/epr-rule-inputs');
+  const statusPath = `/v2/economic-operators/${operators.producer}/epr-status`;
+  const linked = await call('/v2/packaging/PKG-B/epr-rule-inputs');
   assert.equal(linked.body.inputs['derived.eprFirstMarketRegistrationMissingCount'], null);
   assert.equal(linked.body.inputs['derived.eprRepresentativeRequiredCountryCount'], null, 'no status recorded: not "no mandate needed"');
   assert.equal((await call(statusPath, { method: 'POST', body: { countryCode: 'ES', basis: 'art_3_1_15_d', registrationNumber: 'ES-123', fulfilmentMode: 'individual' } })).status, 201);
-  const registered = await call('/v1/packaging/PKG-B/epr-rule-inputs');
+  const registered = await call('/v2/packaging/PKG-B/epr-rule-inputs');
   assert.equal(registered.body.inputs['derived.eprFirstMarketRegistrationMissingCount'], 0);
   assert.equal(registered.body.inputs['derived.eprRepresentativeRequiredCountryCount'], 1);
   assert.equal(registered.body.inputs['derived.eprRepresentativeMandateMissingCount'], null);
   assert.equal(registered.body.inputs['derived.eprEndUserInformationNotProvidedCount'], null);
-  assert.equal((await call('/v1/packaging/NO-SUCH/epr-rule-inputs')).status, 404);
+  assert.equal((await call('/v2/packaging/NO-SUCH/epr-rule-inputs')).status, 404);
 });
 
 // ---------------------------------------------------------------------------------------------------
 // Permissions and tenants
 
 test('permissions: reads for every reading role, quantity writes for the packaging roles, operator writes for the GRC roles', async () => {
-  const quantityPath = '/v1/packaging/PKG-A/market-quantities';
+  const quantityPath = '/v2/packaging/PKG-A/market-quantities';
   const attempt = quantity({ countryCode: 'PT', periodStart: '2025-01-01', periodEnd: '2025-12-31', quantity: 1 });
   for (const role of ['read_only_auditor', 'evidence_contributor', 'supplier_user']) {
     assert.equal((await call(quantityPath, { method: 'POST', as: role, body: attempt })).status, 404, role);
     assert.equal((await importCsv([], { token: identities[role].token })).status, 404, role);
   }
-  const operatorPath = `/v1/economic-operators/${operators.producer}/epr-status`;
+  const operatorPath = `/v2/economic-operators/${operators.producer}/epr-status`;
   for (const role of ['read_only_auditor', 'packaging_editor', 'evidence_contributor']) {
     assert.equal((await call(operatorPath, { method: 'POST', as: role, body: { countryCode: 'PT', basis: 'art_3_1_15_a' } })).status, 404, role);
   }
   assert.equal((await call(quantityPath, { method: 'POST', as: 'packaging_editor', body: attempt })).status, 201);
   assert.equal((await call(operatorPath, { method: 'POST', as: 'tenant_admin', body: { countryCode: 'PT', basis: 'art_3_1_15_a' } })).status, 201);
-  for (const path of [quantityPath, operatorPath, '/v1/epr/annual-statement?year=2025', '/v1/packaging/PKG-A/epr-rule-inputs']) {
+  for (const path of [quantityPath, operatorPath, '/v2/epr/annual-statement?year=2025', '/v2/packaging/PKG-A/epr-rule-inputs']) {
     assert.equal((await call(path, { as: 'read_only_auditor' })).status, 200, path);
     assert.equal((await call(path, { as: 'supplier_user' })).status, 404, path);
   }
-  const anonymous = await fetch(`${baseUrl}/v1/epr/annual-statement?year=2025`);
+  const anonymous = await fetch(`${baseUrl}/v2/epr/annual-statement?year=2025`);
   assert.equal(anonymous.status, 401);
   // The product answers a refused permission with 404, as everywhere (permissions.mjs `requirePermission`): it does not
   // say whether the resource exists. A refused write left nothing behind: exactly the one accepted row exists.
@@ -548,22 +553,22 @@ test('permissions: reads for every reading role, quantity writes for the packagi
 
 test('tenants: a second tenant sees none of it, by the API and by row-level security alone', async () => {
   const token = other.token;
-  assert.equal((await call('/v1/packaging/PKG-A/market-quantities', { token })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/market-quantities', { token, method: 'POST', body: quantity() })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/epr-categories', { token })).status, 404);
-  assert.equal((await call(`/v1/economic-operators/${operators.producer}/epr-status`, { token })).status, 404);
-  assert.equal((await call(`/v1/economic-operators/${operators.producer}/epr-end-user-information`, { token, method: 'POST', body: { countryCode: 'DE', item: 'art_55_1_a_prevention_role', state: 'not_provided' } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/market-quantities', { token })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/market-quantities', { token, method: 'POST', body: quantity() })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/epr-categories', { token })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${operators.producer}/epr-status`, { token })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${operators.producer}/epr-end-user-information`, { token, method: 'POST', body: { countryCode: 'DE', item: 'art_55_1_a_prevention_role', state: 'not_provided' } })).status, 404);
   // Its own statement is empty, and an operator of the first tenant is not a producer it can filter by.
-  const own = await call('/v1/epr/annual-statement?year=2025', { token });
+  const own = await call('/v2/epr/annual-statement?year=2025', { token });
   assert.equal(own.status, 200);
   assert.deepEqual(own.body.rows, []);
   assert.deepEqual(own.body.totalsByCountry, []);
-  assert.equal((await call(`/v1/epr/annual-statement?year=2025&producerOperatorId=${operators.producer}`, { token })).status, 404);
+  assert.equal((await call(`/v2/epr/annual-statement?year=2025&producerOperatorId=${operators.producer}`, { token })).status, 404);
   // Its own packaging works, and a correction cannot name a row of the first tenant.
-  const mine = await call('/v1/packaging/OTHER-PKG/market-quantities', { token, method: 'POST', body: quantity() });
+  const mine = await call('/v2/packaging/OTHER-PKG/market-quantities', { token, method: 'POST', body: quantity() });
   assert.equal(mine.status, 201, JSON.stringify(mine.body));
-  const stolen = (await call('/v1/packaging/PKG-A/market-quantities?current=true&countryCode=FR')).body.items[0];
-  assert.equal(codeOf(await call('/v1/packaging/OTHER-PKG/market-quantities', { token, method: 'POST', body: quantity({ supersedesId: stolen.id, periodStart: '2025-07-01', periodEnd: '2025-12-31' }) })), 'EPR_QUANTITY_SUPERSEDES_MISMATCH');
+  const stolen = (await call('/v2/packaging/PKG-A/market-quantities?current=true&countryCode=FR')).body.items[0];
+  assert.equal(codeOf(await call('/v2/packaging/OTHER-PKG/market-quantities', { token, method: 'POST', body: quantity({ supersedesId: stolen.id, periodStart: '2025-07-01', periodEnd: '2025-12-31' }) })), 'EPR_QUANTITY_SUPERSEDES_MISMATCH');
   // Row-level security, with no application code in between: each tenant's transaction reads only its own rows.
   const tables = ['packaging_market_quantities', 'packaging_epr_categories', 'producer_epr_status', 'epr_representative_mandates', 'epr_data_transfers', 'epr_end_user_information'];
   for (const table of tables) {
@@ -581,7 +586,7 @@ test('tenants: a second tenant sees none of it, by the API and by row-level secu
     (error) => error.code === '42501',
   );
   // The statement of the first tenant is untouched by what the second recorded.
-  const first = await call('/v1/epr/annual-statement?year=2025&countryCode=DE');
+  const first = await call('/v2/epr/annual-statement?year=2025&countryCode=DE');
   assert.equal(first.body.totalsByCountry[0].massKg, EXPECTED.DE.total);
 });
 
@@ -599,9 +604,9 @@ test('audit: every write left an event under a registered action', async () => {
 });
 
 test('review R1 W15: a year without a recorded quantity is not a complete statement', async () => {
-  const response = await call('/v1/epr/annual-statement?year=2031');
+  const response = await call('/v2/epr/annual-statement?year=2031');
   assert.equal(response.status, 200, JSON.stringify(response.body));
   assert.equal(response.body.complete, false);
   assert.equal(response.body.noQuantityRecorded, true);
-  assert.equal((await call('/v1/epr/annual-statement?year=2025')).body.noQuantityRecorded, false, 'control: a year with quantities');
+  assert.equal((await call('/v2/epr/annual-statement?year=2025')).body.noQuantityRecorded, false, 'control: a year with quantities');
 });

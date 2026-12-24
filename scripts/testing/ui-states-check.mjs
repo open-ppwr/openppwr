@@ -79,7 +79,7 @@ try {
   await page.locator('[data-testid="sign-in-action"]').click();
   await page.waitForSelector('[data-testid="account-panel"]', { timeout: 15000 });
   const forbiddenStatus = await page.evaluate(async (token) => {
-    const response = await fetch('/v1/gaps/00000000-0000-4000-8000-000000000000/assign', {
+    const response = await fetch('/v2/gaps/00000000-0000-4000-8000-000000000000/assign', {
       method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{"ownerId":"00000000-0000-4000-8000-000000000000"}',
     });
     return response.status;

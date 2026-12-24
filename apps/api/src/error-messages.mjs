@@ -11,13 +11,16 @@
 // `REQUIRES HUMAN DE REGULATORY REVIEW` marker in its own German header (`packages/dossier/src/index.mjs`);
 // API error messages are not part of the dossier artefact and carry no marker (see the WS-I report).
 import { BULK_MESSAGES } from './bulk-messages.mjs';
+import { SURVEY_MESSAGES } from './survey-messages.mjs';
+import { V2_MESSAGES } from './v2-messages.mjs';
+import { ASSESSMENT_RUN_MESSAGES } from './assessment-run-service.mjs';
 import { EPR_MESSAGES, EPR_REGISTER_PREFIXES } from './epr-messages.mjs';
 import { EPR_REGISTRATION_MESSAGES, EPR_REGISTRATION_REGISTER_PREFIXES } from './epr-registration-messages.mjs';
 import { PREPARED_ACTS_ERROR_MESSAGES, PREPARED_ACTS_REGISTER_PREFIXES } from './prepared-acts-texts.mjs';
 import { masterDataMessage, masterDataMessageCodes } from './master-data-messages.mjs';
 
 const messages={
-  en:{REVIEW_WORK_BUSY: 'An assessment or a review is still running. Try again in a moment.',AUTHENTICATION_REQUIRED:'Authentication required.',AUTHENTICATION_FAILED:'Authentication failed.',RESOURCE_NOT_FOUND:'Resource not found.',READY_FOR_REVIEW_BLOCKED:'Blocking gaps remain.',READY_FOR_REVIEW_INCOMPLETE:'Every packaging record needs a non-blocking current assessment for every rule in force. The error lists what is missing.',READY_FOR_REVIEW_STALE:'Data changed after the assessment was run. Run the assessment again for the packaging the error lists.',LOCALE_NOT_AVAILABLE:'Requested locale is unavailable.',REQUEST_TOO_LARGE:'Request is too large.',IMPORT_RECORD_EXISTS:'A record in this import already exists and cannot be replaced.',INTERNAL_ERROR:'Internal server error.',
+  en:{API_VERSION_REMOVED:'The /v1 API was removed in 2.0.0. Use the /v2 route named in "replacement", if one is given.',REVIEW_WORK_BUSY: 'An assessment or a review is still running. Try again in a moment.',AUTHENTICATION_REQUIRED:'Authentication required.',AUTHENTICATION_FAILED:'Authentication failed.',RESOURCE_NOT_FOUND:'Resource not found.',READY_FOR_REVIEW_BLOCKED:'Blocking gaps remain.',READY_FOR_REVIEW_INCOMPLETE:'Every packaging record needs a non-blocking current assessment for every rule in force. The error lists what is missing.',READY_FOR_REVIEW_STALE:'Data changed after the assessment was run. Run the assessment again for the packaging the error lists.',LOCALE_NOT_AVAILABLE:'Requested locale is unavailable.',REQUEST_TOO_LARGE:'Request is too large.',IMPORT_RECORD_EXISTS:'A record in this import already exists and cannot be replaced.',INTERNAL_ERROR:'Internal server error.',
     REQUEST_BODY_INVALID:'The request body is not a JSON object.',
     OPERATOR_FIELD_REQUIRED:'Field "{field}" is missing.',
     OPERATOR_FIELD_INVALID:'Field "{field}" has a value that is not accepted.',
@@ -92,7 +95,6 @@ const messages={
     CORRECTIVE_ALREADY_SUPERSEDED:'That record has already been corrected; correct the record that replaced it.',
     CORRECTIVE_MEASURE_NOT_FOUND:'No corrective measure with that identifier is recorded for this packaging.',
     CORRECTIVE_REQUEST_NOT_FOUND:'No authority request with that identifier is recorded for this packaging.',
-    CORRECTIVE_RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction is a new record naming the one it replaces.',
     OPERATOR_DUTY_FIELD_REQUIRED:'Field "{field}" is missing.',
     OPERATOR_DUTY_FIELD_INVALID:'Field "{field}" has a value that is not accepted.',
     OPERATOR_DUTY_FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',
@@ -106,7 +108,6 @@ const messages={
     OPERATOR_DUTY_SUPERSEDES_MISMATCH:'Field "{field}" names a record of another packaging, operator or kind of verification, or one that does not exist.',
     OPERATOR_DUTY_ALREADY_SUPERSEDED:'That record has already been corrected; correct the record that replaced it.',
     OPERATOR_DUTY_RECORD_SHAPE_INVALID:'The values of the request do not form a record this register accepts.',
-    OPERATOR_DUTY_RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction is a new record naming the one it replaces.',
     PACKAGING_MARKET_FIELD_REQUIRED:'Field "{field}" is missing.',
     PACKAGING_MARKET_FIELD_INVALID:'Field "{field}" has a value that is not accepted.',
     PACKAGING_MARKET_FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',
@@ -118,8 +119,8 @@ const messages={
     PACKAGING_MARKET_ALREADY_ACTIVE:'This packaging is already recorded as made available in that country. Correct the existing record instead of adding a second one.',
     PACKAGING_MARKET_ALREADY_RECORDED:'This packaging has a withdrawn market record for that country. Re-enter the market by naming that record as the one it replaces.',
     PACKAGING_MARKET_RECORD_SHAPE_INVALID:'The values of the request do not form a record this register accepts.',
-    PACKAGING_MARKET_RECORD_IMMUTABLE:'This record cannot be changed or removed. A correction or a withdrawal is a new record naming the one it replaces.'},
-  pl:{REVIEW_WORK_BUSY: 'Trwa jeszcze ocena albo przegląd. Spróbuj za chwilę.',AUTHENTICATION_REQUIRED:'Wymagane jest uwierzytelnienie.',AUTHENTICATION_FAILED:'Uwierzytelnienie nie powiodło się.',RESOURCE_NOT_FOUND:'Nie znaleziono zasobu.',READY_FOR_REVIEW_BLOCKED:'Pozostały luki blokujące.',READY_FOR_REVIEW_INCOMPLETE:'Każdy rekord opakowania wymaga aktualnej oceny bez wyniku blokującego dla każdej reguły w mocy. Błąd wymienia, czego brakuje.',READY_FOR_REVIEW_STALE:'Dane zmieniły się po ocenie. Uruchom ocenę ponownie dla opakowań wymienionych w błędzie.',LOCALE_NOT_AVAILABLE:'Wybrany język jest niedostępny.',REQUEST_TOO_LARGE:'Żądanie jest zbyt duże.',IMPORT_RECORD_EXISTS:'Rekord z tego importu już istnieje i nie może zostać zastąpiony.',INTERNAL_ERROR:'Wewnętrzny błąd serwera.',
+  },
+  pl:{API_VERSION_REMOVED:'API /v1 zostało usunięte w 2.0.0. Użyj trasy /v2 podanej w polu "replacement", jeśli jest podana.',REVIEW_WORK_BUSY: 'Trwa jeszcze ocena albo przegląd. Spróbuj za chwilę.',AUTHENTICATION_REQUIRED:'Wymagane jest uwierzytelnienie.',AUTHENTICATION_FAILED:'Uwierzytelnienie nie powiodło się.',RESOURCE_NOT_FOUND:'Nie znaleziono zasobu.',READY_FOR_REVIEW_BLOCKED:'Pozostały luki blokujące.',READY_FOR_REVIEW_INCOMPLETE:'Każdy rekord opakowania wymaga aktualnej oceny bez wyniku blokującego dla każdej reguły w mocy. Błąd wymienia, czego brakuje.',READY_FOR_REVIEW_STALE:'Dane zmieniły się po ocenie. Uruchom ocenę ponownie dla opakowań wymienionych w błędzie.',LOCALE_NOT_AVAILABLE:'Wybrany język jest niedostępny.',REQUEST_TOO_LARGE:'Żądanie jest zbyt duże.',IMPORT_RECORD_EXISTS:'Rekord z tego importu już istnieje i nie może zostać zastąpiony.',INTERNAL_ERROR:'Wewnętrzny błąd serwera.',
     REQUEST_BODY_INVALID:'Treść żądania nie jest obiektem JSON.',
     OPERATOR_FIELD_REQUIRED:'Brakuje pola „{field}”.',
     OPERATOR_FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',
@@ -194,7 +195,6 @@ const messages={
     CORRECTIVE_ALREADY_SUPERSEDED:'Ten zapis został już poprawiony; popraw zapis, który go zastąpił.',
     CORRECTIVE_MEASURE_NOT_FOUND:'Dla tego opakowania nie zapisano działania naprawczego o tym identyfikatorze.',
     CORRECTIVE_REQUEST_NOT_FOUND:'Dla tego opakowania nie zapisano żądania organu o tym identyfikatorze.',
-    CORRECTIVE_RECORD_IMMUTABLE:'Tego zapisu nie da się zmienić ani usunąć. Poprawka to nowy zapis wskazujący ten, który zastępuje.',
     OPERATOR_DUTY_FIELD_REQUIRED:'Brakuje pola „{field}”.',
     OPERATOR_DUTY_FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',
     OPERATOR_DUTY_FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',
@@ -208,7 +208,6 @@ const messages={
     OPERATOR_DUTY_SUPERSEDES_MISMATCH:'Pole „{field}” wskazuje zapis innego opakowania, innego podmiotu lub innego rodzaju weryfikacji albo nieistniejący.',
     OPERATOR_DUTY_ALREADY_SUPERSEDED:'Ten zapis został już poprawiony; popraw zapis, który go zastąpił.',
     OPERATOR_DUTY_RECORD_SHAPE_INVALID:'Wartości żądania nie tworzą zapisu przyjmowanego przez ten rejestr.',
-    OPERATOR_DUTY_RECORD_IMMUTABLE:'Tego zapisu nie da się zmienić ani usunąć. Poprawka to nowy zapis wskazujący ten, który zastępuje.',
     PACKAGING_MARKET_FIELD_REQUIRED:'Brakuje pola „{field}”.',
     PACKAGING_MARKET_FIELD_INVALID:'Pole „{field}” ma wartość, która nie jest przyjmowana.',
     PACKAGING_MARKET_FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',
@@ -220,8 +219,8 @@ const messages={
     PACKAGING_MARKET_ALREADY_ACTIVE:'To opakowanie jest już zapisane jako udostępniane w tym kraju. Popraw istniejący zapis zamiast dodawać drugi.',
     PACKAGING_MARKET_ALREADY_RECORDED:'To opakowanie ma w tym kraju zapis rynku z datą wycofania. Wprowadź rynek ponownie, wskazując ten zapis jako zastępowany.',
     PACKAGING_MARKET_RECORD_SHAPE_INVALID:'Wartości żądania nie tworzą zapisu przyjmowanego przez ten rejestr.',
-    PACKAGING_MARKET_RECORD_IMMUTABLE:'Tego zapisu nie da się zmienić ani usunąć. Poprawka lub wycofanie to nowy zapis wskazujący ten, który zastępuje.'},
-  de:{REVIEW_WORK_BUSY: 'Eine Bewertung oder Prüfung läuft noch. Versuchen Sie es gleich erneut.',AUTHENTICATION_REQUIRED:'Authentifizierung erforderlich.',AUTHENTICATION_FAILED:'Authentifizierung fehlgeschlagen.',RESOURCE_NOT_FOUND:'Ressource nicht gefunden.',READY_FOR_REVIEW_BLOCKED:'Es bestehen noch blockierende Lücken.',READY_FOR_REVIEW_INCOMPLETE:'Jeder Verpackungsdatensatz benötigt eine aktuelle, nicht blockierende Bewertung für jede geltende Regel. Der Fehler nennt, was fehlt.',READY_FOR_REVIEW_STALE:'Die Daten haben sich nach der Bewertung geändert. Führen Sie die Bewertung für die im Fehler genannten Verpackungen erneut aus.',LOCALE_NOT_AVAILABLE:'Die angeforderte Sprache ist nicht verfügbar.',REQUEST_TOO_LARGE:'Die Anfrage ist zu groß.',IMPORT_RECORD_EXISTS:'Ein Datensatz aus diesem Import existiert bereits und kann nicht ersetzt werden.',INTERNAL_ERROR:'Interner Serverfehler.',
+  },
+  de:{API_VERSION_REMOVED:'Die API /v1 wurde in 2.0.0 entfernt. Verwenden Sie die in "replacement" genannte /v2-Route, falls eine genannt ist.',REVIEW_WORK_BUSY: 'Eine Bewertung oder Prüfung läuft noch. Versuchen Sie es gleich erneut.',AUTHENTICATION_REQUIRED:'Authentifizierung erforderlich.',AUTHENTICATION_FAILED:'Authentifizierung fehlgeschlagen.',RESOURCE_NOT_FOUND:'Ressource nicht gefunden.',READY_FOR_REVIEW_BLOCKED:'Es bestehen noch blockierende Lücken.',READY_FOR_REVIEW_INCOMPLETE:'Jeder Verpackungsdatensatz benötigt eine aktuelle, nicht blockierende Bewertung für jede geltende Regel. Der Fehler nennt, was fehlt.',READY_FOR_REVIEW_STALE:'Die Daten haben sich nach der Bewertung geändert. Führen Sie die Bewertung für die im Fehler genannten Verpackungen erneut aus.',LOCALE_NOT_AVAILABLE:'Die angeforderte Sprache ist nicht verfügbar.',REQUEST_TOO_LARGE:'Die Anfrage ist zu groß.',IMPORT_RECORD_EXISTS:'Ein Datensatz aus diesem Import existiert bereits und kann nicht ersetzt werden.',INTERNAL_ERROR:'Interner Serverfehler.',
     REQUEST_BODY_INVALID:'Der Anfragekörper ist kein JSON-Objekt.',
     OPERATOR_FIELD_REQUIRED:'Das Feld „{field}“ fehlt.',
     OPERATOR_FIELD_INVALID:'Das Feld „{field}“ hat einen Wert, der nicht akzeptiert wird.',
@@ -296,7 +295,6 @@ const messages={
     CORRECTIVE_ALREADY_SUPERSEDED:'Dieser Eintrag wurde bereits korrigiert; der Eintrag, der ihn ersetzt hat, wird korrigiert.',
     CORRECTIVE_MEASURE_NOT_FOUND:'Für diese Verpackung ist keine Abhilfemaßnahme mit dieser Kennung erfasst.',
     CORRECTIVE_REQUEST_NOT_FOUND:'Für diese Verpackung ist keine Behördenanfrage mit dieser Kennung erfasst.',
-    CORRECTIVE_RECORD_IMMUTABLE:'Dieser Eintrag kann weder geändert noch entfernt werden. Eine Korrektur ist ein neuer Eintrag, der den ersetzten benennt.',
     OPERATOR_DUTY_FIELD_REQUIRED:'Das Feld „{field}” fehlt.',
     OPERATOR_DUTY_FIELD_INVALID:'Das Feld „{field}” enthält einen Wert, der nicht angenommen wird.',
     OPERATOR_DUTY_FIELD_UNKNOWN:'Das Feld „{field}” wird von diesem Endpunkt nicht angenommen.',
@@ -310,7 +308,6 @@ const messages={
     OPERATOR_DUTY_SUPERSEDES_MISMATCH:'Das Feld „{field}” nennt einen Eintrag einer anderen Verpackung, eines anderen Akteurs oder einer anderen Art der Prüfung oder einen nicht vorhandenen.',
     OPERATOR_DUTY_ALREADY_SUPERSEDED:'Dieser Eintrag wurde bereits korrigiert; der Eintrag, der ihn ersetzt hat, wird korrigiert.',
     OPERATOR_DUTY_RECORD_SHAPE_INVALID:'Die Werte der Anfrage bilden keinen Eintrag, den dieses Register annimmt.',
-    OPERATOR_DUTY_RECORD_IMMUTABLE:'Dieser Eintrag kann weder geändert noch entfernt werden. Eine Korrektur ist ein neuer Eintrag, der den ersetzten benennt.',
     PACKAGING_MARKET_FIELD_REQUIRED:'Das Feld „{field}” fehlt.',
     PACKAGING_MARKET_FIELD_INVALID:'Das Feld „{field}” enthält einen Wert, der nicht angenommen wird.',
     PACKAGING_MARKET_FIELD_UNKNOWN:'Das Feld „{field}” wird von diesem Endpunkt nicht angenommen.',
@@ -322,7 +319,7 @@ const messages={
     PACKAGING_MARKET_ALREADY_ACTIVE:'Diese Verpackung ist in diesem Land bereits als bereitgestellt erfasst. Der vorhandene Eintrag wird korrigiert, statt einen zweiten anzulegen.',
     PACKAGING_MARKET_ALREADY_RECORDED:'Diese Verpackung hat für dieses Land einen Markteintrag mit Rücknahmedatum. Der Markt wird erneut erfasst, indem dieser Eintrag als ersetzter benannt wird.',
     PACKAGING_MARKET_RECORD_SHAPE_INVALID:'Die Werte der Anfrage bilden keinen Eintrag, den dieses Register annimmt.',
-    PACKAGING_MARKET_RECORD_IMMUTABLE:'Dieser Eintrag kann weder geändert noch entfernt werden. Eine Korrektur oder Rücknahme ist ein neuer Eintrag, der den ersetzten benennt.'},
+  },
 };
 // Registers of migrations 057 to 061 (`append-only-register.mjs`). Every register has the same generic codes, one set per
 // prefix, so that a caller can tell the registers apart by code; the texts are shared and the codes are not. The codes
@@ -357,7 +354,6 @@ Object.assign(messages.en,{
   SUBSTANCE_OF_CONCERN_AMOUNT_INCOMPLETE:'A concentration needs its unit and a unit needs its concentration; one of them is missing.',
   SUBSTANCE_OF_CONCERN_COMPONENT_NOT_IN_PACKAGING:'Field "{field}" names a component that is not in a bill of materials of this packaging.',
   CUSTODY_REUSABILITY_CONFLICT:'Field "{field}" contradicts the reusability stated on the packaging. Either the packaging statement or the transfer is corrected.',
-  CUSTODY_RECORD_IMMUTABLE:'A recorded transfer cannot be changed or removed.',
 });
 Object.assign(messages.pl,{
   DEEMED_MANUFACTURER_FACT_ROLE_NOT_HELD:'Pole „{field}” wskazuje podmiot, który nie ma roli podanej w żądaniu. Najpierw nadaje się mu tę rolę.',
@@ -373,7 +369,6 @@ Object.assign(messages.pl,{
   SUBSTANCE_OF_CONCERN_AMOUNT_INCOMPLETE:'Stężenie wymaga jednostki, a jednostka wymaga stężenia; brakuje jednego z nich.',
   SUBSTANCE_OF_CONCERN_COMPONENT_NOT_IN_PACKAGING:'Pole „{field}” wskazuje komponent, którego nie ma w zestawieniu materiałowym tego opakowania.',
   CUSTODY_REUSABILITY_CONFLICT:'Pole „{field}” przeczy wielokrotnemu użyciu podanemu na opakowaniu. Poprawia się albo oświadczenie na opakowaniu, albo przekazanie.',
-  CUSTODY_RECORD_IMMUTABLE:'Zapisanego przekazania nie można zmienić ani usunąć.',
 });
 Object.assign(messages.de,{
   DEEMED_MANUFACTURER_FACT_ROLE_NOT_HELD:'Das Feld „{field}” nennt einen Akteur, der die in der Anfrage genannte Rolle nicht hat. Dem Akteur wird zuerst diese Rolle zugewiesen.',
@@ -389,7 +384,6 @@ Object.assign(messages.de,{
   SUBSTANCE_OF_CONCERN_AMOUNT_INCOMPLETE:'Eine Konzentration braucht ihre Einheit und eine Einheit braucht ihre Konzentration; eines von beiden fehlt.',
   SUBSTANCE_OF_CONCERN_COMPONENT_NOT_IN_PACKAGING:'Das Feld „{field}” nennt ein Bauteil, das in keiner Stückliste dieser Verpackung steht.',
   CUSTODY_REUSABILITY_CONFLICT:'Das Feld „{field}” widerspricht der auf der Verpackung angegebenen Wiederverwendbarkeit. Entweder die Angabe zur Verpackung oder die Übergabe wird korrigiert.',
-  CUSTODY_RECORD_IMMUTABLE:'Eine erfasste Übergabe kann weder geändert noch entfernt werden.',
 });
 // Codes of the register, bulk, EPR and master data modules of this wave. Each module keeps its own table so that its route
 // answers in the language of the request without this file; merging them here makes the shared error responder do the same
@@ -457,7 +451,7 @@ const WAVE13_EXTRA={
   }
 };
 for(const locale of Object.keys(messages)){
-  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],EPR_REGISTRATION_MESSAGES[locale],PREPARED_ACTS_ERROR_MESSAGES[locale],BULK_MESSAGES[locale]);
+  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],EPR_REGISTRATION_MESSAGES[locale],PREPARED_ACTS_ERROR_MESSAGES[locale],BULK_MESSAGES[locale],SURVEY_MESSAGES[locale],ASSESSMENT_RUN_MESSAGES[locale],V2_MESSAGES[locale]);
   for(const code of masterDataMessageCodes()){messages[locale][code]=masterDataMessage(locale,code);}
 }
 // For these codes the English message raised by the service carries detail the template cannot (the reason,
@@ -498,6 +492,13 @@ Object.assign(messages.en,{
   WORKING_REPORT_FIELD_UNKNOWN:'Field "{field}" is not accepted by this endpoint.',
   WORKING_REPORT_TOO_LARGE:'The report would hold more rows than one report may. Select fewer packaging records or rules.',
   WORKING_REPORT_BUSY:'Too many working reports are being made. Try again in a moment.',
+  DOSSIER_BUSY:'Another dossier is being built. Try again in a minute.',
+  DOSSIER_INPUT_TOO_LARGE:'The frozen review and the evidence it quotes together exceed what a dossier may carry. Take the JSON of the review instead.',
+  REVIEW_SNAPSHOT_DATABASE_MISMATCH:'The frozen review differs from what the database holds (a result, gap, rule, evidence file or packaging it quotes is missing or changed). No dossier was made, and the refusal is recorded.',
+  DOSSIER_PDF_TIMED_OUT:"The PDF of the dossier took longer than the time allowed. Freeze a review with fewer results, or take the JSON.",
+  DOSSIER_PDF_TOO_LARGE:"The PDF of the dossier would need more memory or text than allowed. Freeze a review with fewer results, or take the JSON.",
+  DOSSIER_PDF_RENDER_FAILED:"The PDF of the dossier could not be drawn.",
+  EVIDENCE_MISMATCH:"The evidence files of the archive are not the ones the frozen review lists: one is replaced, missing or added.",
 });
 Object.assign(messages.pl,{
   BEVERAGE_SALES_DUPLICATE_IN_FILE:"Ten sam kraj, rok, klasa i miara występują już w wcześniejszym wierszu tego pliku; podmiot zapisuje się raz.",
@@ -507,6 +508,13 @@ Object.assign(messages.pl,{
   WORKING_REPORT_FIELD_UNKNOWN:'Pole „{field}” nie jest przyjmowane przez ten punkt końcowy.',
   WORKING_REPORT_TOO_LARGE:'Raport zawierałby więcej wierszy, niż może zawierać jeden raport. Wybierz mniej opakowań albo reguł.',
   WORKING_REPORT_BUSY:'Powstaje zbyt wiele raportów roboczych. Spróbuj za chwilę.',
+  DOSSIER_BUSY:'Powstaje inny dossier. Spróbuj za minutę.',
+  DOSSIER_INPUT_TOO_LARGE:'Zamrożony przegląd wraz z cytowanymi dowodami przekracza to, co może zawierać dossier. Pobierz zamiast tego JSON przeglądu.',
+  REVIEW_SNAPSHOT_DATABASE_MISMATCH:'Zamrożony przegląd różni się od tego, co zapisano w bazie (brakuje albo zmieniono cytowany wynik, lukę, regułę, dowód lub opakowanie). Dossier nie powstało, a odmowa jest zapisana.',
+  DOSSIER_PDF_TIMED_OUT:"Tworzenie PDF dossier trwało dłużej niż dozwolony czas. Zamroź przegląd z mniejszą liczbą wyników albo pobierz JSON.",
+  DOSSIER_PDF_TOO_LARGE:"PDF dossier wymagałby więcej pamięci lub tekstu, niż dozwolono. Zamroź przegląd z mniejszą liczbą wyników albo pobierz JSON.",
+  DOSSIER_PDF_RENDER_FAILED:"Nie udało się narysować PDF dossier.",
+  EVIDENCE_MISMATCH:"Pliki dowodów w archiwum nie są tymi, które wymienia zamrożony przegląd: któryś jest podmieniony, brakuje go albo został dołożony.",
 });
 Object.assign(messages.de,{
   BEVERAGE_SALES_DUPLICATE_IN_FILE:"Dieselbe Kombination aus Land, Jahr, Klasse und Maß steht bereits in einer früheren Zeile dieser Datei; ein Gegenstand wird nur einmal erfasst.",
@@ -516,6 +524,13 @@ Object.assign(messages.de,{
   WORKING_REPORT_FIELD_UNKNOWN:'Das Feld „{field}” wird von diesem Endpunkt nicht angenommen.',
   WORKING_REPORT_TOO_LARGE:'Der Bericht enthielte mehr Zeilen, als ein Bericht enthalten darf. Wählen Sie weniger Verpackungen oder Regeln.',
   WORKING_REPORT_BUSY:'Es werden zu viele Arbeitsberichte erstellt. Versuchen Sie es gleich erneut.',
+  DOSSIER_BUSY:'Es wird bereits ein anderes Dossier erstellt. Versuchen Sie es in einer Minute erneut.',
+  DOSSIER_INPUT_TOO_LARGE:'Die eingefrorene Prüfung und die darin zitierten Nachweise überschreiten zusammen, was ein Dossier enthalten darf. Laden Sie stattdessen das JSON der Prüfung herunter.',
+  REVIEW_SNAPSHOT_DATABASE_MISMATCH:'Die eingefrorene Prüfung weicht von der Datenbank ab (ein zitiertes Ergebnis, eine Lücke, Regel, ein Nachweis oder eine Verpackung fehlt oder wurde geändert). Es wurde kein Dossier erstellt; die Ablehnung ist protokolliert.',
+  DOSSIER_PDF_TIMED_OUT:"Das PDF des Dossiers benötigte mehr als die erlaubte Zeit. Frieren Sie eine Prüfung mit weniger Ergebnissen ein oder laden Sie das JSON herunter.",
+  DOSSIER_PDF_TOO_LARGE:"Das PDF des Dossiers bräuchte mehr Speicher oder Text als erlaubt. Frieren Sie eine Prüfung mit weniger Ergebnissen ein oder laden Sie das JSON herunter.",
+  DOSSIER_PDF_RENDER_FAILED:"Das PDF des Dossiers konnte nicht erstellt werden.",
+  EVIDENCE_MISMATCH:"Die Nachweisdateien des Archivs sind nicht die, die die eingefrorene Prüfung aufführt: eine ist ersetzt, fehlt oder wurde hinzugefügt.",
 });
 
 export function errorMessageTemplate(locale,code){return messages[locale]?.[code];}

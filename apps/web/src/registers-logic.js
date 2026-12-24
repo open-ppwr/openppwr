@@ -4,6 +4,7 @@
 // rendering anything: building the request body from what a person typed, refusing to send a field the API does
 // not accept, pre-filling a correction, deriving rows, and choosing the explanation for a refused request.
 
+import { nextCursorOf } from './paging.js';
 import { fieldPaths, REGISTER_BY_ID, REGISTERS } from './registers-spec.js';
 
 // ---------------------------------------------------------------------------------------------------
@@ -203,7 +204,7 @@ export function prefillCorrection(write, row) {
 // their own: they are part of the operator, and are read from the operator list.
 export function deriveRows(register, response, target) {
   const mode = register.list.derive;
-  if (!mode) return { items: response?.items ?? [], hasMore: Boolean(response?.hasMore) };
+  if (!mode) { const nextCursor = nextCursorOf(response); return { items: response?.items ?? [], hasMore: Boolean(nextCursor), nextCursor }; }
   if (mode === 'history') return { items: response?.history ?? [], hasMore: false, current: response?.current ?? null };
   const operatorRow = (response?.items ?? []).find((item) => item.id === target.operatorId);
   if (!operatorRow) return { items: [], hasMore: false };
@@ -325,18 +326,20 @@ export { REGISTER_BY_ID };
 export const CHOOSER_PAGE_LIMIT = 500;
 export const CHOOSER_MAX_PAGES = 20;
 
-// Reads pages of `pathFor(offset)` until the API reports hasMore = false, at most `maxPages` pages. `isActive` is asked
+// Reads pages of `pathFor(cursor)` (the cursor is null for the first page) until the API sends no `nextCursor`, at most `maxPages` pages. `isActive` is asked
 // after every page: when the dependencies changed meanwhile the loop stops and the result is discarded by the caller, so a slow
 // earlier request cannot overwrite a later one. `truncated` is true only when the safety stop fired with more still on the server.
 export async function loadAllPages(api, pathFor, { maxPages = CHOOSER_MAX_PAGES, isActive = () => true } = {}) {
   const items = [];
   let hasMore = false;
   let pages = 0;
+  let cursor = null;
   do {
-    const body = await api(pathFor(items.length));
+    const body = await api(pathFor(cursor));
     pages += 1;
     items.push(...(body?.items ?? []));
-    hasMore = Boolean(body?.hasMore) && (body?.items ?? []).length > 0;
+    cursor = nextCursorOf(body);
+    hasMore = Boolean(cursor) && (body?.items ?? []).length > 0;
     if (!isActive()) return { items, hasMore, truncated: false, pages, aborted: true };
   } while (hasMore && pages < maxPages);
   return { items, hasMore, truncated: hasMore, pages, aborted: false };
@@ -359,9 +362,9 @@ export function assessmentChoices(items, fillText, labels) {
   return (items || []).map((item) => ({
     id: item.id,
     label: fillText(labels.option, {
-      rule: item.rule_id,
+      rule: item.ruleId,
       outcome: labels.outcome(item.outcome),
-      date: day(item.evaluated_at || item.created_at),
+      date: day(item.evaluatedAt),
       id: shortId(item.id),
     }),
   }));

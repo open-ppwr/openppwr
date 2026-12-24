@@ -106,6 +106,9 @@ services:
   migrate:
     <<: *app
     restart: "no"
+    # A one-shot job: it exits, and a probe against a stopped container reports "unhealthy" (an operator reads that as a failed update).
+    healthcheck:
+      disable: true
     logging:
       driver: journald
       options: {tag: "${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}.migrate"}
@@ -131,6 +134,16 @@ services:
       # renew supplier accounts and nothing else. A principal of its own so that openppwr_rotation keeps exactly one
       # function. Optional; unset, prepare.mjs retires the role and the supplier account routes answer 404.
       OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD: ${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD:-}
+      # Migration 098 creates openppwr_staff_access the same way: the three functions that create, block and
+      # renew the named accounts of staff in the six staff roles, and nothing else. Optional; unset,
+      # prepare.mjs retires the role and the account routes under /v2/accounts answer 404.
+      OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD: ${OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD:-}
+      # Migration 099 creates openppwr_assessor the same way: the principal of the background assessor that works through
+      # assessment and review-freeze runs. Optional; unset, prepare.mjs retires the role and a requested run stays queued.
+      OPENPPWR_ASSESSOR_DATABASE_PASSWORD: ${OPENPPWR_ASSESSOR_DATABASE_PASSWORD:-}
+      # Migration 115 creates openppwr_verifier the same way: the principal of the service that independently recomputes what the assessor
+      # proposed and confirms it. Optional; unset, prepare.mjs retires the role and no proposed result is ever confirmed.
+      OPENPPWR_VERIFIER_DATABASE_PASSWORD: ${OPENPPWR_VERIFIER_DATABASE_PASSWORD:-}
       OPENPPWR_WORKER_DATABASE_PASSWORD: ${OPENPPWR_WORKER_DATABASE_PASSWORD:?Set worker database password}
       # How long this step may spend establishing its database connection, not how long a migration may
       # take. It defaults to 30 seconds in the code and is exposed here so a deployment whose database is
@@ -178,6 +191,9 @@ services:
       # above: EXECUTE on its functions is not authority by itself. The API verifies at startup that this URL
       # connects as openppwr_supplier_access.
       OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL: ${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD:+postgres://openppwr_supplier_access:${OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD}@postgres/openppwr}
+      # Staff accounts (migration 098), the third principal permitted in production for the same reason: EXECUTE on its
+      # functions is not authority by itself. The API verifies at startup that this URL connects as openppwr_staff_access.
+      OPENPPWR_STAFF_ACCESS_DATABASE_URL: ${OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD:+postgres://openppwr_staff_access:${OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD}@postgres/openppwr}
       OPENPPWR_IMAGE_DIGEST: ${OPENPPWR_IMAGE_DIGEST:-}
       # The browser origins the API will answer. Absent means the built-in list, which names this project's
       # own hostnames and therefore no self-hoster's.
@@ -301,7 +317,9 @@ services:
     # database outage marks the API unready — it does not put it into a restart loop.
     healthcheck:
       test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-    mem_limit: 1g
+    # 2 GB, not 1 GB: the dossier of a large review is built by a child process of the API (own heap limit, own death) and the API container holds the process and its files
+    # (measured: a review of 500 packagings judged by 128 rules is built at a peak of about 1.1 GB for the container, 80 MB of evidence included; see docs/release/KNOWN_LIMITATIONS.md).
+    mem_limit: 2g
     cpus: 1.5
 
   worker:
@@ -345,6 +363,58 @@ services:
     # including the degraded state, which a healthcheck reduced to a boolean cannot express.
     healthcheck:
       test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    mem_limit: 1g
+    cpus: 1.5
+
+  # The background assessor (migrations 099 and 100): claims queued assessment and review-freeze runs and works through them
+  # in chunks, on a principal of its own. It talks to the database and to nothing else: network `data` only (no scanner, no
+  # app, no edge), no published port, no evidence volume, no secret of another service. Its health endpoint is read by the
+  # container's own healthcheck on the loopback of the container.
+  assessor:
+    <<: *app
+    logging:
+      driver: journald
+      options: {tag: "${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}.assessor"}
+    command: [apps/api/src/assessor.mjs]
+    user: "65532:65532"
+    environment:
+      OPENPPWR_ASSESSOR_DATABASE_URL: postgres://openppwr_assessor:${OPENPPWR_ASSESSOR_DATABASE_PASSWORD}@postgres/openppwr
+      # Loopback only: the health answer names the run in progress and is read by nothing outside the container.
+      OPENPPWR_ASSESSOR_HEALTH_HOST: 127.0.0.1
+      OPENPPWR_DB_EXTENDED_STATEMENT_TIMEOUT_MS: ${OPENPPWR_DB_EXTENDED_STATEMENT_TIMEOUT_MS:-2000}
+      OPENPPWR_DB_CHECKOUT_TIMEOUT_MS: ${OPENPPWR_DB_CHECKOUT_TIMEOUT_MS:-30000}
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [data]
+    healthcheck:
+      test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 1.5
+
+  # The verifier (migration 115): recomputes every chunk the assessor proposed from the data in the database, compares, and only then confirms
+  # the result. A second service on a second principal so that taking over ONE of them cannot produce a valid false result. Same posture as the
+  # assessor (network `data` only, no published port, read-only root, no capability) and NOTHING shared with it: its own database password, no
+  # volume at all (the assessor has none either; a shared one would be a channel), no environment variable of the assessor.
+  verifier:
+    <<: *app
+    logging:
+      driver: journald
+      options: {tag: "${OPENPPWR_COMPOSE_PROJECT:-openppwr-community}.verifier"}
+    command: [apps/api/src/verifier.mjs]
+    user: "65532:65532"
+    environment:
+      OPENPPWR_VERIFIER_DATABASE_URL: postgres://openppwr_verifier:${OPENPPWR_VERIFIER_DATABASE_PASSWORD}@postgres/openppwr
+      # Loopback only, read by the container's own healthcheck.
+      OPENPPWR_VERIFIER_HEALTH_HOST: 127.0.0.1
+      OPENPPWR_DB_EXTENDED_STATEMENT_TIMEOUT_MS: ${OPENPPWR_DB_EXTENDED_STATEMENT_TIMEOUT_MS:-2000}
+      OPENPPWR_DB_CHECKOUT_TIMEOUT_MS: ${OPENPPWR_DB_CHECKOUT_TIMEOUT_MS:-30000}
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [data]
+    healthcheck:
+      test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    stop_grace_period: 60s
     mem_limit: 1g
     cpus: 1.5
 

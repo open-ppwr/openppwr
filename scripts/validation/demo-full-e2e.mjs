@@ -24,7 +24,9 @@ process.env.OPENPPWR_DEMO_PASSWORD = process.env.OPENPPWR_DEMO_PASSWORD || 'demo
 process.env.NODE_ENV = 'test';
 
 const { createPool, migrate } = await import('@openppwr/database');
-const { createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } = await import('@openppwr/testing');
+const { ACME_GUIDE_MATERIAL_FIXES, createAcmeInvalidImportV2, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } = await import('@openppwr/testing');
+// The client of the /v2 routes of the integration tests: a job is posted, the assessor of this process executes it, the result is read.
+const { freezeReview, generateDossier, importCatalog, makeClient, reassessGap, runAssessment, startTestAssessor } = await import('../../apps/api/test/v2-client.mjs');
 const { VerdictStubScanner, processNextScanJob } = await import('@openppwr/worker');
 const { createApp, createVerifiedContext } = await import('../../apps/api/src/app.mjs');
 const { startTestDatabase } = await import('../testing/embedded-postgres.mjs');
@@ -89,6 +91,7 @@ async function runDemonstration() {
 let authPool;
 let maintenancePool;
 let workerPool;
+let assessor;
   let server;
   try {
     // ---- 1. clean / reset synthetic tenant -------------------------------------------------------
@@ -103,11 +106,12 @@ let workerPool;
     workerPool = createPool(database.workerUrl);
     await database.declareDemonstrationDeployment();
     const bootstrapSecret = randomUUID();
-    // 1.1.1: bootstrap installs no rule; this script exercises the assessment engine, so it asks for the legacy test rule.
-    process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE = 'legacy-demo-rule-not-for-production';
+    // A fresh installation holds no rule: the journey loads the guide rule package (format 2) through the API, as the guide tells a visitor to.
+    delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
     const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot });
     await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    assessor = startTestAssessor(database);
     const call = async (path, options = {}) => {
       const response = await fetch(`${baseUrl}${path}`, options);
       const text = await response.text();
@@ -116,13 +120,16 @@ let workerPool;
       return { response, body, status: response.status };
     };
 
-    const created = await call('/v1/bootstrap', {
+    const created = await call('/v2/bootstrap', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
       body: '{}',
     });
     assert.equal(created.status, 201);
     const { tenantId, identities } = created.body;
+    const guideRule = JSON.parse(await readFile(resolve('docs', 'examples', 'demonstration-guide-rule-package.json'), 'utf8'));
+    const loadedRule = await call('/v2/rule-packages', { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(guideRule) });
+    assert.equal(loadedRule.status, 201, JSON.stringify(loadedRule.body));
     const zeroed = await database.admin.query('SELECT count(*)::int count FROM packaging');
     assert.equal(zeroed.rows[0].count, 0, 'a reset tenant must start with no packaging');
     record('clean/reset synthetic tenant', `tenant ${tenantId}, packaging 0, disclaimer present`);
@@ -130,12 +137,12 @@ let workerPool;
     // ---- 2. login using the demonstration roles --------------------------------------------------
     // A real password sign-in per role, not a bearer token handed over by bootstrap. This is the path
     // an evaluator uses, so it is the path proven.
-    const published = await call('/v1/demo/accounts');
+    const published = await call('/v2/demo/accounts');
     assert.equal(published.status, 200);
     assert.equal(published.body.accounts.length, 7);
     const sessions = {};
     for (const role of INTERACTIVE_ROLES) {
-      const signedIn = await call('/v1/login', {
+      const signedIn = await call('/v2/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: demoEmailFor(role), password: DEMO_PASSWORD }),
@@ -143,18 +150,18 @@ let workerPool;
       assert.equal(signedIn.status, 200, `${role} must be able to sign in`);
       assert.equal(signedIn.body.role, role);
       assert.ok(signedIn.body.token.startsWith('opp_sess_'), 'sign-in must issue a session credential');
-      const confirmed = await call('/v1/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
+      const confirmed = await call('/v2/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
       assert.equal(confirmed.status, 200);
       assert.equal(confirmed.body.role, role);
       assert.equal(confirmed.body.tenantId, tenantId);
       sessions[role] = signedIn.body.token;
     }
     // A wrong password is refused, and indistinguishably from an unknown address.
-    const wrongPassword = await call('/v1/login', {
+    const wrongPassword = await call('/v2/login', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: demoEmailFor('tenant_admin'), password: 'incorrect' }),
     });
-    const unknownAddress = await call('/v1/login', {
+    const unknownAddress = await call('/v2/login', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: `absent@${EMAIL_DOMAIN}`, password: DEMO_PASSWORD }),
     });
@@ -170,40 +177,39 @@ let workerPool;
     const get = (path, role) => call(path, { headers: read(role) });
 
     // ---- 3-4. reject invalid rows without partial persistence ------------------------------------
-    const invalid = await call('/v1/imports', {
-      method: 'POST',
-      headers: { ...bearer('packaging_editor'), 'idempotency-key': 'demo-invalid' },
-      body: JSON.stringify(createAcmeInvalidImport()),
-    });
+    const client = makeClient({ baseUrl, tokenOf: (role) => sessions[role] });
+    const invalid = await importCatalog(client, createAcmeInvalidImportV2(), { key: 'demo-invalid', convert: false });
     assert.equal(invalid.status, 422);
-    assert.equal(invalid.body.rejectedRows, 8);
+    // Version 2 names the second of two rows with one id (the first is the original), so seven rows carry an error where version 1 counted eight.
+    assert.equal(invalid.body.rejectedRows, 7);
+    assert.deepEqual([...new Set(invalid.body.errors.map((error) => error.row))].sort((a, b) => a - b), [1, 3, 4, 5, 6, 7, 8]);
     const afterInvalid = await database.admin.query('SELECT count(*)::int count FROM packaging');
     assert.equal(afterInvalid.rows[0].count, 0, 'a rejected import must persist nothing at all');
-    record('reject invalid rows', `${invalid.body.rejectedRows} rows rejected, ${afterInvalid.rows[0].count} rows persisted`);
+    record('reject invalid rows', `${invalid.body.rejectedRows} packaging rows rejected, ${afterInvalid.rows[0].count} rows persisted`);
 
     // ---- 5. import valid JSON and CSV, persist packaging/materials/components/BOM -----------------
-    const validPayload = JSON.stringify(createAcmeValidJsonImport());
+    const validPayload = JSON.stringify(createAcmeValidJsonImportV2());
     const validHeaders = { ...bearer('packaging_editor'), 'idempotency-key': 'demo-valid' };
-    const valid = await call('/v1/imports', { method: 'POST', headers: validHeaders, body: validPayload });
-    assert.equal(valid.body.acceptedRows, 28);
-    const replay = await call('/v1/imports', { method: 'POST', headers: validHeaders, body: validPayload });
+    const valid = await importCatalog(client, createAcmeValidJsonImportV2(), { key: 'demo-valid', convert: false });
+    assert.equal(valid.status, 200, JSON.stringify(valid.body));
+    // The 28 packaging rows of the file; version 2 counts every row of the file (suppliers, materials, components, packaging, bills of material) in `rowCounts`.
+    assert.equal(valid.body.preview.counts.created.packaging, 28);
+    assert.equal(valid.body.rowCounts.rejected, 0);
+    const replay = await importCatalog(client, createAcmeValidJsonImportV2(), { key: 'demo-valid', convert: false });
     assert.equal(replay.body.replayed, true, 'a replayed idempotency key must not double-import');
-    const supplemental = await call('/v1/imports', {
-      method: 'POST',
-      headers: { ...bearer('packaging_editor', 'text/csv'), 'idempotency-key': 'demo-supplemental' },
-      body: createAcmeSupplementalCsv(),
-    });
-    assert.equal(supplemental.body.acceptedRows, 4);
+    const supplemental = await importCatalog(client, null, { key: 'demo-supplemental', csv: createAcmeSupplementalCsv() });
+    assert.equal(supplemental.body.rowCounts.accepted, 4);
+    assert.equal(supplemental.body.preview.counts.created.packaging, 4);
     const catalog = await database.admin.query(
       `SELECT (SELECT count(*)::int FROM packaging WHERE tenant_id=$1) packaging,
               (SELECT count(*)::int FROM materials WHERE tenant_id=$1) materials,
               (SELECT count(*)::int FROM components WHERE tenant_id=$1) components,
               (SELECT count(*)::int FROM boms WHERE tenant_id=$1) boms`, [tenantId]);
     assert.deepEqual(catalog.rows[0], EXPECTED_CATALOG);
-    record('persist packaging/materials/components/BOM', `JSON ${valid.body.acceptedRows} + CSV ${supplemental.body.acceptedRows} rows → ${JSON.stringify(catalog.rows[0])}`);
+    record('persist packaging/materials/components/BOM', `JSON ${valid.body.preview.counts.created.packaging} + CSV ${supplemental.body.preview.counts.created.packaging} packaging rows → ${JSON.stringify(catalog.rows[0])}`);
 
     // ---- 6-7. suppliers linked, evidence requirements derived ------------------------------------
-    const requirements = await get('/v1/evidence-requirements', 'evidence_contributor');
+    const requirements = await get('/v2/evidence-requirements', 'evidence_contributor');
     assert.equal(requirements.status, 200);
     const bySupplier = new Map();
     for (const item of requirements.body.items) if (!bySupplier.has(item.supplier_id)) bySupplier.set(item.supplier_id, item);
@@ -222,10 +228,10 @@ let workerPool;
       form.set('evidenceType', requirement.evidence_type);
       if (expiresAt) form.set('expiresAt', expiresAt);
       form.set('file', new Blob([bytes], { type: mime }), filename);
-      return call('/v1/evidence', { method: 'POST', headers: read(as), body: form });
+      return call('/v2/evidence', { method: 'POST', headers: read(as), body: form });
     };
     const scan = () => processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) });
-    const review = (evidenceId, decision = 'accepted') => call(`/v1/evidence/${evidenceId}/review`, {
+    const review = (evidenceId, decision = 'accepted') => call(`/v2/evidence/${evidenceId}/review`, {
       method: 'POST', headers: bearer('evidence_reviewer'), body: JSON.stringify({ decision }),
     });
 
@@ -254,7 +260,7 @@ let workerPool;
       const accepted = await review(infectedUpload.body.id, 'accepted');
       assert.equal(accepted.status, 409);
       assert.equal(accepted.body.error.code, 'EVIDENCE_NOT_CLEAN');
-      const download = await get(`/v1/evidence/${infectedUpload.body.id}/download`, 'evidence_reviewer');
+      const download = await get(`/v2/evidence/${infectedUpload.body.id}/download`, 'evidence_reviewer');
       assert.equal(download.status, 404, 'quarantined evidence must not be retrievable');
       const stored = await database.admin.query('SELECT storage_key,scan_status FROM evidence_files WHERE id=$1', [infectedUpload.body.id]);
       assert.match(stored.rows[0].storage_key, /\/quarantine\//u);
@@ -292,25 +298,37 @@ let workerPool;
     record('review, approve and reject evidence', `4 accepted, 1 rejected on the reviewer's decision, 1 refused as expired (${expiredReview.body.error.code})`);
 
     // ---- 13-15. assessment, explanation, deduplicated gaps -------------------------------------
-    const assessed = await call('/v1/assessments/run', { method: 'POST', headers: bearer('compliance_manager'), body: '{}' });
-    // 201: a run creates an assessment record, which is what the gap and dossier steps later cite.
+    const assessed = await runAssessment(client, assessor);
+    // 201: the job succeeded and its assessment records are what the gap and dossier steps later cite.
     assert.equal(assessed.status, 201);
     assert.deepEqual(assessed.body.outcomes, EXPECTED_INITIAL, 'the published initial demonstration outcome must be reproduced exactly');
     // The explanation is carried as a trace of i18n keys, and rendered into business language when the
     // dossier is produced. Both halves are asserted: the key here, the resolved sentence below, after
     // the dossier is downloaded. Checking only the key would let a missing translation ship as a raw
     // identifier in front of a reader.
-    const explained = assessed.body.results.filter((result) => Array.isArray(result.trace) && result.trace.length
-      && result.trace.every((entry) => entry.explanationKey || entry.code));
+    // The results of a run name the outcome; the explanation sits on the assessment record that GET /v2/assessments lists (`explanationJson`).
+    const currentAssessments = [];
+    for (let cursor = null, first = true; first || cursor; first = false) {
+      const page = await get(`/v2/assessments?limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'compliance_manager');
+      assert.equal(page.status, 200);
+      currentAssessments.push(...page.body.items);
+      cursor = page.body.nextCursor ?? null;
+    }
+    assert.equal(currentAssessments.length, assessed.body.results.length, 'every result of the run must have its assessment record');
+    // `explanationJson` is the trace as a JSON text.
+    const traceOf = (result) => (typeof result.explanationJson === 'string' ? JSON.parse(result.explanationJson) : result.explanationJson);
+    const explained = currentAssessments.filter((result) => Array.isArray(traceOf(result)) && traceOf(result).length
+      && traceOf(result).every((entry) => entry.explanationKey || entry.code));
     assert.equal(explained.length, assessed.body.results.length, 'every result must carry an explanation trace');
-    record('assessment', `outcomes ${JSON.stringify(assessed.body.outcomes)} over ${assessed.body.results.length} results, rule ${assessed.body.ruleId}@${assessed.body.ruleVersion}`);
+    const ruleIds = [...new Set(assessed.body.results.map((result) => `${result.ruleId}@${result.ruleVersion}`))];
+    record('assessment', `outcomes ${JSON.stringify(assessed.body.outcomes)} over ${assessed.body.results.length} results, rule ${ruleIds.join(', ')}`);
     record('business-language explanation', `${explained.length}/${assessed.body.results.length} results carry an explanation`);
 
     // Freezing is refused while a gap is open. Proven before remediation, not asserted afterwards.
-    const prematureFreeze = await call('/v1/review-snapshots', { method: 'POST', headers: bearer('compliance_manager'), body: '{}' });
+    const prematureFreeze = await freezeReview(client, assessor);
     assert.equal(prematureFreeze.status, 409);
 
-    const gaps = await get('/v1/gaps', 'compliance_manager');
+    const gaps = await get('/v2/gaps', 'compliance_manager');
     const blocking = gaps.body.items.filter((gap) => gap.status !== 'closed');
     assert.equal(blocking.length, 2);
     // Deduplication is per packaging record *and* discriminator, not per discriminator alone.
@@ -322,14 +340,17 @@ let workerPool;
     // open gaps, and passed only because those two happened to carry different discriminators. Run
     // against the deployment's eight gaps it failed immediately: 8 rows, 3 discriminators. A two-row
     // sample is not enough to test a uniqueness rule.
-    const gapPairs = new Set(gaps.body.items.map((gap) => `${gap.packaging_id}::${gap.deduplication_key}`));
+    const gapPairs = new Set(gaps.body.items.map((gap) => `${gap.packagingId}::${gap.deduplicationKey}`));
     assert.equal(gapPairs.size, gaps.body.items.length, 'gaps must be deduplicated per packaging record and discriminator');
     assert.equal(new Set(gaps.body.items.map((gap) => gap.id)).size, gaps.body.items.length);
     record('deduplicated gaps', `${blocking.length} open of ${gaps.body.items.length} gaps, ${gapPairs.size} distinct (packaging, discriminator) pairs, freeze refused ${prematureFreeze.status} while open`);
 
     // ---- 16-17. ownership, remediation, reassessment -------------------------------------------
+    // A visitor corrects the two findings in the master data: the materials the bills of materials name. A change of data needs a decision per packaging.
+    const fixed = await importCatalog(client, { payload: { materials: ACME_GUIDE_MATERIAL_FIXES }, decisions: Object.fromEntries(['ACME-PKG-002', 'ACME-PKG-006'].map((id) => [id, { conformityMayBeAffected: false, reassessmentRequired: false }])) }, { key: 'demo-material-fix', as: 'compliance_manager', convert: false });
+    assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
     for (const gap of blocking) {
-      const assigned = await call(`/v1/gaps/${gap.id}/assign`, {
+      const assigned = await call(`/v2/gaps/${gap.id}/assign`, {
         method: 'POST', headers: bearer('compliance_manager'),
         body: JSON.stringify({ ownerId: identities.compliance_manager.id }),
       });
@@ -340,34 +361,36 @@ let workerPool;
       const ownEvidence = await database.admin.query(
         `SELECT f.id FROM evidence_files f JOIN evidence_requirements r ON r.tenant_id = f.tenant_id AND r.id = f.requirement_id
           WHERE f.tenant_id=$1 AND r.packaging_id=$2 AND f.scan_status='clean' AND f.review_status='accepted' ORDER BY f.id LIMIT 1`,
-        [tenantId, gap.packaging_id]);
-      const remediated = await call(`/v1/gaps/${gap.id}/remediate`, {
+        [tenantId, gap.packagingId]);
+      const remediated = await call(`/v2/gaps/${gap.id}/remediate`, {
         method: 'POST', headers: bearer('compliance_manager'),
-        body: JSON.stringify({ notes: 'Synthetic remediation', evidenceIds: ownEvidence.rows.map((row) => row.id), packagingPatch: { recycledContentPct: 40 } }),
+        body: JSON.stringify({ notes: 'Synthetic remediation', evidenceIds: ownEvidence.rows.map((row) => row.id) }),
       });
       assert.equal(remediated.body.status, 'remediated');
-      const reassessed = await call(`/v1/gaps/${gap.id}/reassess`, { method: 'POST', headers: read('compliance_manager') });
+      const reassessed = await reassessGap(client, assessor, gap.id);
       assert.equal(reassessed.body.results[0].outcome, 'PASS');
     }
     record('ownership, remediation, reassessment', `${blocking.length} gaps assigned, remediated and reassessed to PASS`);
 
     // ---- 18. the remediated assessment, asserted exactly ---------------------------------------
-    const remediatedRun = await call('/v1/assessments/run', { method: 'POST', headers: bearer('compliance_manager'), body: '{}' });
+    const remediatedRun = await runAssessment(client, assessor);
     assert.deepEqual(remediatedRun.body.outcomes, EXPECTED_REMEDIATED, 'the published remediated demonstration outcome must be reproduced exactly');
     record('remediated assessment', `outcomes ${JSON.stringify(remediatedRun.body.outcomes)}`);
 
     // ---- 19. frozen review ---------------------------------------------------------------------
-    const frozen = await call('/v1/review-snapshots', { method: 'POST', headers: bearer('compliance_manager'), body: JSON.stringify({ locale: 'en' }) });
-    assert.equal(frozen.body.status, 'READY_FOR_REVIEW');
+    const frozen = await freezeReview(client, assessor, { locale: 'en' });
+    assert.equal(frozen.status, 201);
+    // Version 2 has no `status` on a snapshot: a snapshot exists only once the review is ready, and the job that froze it reports success.
+    assert.equal(frozen.run.status, 'succeeded');
     assert.ok(frozen.body.snapshotSha256);
     record('READY_FOR_REVIEW and frozen review', `snapshot ${frozen.body.id}, sha256 ${frozen.body.snapshotSha256.slice(0, 16)}…`);
 
     // ---- 20-21. dossier and SHA-256 manifest verification --------------------------------------
-    const generated = await call(`/v1/review-snapshots/${frozen.body.id}/dossier`, { method: 'POST', headers: read('compliance_manager') });
+    const generated = await generateDossier(client, frozen.body.id);
     assert.equal(generated.body.artifacts.length, 4);
     const artifacts = [];
     for (const artifact of generated.body.artifacts) {
-      const response = await fetch(`${baseUrl}/v1/dossiers/${artifact.id}/download`, { headers: read('read_only_auditor') });
+      const response = await fetch(`${baseUrl}/v2/dossiers/${artifact.id}/download`, { headers: read('read_only_auditor') });
       assert.equal(response.status, 200, 'the read-only auditor must be able to retrieve the dossier');
       const content = Buffer.from(await response.arrayBuffer());
       // Verified against the recorded digest, not merely against itself.
@@ -407,7 +430,7 @@ let workerPool;
     record('business-language explanation rendered', `${rendered} explanations across ${dossierJson.assessments.length} assessments, each a translated sentence beside its key`);
 
     // ---- 22. audit chain reconstruction --------------------------------------------------------
-    const audit = await get('/v1/audit/verify', 'read_only_auditor');
+    const audit = await get('/v2/audit/verify', 'read_only_auditor');
     assert.equal(audit.body.valid, true);
     assert.ok(audit.body.count > 0);
     const auditActions = (await database.admin.query(
@@ -416,6 +439,9 @@ let workerPool;
     )).rows.map((row) => row.action);
     assert.deepEqual(auditActions, [
       'assessment.completed',
+      // Version 2 runs an assessment as a job (requested, completed by the assessor) and a freeze likewise (the premature one is refused).
+      'assessment_run.completed',
+      'assessment_run.requested',
       // Migration 038: a successful sign-in now appends its own audit event. `session.revoked` does not
       // belong in this list -- the logout call later in this script runs after this assertion, so at this
       // point in the demonstration no session has been revoked yet.
@@ -430,18 +456,27 @@ let workerPool;
       'gap.remediated',
       'import.accepted',
       'import.rejected',
+      // The applied imports and the correction of the materials (the change log of the packaging records).
+      'master_data.import_applied',
+      'master_data.record_changed',
+      'packaging.change_log_entry_recorded',
+      'review_freeze_run.completed',
+      'review_freeze_run.refused',
+      'review_freeze_run.requested',
       'review_snapshot.frozen',
+      // The guide rule package the journey loads through the API.
+      'rule_package.imported',
       'tenant.bootstrapped',
     ], 'audit hash verification passed, but action set did not match operations exercised by the demonstration');
     record('audit chain reconstruction', `${audit.body.count} events verified, head ${String(audit.body.head).slice(0, 16)}…`);
 
     // ---- 23-24. logout, then the reused session refused ---------------------------------------
     const editorToken = sessions.packaging_editor;
-    const loggedOut = await call('/v1/logout', { method: 'POST', headers: { authorization: `Bearer ${editorToken}` } });
+    const loggedOut = await call('/v2/logout', { method: 'POST', headers: { authorization: `Bearer ${editorToken}` } });
     assert.equal(loggedOut.status, 204, 'a session credential must be revoked server-side');
-    const reused = await call('/v1/session', { headers: { authorization: `Bearer ${editorToken}` } });
+    const reused = await call('/v2/session', { headers: { authorization: `Bearer ${editorToken}` } });
     assert.equal(reused.status, 401, 'a revoked session must not authenticate again');
-    const reusedWrite = await call('/v1/imports', {
+    const reusedWrite = await call('/v2/imports?kind=master-data&mode=apply', {
       method: 'POST',
       headers: { authorization: `Bearer ${editorToken}`, 'content-type': 'application/json', 'idempotency-key': 'demo-replay' },
       body: validPayload,
@@ -452,7 +487,7 @@ let workerPool;
     // ---- 25-27. read-only auditor: allowed reads, denied write --------------------------------
     // The frozen review is served from the collection; there is no per-id route, so the auditor's
     // access is proven the way the product actually exposes it.
-    const auditorSnapshot = await get('/v1/review-snapshots', 'read_only_auditor');
+    const auditorSnapshot = await get('/v2/review-snapshots', 'read_only_auditor');
     assert.equal(auditorSnapshot.status, 200, 'the auditor must reach the frozen review');
     const visible = auditorSnapshot.body.items.find((item) => item.id === frozen.body.id);
     assert.ok(visible, 'the frozen review must be visible to the auditor');
@@ -460,7 +495,7 @@ let workerPool;
     // reviewing something other than what was frozen.
     assert.equal(visible.snapshotSha256 ?? visible.snapshot_sha256, frozen.body.snapshotSha256);
     assert.equal(visible.artifacts.length, 4, 'the auditor must see every dossier artifact');
-    const auditorWrite = await call('/v1/imports', {
+    const auditorWrite = await call('/v2/imports?kind=master-data&mode=apply', {
       method: 'POST',
       headers: { ...bearer('read_only_auditor'), 'idempotency-key': 'demo-auditor-write' },
       body: validPayload,
@@ -508,47 +543,47 @@ let workerPool;
     const neighbourExists = await database.admin.query('SELECT count(*)::int count FROM dossier_artifacts WHERE tenant_id=$1 AND id=$2', [otherTenant, neighbourArtifact]);
     assert.equal(neighbourExists.rows[0].count, 1, 'the neighbour tenant artifact must really exist for the denial to mean anything');
 
-    await probe('tenant_admin', { action: 'GET /v1/session', expectation: 'allowed' }, () => get('/v1/session', 'tenant_admin'));
-    await probe('tenant_admin', { action: `GET /v1/dossiers/{another tenant's artifact}/download`, expectation: 'denied' }, () => get(`/v1/dossiers/${neighbourArtifact}/download`, 'tenant_admin'));
+    await probe('tenant_admin', { action: 'GET /v2/session', expectation: 'allowed' }, () => get('/v2/session', 'tenant_admin'));
+    await probe('tenant_admin', { action: `GET /v2/dossiers/{another tenant's artifact}/download`, expectation: 'denied' }, () => get(`/v2/dossiers/${neighbourArtifact}/download`, 'tenant_admin'));
 
-    await probe('compliance_manager', { action: 'POST /v1/assessments/run', expectation: 'allowed' }, () => call('/v1/assessments/run', { method: 'POST', headers: bearer('compliance_manager'), body: '{}' }));
-    await probe('compliance_manager', { action: 'POST /v1/evidence', expectation: 'denied' }, async () => {
+    await probe('compliance_manager', { action: 'POST /v2/assessment-runs', expectation: 'allowed' }, () => call('/v2/assessment-runs', { method: 'POST', headers: bearer('compliance_manager'), body: '{}' }));
+    await probe('compliance_manager', { action: 'POST /v2/evidence', expectation: 'denied' }, async () => {
       const form = new FormData();
       form.set('requirementId', bySupplier.get('ACME-SUP-001').id);
       form.set('supplierId', 'ACME-SUP-001');
       form.set('evidenceType', bySupplier.get('ACME-SUP-001').evidence_type);
       form.set('file', new Blob([Buffer.from('%PDF-1.4\nrefused\n')], { type: 'application/pdf' }), 'refused.pdf');
-      return call('/v1/evidence', { method: 'POST', headers: read('compliance_manager'), body: form });
+      return call('/v2/evidence', { method: 'POST', headers: read('compliance_manager'), body: form });
     });
 
     // packaging_editor's session was revoked above on purpose, so sign in again for its matrix row.
-    const editorAgain = await call('/v1/login', {
+    const editorAgain = await call('/v2/login', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: demoEmailFor('packaging_editor'), password: DEMO_PASSWORD }),
     });
     sessions.packaging_editor = editorAgain.body.token;
-    await probe('packaging_editor', { action: 'POST /v1/imports (replayed key)', expectation: 'allowed' }, () => call('/v1/imports', { method: 'POST', headers: { ...bearer('packaging_editor'), 'idempotency-key': 'demo-valid' }, body: validPayload }));
-    await probe('packaging_editor', { action: 'POST /v1/assessments/run', expectation: 'denied' }, () => call('/v1/assessments/run', { method: 'POST', headers: bearer('packaging_editor'), body: '{}' }));
+    await probe('packaging_editor', { action: 'POST /v2/imports (replayed key)', expectation: 'allowed' }, () => call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...bearer('packaging_editor'), 'idempotency-key': 'demo-valid' }, body: validPayload }));
+    await probe('packaging_editor', { action: 'POST /v2/assessment-runs', expectation: 'denied' }, () => call('/v2/assessment-runs', { method: 'POST', headers: bearer('packaging_editor'), body: '{}' }));
 
-    await probe('evidence_contributor', { action: 'GET /v1/evidence-requirements', expectation: 'allowed' }, () => get('/v1/evidence-requirements', 'evidence_contributor'));
-    await probe('evidence_contributor', { action: 'POST /v1/evidence/{id}/review', expectation: 'denied' }, () => call(`/v1/evidence/${first.body.id}/review`, { method: 'POST', headers: bearer('evidence_contributor'), body: JSON.stringify({ decision: 'accepted' }) }));
+    await probe('evidence_contributor', { action: 'GET /v2/evidence-requirements', expectation: 'allowed' }, () => get('/v2/evidence-requirements', 'evidence_contributor'));
+    await probe('evidence_contributor', { action: 'POST /v2/evidence/{id}/review', expectation: 'denied' }, () => call(`/v2/evidence/${first.body.id}/review`, { method: 'POST', headers: bearer('evidence_contributor'), body: JSON.stringify({ decision: 'accepted' }) }));
 
-    await probe('evidence_reviewer', { action: 'GET /v1/evidence/{id}/download', expectation: 'allowed' }, () => get(`/v1/evidence/${first.body.id}/download`, 'evidence_reviewer'));
-    await probe('evidence_reviewer', { action: 'POST /v1/imports', expectation: 'denied' }, () => call('/v1/imports', denyBody('evidence_reviewer', 'demo-reviewer-write')));
+    await probe('evidence_reviewer', { action: 'GET /v2/evidence/{id}/download', expectation: 'allowed' }, () => get(`/v2/evidence/${first.body.id}/download`, 'evidence_reviewer'));
+    await probe('evidence_reviewer', { action: 'POST /v2/imports?kind=master-data&mode=apply', expectation: 'denied' }, () => call('/v2/imports?kind=master-data&mode=apply', denyBody('evidence_reviewer', 'demo-reviewer-write')));
 
-    await probe('supplier_user', { action: 'GET /v1/evidence-requirements (own supplier only)', expectation: 'allowed' }, () => get('/v1/evidence-requirements', 'supplier_user'));
-    await probe('supplier_user', { action: 'POST /v1/evidence for another supplier', expectation: 'denied' }, async () => {
+    await probe('supplier_user', { action: 'GET /v2/evidence-requirements (own supplier only)', expectation: 'allowed' }, () => get('/v2/evidence-requirements', 'supplier_user'));
+    await probe('supplier_user', { action: 'POST /v2/evidence for another supplier', expectation: 'denied' }, async () => {
       const target = bySupplier.get('ACME-SUP-002');
       const form = new FormData();
       form.set('requirementId', target.id);
       form.set('supplierId', target.supplier_id);
       form.set('evidenceType', target.evidence_type);
       form.set('file', new Blob([Buffer.from('%PDF-1.4\nnot mine\n')], { type: 'application/pdf' }), 'not-mine.pdf');
-      return call('/v1/evidence', { method: 'POST', headers: read('supplier_user'), body: form });
+      return call('/v2/evidence', { method: 'POST', headers: read('supplier_user'), body: form });
     });
 
-    await probe('read_only_auditor', { action: 'GET /v1/audit/verify', expectation: 'allowed' }, () => get('/v1/audit/verify', 'read_only_auditor'));
-    await probe('read_only_auditor', { action: 'POST /v1/imports', expectation: 'denied' }, () => call('/v1/imports', denyBody('read_only_auditor', 'demo-auditor-write-2')));
+    await probe('read_only_auditor', { action: 'GET /v2/audit/verify', expectation: 'allowed' }, () => get('/v2/audit/verify', 'read_only_auditor'));
+    await probe('read_only_auditor', { action: 'POST /v2/imports?kind=master-data&mode=apply', expectation: 'denied' }, () => call('/v2/imports?kind=master-data&mode=apply', denyBody('read_only_auditor', 'demo-auditor-write-2')));
 
     for (const role of INTERACTIVE_ROLES) {
       const rows = matrix.filter((entry) => entry.role === role);
@@ -564,7 +599,7 @@ let workerPool;
     // Every isolation test in this programme asked the cross-tenant question. None asked whether one
     // supplier can see another supplier inside the same tenant, and the answer was that it could, on
     // /v1/assessments and /v1/gaps. This is the regression test.
-    const supplierScope = await get('/v1/evidence-requirements', 'supplier_user');
+    const supplierScope = await get('/v2/evidence-requirements', 'supplier_user');
     // Since the decision of 2026-12-22 the packaging a supplier owns is the packaging it SUPPLIES (packaging.supplier_id); a supplier
     // that only supplies components holds requirements but sees no results. "Own" is therefore read from the packaging table and
     // the supplier from its own requirements, not derived from the requirements' packaging, which is the wider set.
@@ -573,22 +608,22 @@ let workerPool;
     const ownPackaging = new Set((await database.admin.query('SELECT id FROM packaging WHERE tenant_id=$1 AND supplier_id=$2', [tenantId, [...ownSupplierIds][0]])).rows.map((row) => row.id));
     assert.ok(ownPackaging.size > 0, 'the supplier must own at least one packaging record for this to mean anything');
 
-    const managerAssessments = await get('/v1/assessments', 'compliance_manager');
-    const supplierAssessments = await get('/v1/assessments', 'supplier_user');
+    const managerAssessments = await get('/v2/assessments', 'compliance_manager');
+    const supplierAssessments = await get('/v2/assessments', 'supplier_user');
     assert.equal(supplierAssessments.status, 200);
     assert.ok(managerAssessments.body.items.length > supplierAssessments.body.items.length,
       'a supplier must see strictly fewer assessments than a compliance manager, or it is not scoped');
     for (const item of supplierAssessments.body.items) {
-      assert.ok(ownPackaging.has(item.packaging_id),
-        `supplier saw assessment for packaging ${item.packaging_id}, which is not its own`);
+      assert.ok(ownPackaging.has(item.packagingId),
+        `supplier saw assessment for packaging ${item.packagingId}, which is not its own`);
     }
 
-    const managerGaps = await get('/v1/gaps', 'compliance_manager');
-    const supplierGaps = await get('/v1/gaps', 'supplier_user');
+    const managerGaps = await get('/v2/gaps', 'compliance_manager');
+    const supplierGaps = await get('/v2/gaps', 'supplier_user');
     assert.equal(supplierGaps.status, 200);
     for (const gap of supplierGaps.body.items) {
-      assert.ok(ownPackaging.has(gap.packaging_id),
-        `supplier saw gap for packaging ${gap.packaging_id}, which is not its own`);
+      assert.ok(ownPackaging.has(gap.packagingId),
+        `supplier saw gap for packaging ${gap.packagingId}, which is not its own`);
     }
     record('supplier isolation within the tenant', `supplier owns ${ownPackaging.size} packaging records; sees ${supplierAssessments.body.items.length} of ${managerAssessments.body.items.length} assessments and ${supplierGaps.body.items.length} of ${managerGaps.body.items.length} gaps, all its own`);
     record('role matrix', `${INTERACTIVE_ROLES.length} roles, ${matrix.length} probes, every role one allowed and one denied`);
@@ -601,7 +636,7 @@ let workerPool;
       outcomes: { initial: assessed.body.outcomes, remediated: remediatedRun.body.outcomes },
       gaps: { open: blocking.length, total: gaps.body.items.length, distinctPairs: gapPairs.size },
       quarantine,
-      snapshot: { id: frozen.body.id, sha256: frozen.body.snapshotSha256, status: frozen.body.status },
+      snapshot: { id: frozen.body.id, sha256: frozen.body.snapshotSha256, status: 'READY_FOR_REVIEW' },
       artifacts,
       audit: { valid: audit.body.valid, count: audit.body.count, head: audit.body.head },
       session: { logout: loggedOut.status, reusedRead: reused.status, reusedWrite: reusedWrite.status },
@@ -614,6 +649,7 @@ let workerPool;
     // had finished and written its report: the work complete, the process unable to exit, nothing in the
     // log to say so.
     await closeServer(server, 'demo-server', 15_000);
+    await boundedStep('demo-assessor', () => assessor?.stop(), 15_000);
     await endPool(pool, 'demo-pool', 15_000);
     await endPool(authPool, 'demo-auth-pool', 15_000);
     await endPool(maintenancePool, 'demo-maintenance-pool', 15_000);

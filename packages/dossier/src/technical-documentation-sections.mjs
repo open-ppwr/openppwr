@@ -8,6 +8,7 @@
 // recorded text as its value. A section whose register holds no record at all is shown as not recorded and is not counted as a gap of the document (the
 // rules answer UNKNOWN there); a section with a record and a missing element is a gap named in the document and in `gaps`.
 
+import { RECORDED_MARKETS_CURRENT } from '../../packaging-master/src/market-origin.mjs';
 import {
   computeClaimsDocumentation, computeMinimisationDocumentation, computeReuseConditionsDocumentation, computeReuseSystemDescription,
 } from '../../packaging-master/src/documentation-sections.mjs';
@@ -116,7 +117,7 @@ export async function loadDocumentationSectionRows(client, { packagingId, at = n
     reuse = { system: systems.at(-1) ?? null, facts, marketRows, requirements };
     const day = at.toISOString().slice(0, 10);
     markets = (await client.query(
-      `SELECT DISTINCT country_code FROM packaging_markets_current WHERE tenant_id = $1 AND packaging_id = $2
+      `SELECT DISTINCT country_code FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets WHERE tenant_id = $1 AND packaging_id = $2
           AND (first_made_available_on IS NULL OR first_made_available_on <= $3::date) AND (withdrawn_on IS NULL OR withdrawn_on > $3::date)`,
       [tenantId, packagingId, day],
     )).rows.map((row) => row.country_code);

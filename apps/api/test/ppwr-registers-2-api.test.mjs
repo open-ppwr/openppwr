@@ -10,11 +10,10 @@ import test from 'node:test';
 import { errorMessageTemplate, REGISTER_PREFIXES } from '../src/error-messages.mjs';
 import {
   BEVERAGE_BOTTLE_CODES, deemedManufacturerFacts, eprReferences, microEnterpriseStatements, parseBeverageBottleFact,
-  PRODUCER_FACT_REGISTERS, rejectBeverageBottleRewrite, reuseConditions, reuseDeclarations, reuseSystems,
+  PRODUCER_FACT_REGISTERS, reuseConditions, reuseDeclarations, reuseSystems,
 } from '../src/producer-facts-service.mjs';
 import { formatClassifications, formatDerogations } from '../src/restricted-formats-service.mjs';
 import { SUBSTANCE_REGISTERS, substanceEntries, substancesAssessments } from '../src/substances-of-concern-service.mjs';
-import { rejectCustodyRewrite } from '../src/operator-service.mjs';
 
 // The clock is injected everywhere: 2026-12-21 12:00 UTC.
 const NOW = new Date('2026-12-21T12:00:00.000Z');
@@ -59,7 +58,7 @@ test('every code of every register has an EN, PL and DE text, and the prefixes a
       }
     }
   }
-  for (const code of [...BEVERAGE_BOTTLE_CODES, 'CUSTODY_REUSABILITY_CONFLICT', 'CUSTODY_RECORD_IMMUTABLE']) {
+  for (const code of [...BEVERAGE_BOTTLE_CODES, 'CUSTODY_REUSABILITY_CONFLICT']) {
     for (const locale of LOCALES) assert.equal(typeof errorMessageTemplate(locale, code), 'string', `${code} ${locale}`);
   }
 });
@@ -80,18 +79,6 @@ test('every audit action a register writes is registered by a migration for the 
   assert.ok(registered.has('packaging.substance_facts_recorded'), 'the beverage bottle fact is written under the action of migration 048');
   // The control: an action nobody registered is found.
   assert.deepEqual(['packaging.not_registered_anywhere'].filter((action) => !registered.has(action)), ['packaging.not_registered_anywhere']);
-});
-
-test('PUT and DELETE: every register RETURNS a 405 error with its own code (the route throws it)', () => {
-  for (const register of Object.values(registers)) {
-    const refusal = register.rejectRewrite();
-    assert.ok(refusal instanceof Error, 'the function returns the error; a function that threw it would not be throwable by the route');
-    assert.equal(refusal.status, 405);
-    assert.equal(refusal.code, `${register.prefix}_RECORD_IMMUTABLE`);
-  }
-  assert.equal(rejectBeverageBottleRewrite().status, 405);
-  assert.equal(rejectCustodyRewrite().code, 'CUSTODY_RECORD_IMMUTABLE');
-  assert.equal(rejectCustodyRewrite().status, 405);
 });
 
 // ---------------------------------------------------------------------------------------------------

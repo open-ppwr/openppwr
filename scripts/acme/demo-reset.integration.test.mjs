@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../testing/embedded-postgres.mjs';
 import { createApp } from '../../apps/api/src/app.mjs';
 
@@ -37,12 +37,12 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/demo-reset-${randomUUID()}` });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const body = await created.json();
-  await fetch(`${baseUrl}/v1/imports`, {
+  await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'demo-reset-seed' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
 });
 
@@ -313,7 +313,7 @@ test('the one-tenant guarantee survived the policy — a second bootstrap is sti
   const before = await database.admin.query('SELECT count(*)::int AS count FROM tenants');
   assert.ok(before.rows[0].count >= 1, 'the fixture bootstrapped a tenant');
 
-  const second = await fetch(`${baseUrl}/v1/bootstrap`, {
+  const second = await fetch(`${baseUrl}/v2/bootstrap`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': 'wrong-on-purpose' },
     body: '{}',

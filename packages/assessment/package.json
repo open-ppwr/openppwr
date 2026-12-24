@@ -1,14 +1,15 @@
 {
   "name": "@openppwr/assessment",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Attentus sp. z o.o. (https://attentus.pl)",
   "type": "module",
   "exports": "./src/index.mjs",
   "scripts": {
-    "lint": "node --check src/index.mjs",
-    "typecheck": "node --check src/index.mjs",
-    "test:unit": "node --test test/index.test.mjs",
-    "build": "node --check src/index.mjs"
+    "lint": "node --check src/index.mjs && node --check src/subjects.mjs",
+    "typecheck": "node --check src/index.mjs && node --check src/subjects.mjs",
+    "test:unit": "node --test test/index.test.mjs test/subjects.test.mjs",
+    "build": "node --check src/index.mjs && node --check src/subjects.mjs"
   }
 }

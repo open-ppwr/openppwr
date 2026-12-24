@@ -174,11 +174,11 @@ export async function importBeverageSalesCsv(pool, identity, operatorId, text, {
 
 export function registerReuseCountsRoutes(app, deps) {
   const { express, pool, rateLimit, asyncRoute, requirePermission, requirePkgId, requireUuid, withTenantTransaction } = deps;
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/transport-annual-units', register: transportAnnualUnits, scopeOf: (request) => requirePkgId(request.params.id) });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/transport-annual-units', register: transportAnnualUnits, scopeOf: (request) => requirePkgId(request.params.id) });
   const operatorOf = (request) => requireUuid(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/economic-operators/:id/beverage-sales', register: beverageSales, scopeOf: operatorOf, permission: 'gap:manage' });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/economic-operators/:id/final-distributor-facts', register: finalDistributorFacts, scopeOf: operatorOf, permission: 'gap:manage' });
-  app.get('/v1/reuse-counts/transport', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/economic-operators/:id/beverage-sales', register: beverageSales, scopeOf: operatorOf, permission: 'gap:manage' });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/economic-operators/:id/final-distributor-facts', register: finalDistributorFacts, scopeOf: operatorOf, permission: 'gap:manage' });
+  app.get('/v2/reuse-counts/transport', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const raw = Array.isArray(request.query?.year) ? request.query.year[0] : request.query?.year;
     const year = raw === undefined || raw === '' ? null : Number(raw);
@@ -187,7 +187,7 @@ export function registerReuseCountsRoutes(app, deps) {
     }
     response.json(await withTenantTransaction(pool, request.identity, (client) => loadTransportUnits(client, request.identity.tenantId, { year })));
   }));
-  app.get('/v1/economic-operators/:id/beverage-sales/totals', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/economic-operators/:id/beverage-sales/totals', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const operatorId = operatorOf(request);
     response.json(await withTenantTransaction(pool, request.identity, async (client) => {
@@ -195,7 +195,7 @@ export function registerReuseCountsRoutes(app, deps) {
       return { operatorId, ...(await loadBeverageSales(client, request.identity.tenantId, operatorId)), finalDistributor: await loadFinalDistributorFacts(client, request.identity.tenantId, operatorId) };
     }));
   }));
-  app.post('/v1/economic-operators/:id/beverage-sales/import', rateLimit('import'), express.raw({ type: ['text/csv'], limit: 1024 * 1024 }), asyncRoute(async (request, response) => {
+  app.post('/v2/economic-operators/:id/beverage-sales/import', rateLimit('import'), express.raw({ type: ['text/csv'], limit: 1024 * 1024 }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'gap:manage');
     const operatorId = operatorOf(request);
     const text = Buffer.isBuffer(request.body) ? request.body.toString('utf8') : '';

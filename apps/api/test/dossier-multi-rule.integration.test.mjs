@@ -15,12 +15,15 @@ import { createPool, migrate } from '@openppwr/database';
 import { DEFAULT_RATE_LIMIT_RULES, createRateLimiter } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2, freezeReview, generateDossier, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `dossier-multi-rule-${randomUUID()}`);
 const GENEROUS = { dimension: 'tenant', windowMs: 3_600_000, max: 1000 };
 
@@ -59,19 +62,25 @@ const rulePackage = (...rules) => ({
   issuer: 'OpenPPWR integration test', issuedAt: '2026-12-22T00:00:00.000Z', jurisdiction: 'EU', rules,
 });
 async function load(...rules) {
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(rulePackage(...rules)) });
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(rulePackage(...rules)) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 }
 async function withdraw(ruleId, version = '1.0.0') {
-  const done = await jsonRequest(`/v1/rules/${encodeURIComponent(ruleId)}/versions/${encodeURIComponent(version)}/withdraw`, { method: 'POST', headers: auth('tenant_admin'), body: '{}' });
+  const done = await jsonRequest(`/v2/rules/${encodeURIComponent(ruleId)}/versions/${encodeURIComponent(version)}/withdraw`, { method: 'POST', headers: auth('tenant_admin'), body: '{}' });
   assert.equal(done.response.status, 200, JSON.stringify(done.body));
 }
+// Version 2: the run and the freeze are jobs the assessor of the test process executes. A refusal of the freeze is the refusal of the job; its readiness
+// report (a text in the job) is parsed by the client and put under `error.readiness`, where the assertions below read it.
 async function run() {
-  const result = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
+  const result = await runAssessment(client, assessor);
   assert.equal(result.response.status, 201, JSON.stringify(result.body));
   return result.body;
 }
-const freeze = (locale = 'en') => jsonRequest('/v1/review-snapshots', { method: 'POST', headers: auth('compliance_manager'), body: JSON.stringify({ locale }) });
+const freeze = async (locale = 'en') => {
+  const result = await freezeReview(client, assessor, { locale });
+  if (result.status === 409) result.body.error.readiness = result.body.readiness;
+  return result;
+};
 const snapshotOf = async (id) => (await database.admin.query('SELECT snapshot FROM review_snapshots WHERE id=$1', [id])).rows[0].snapshot;
 
 before(async () => {
@@ -85,11 +94,16 @@ before(async () => {
   });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'dossier-multi-rule-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'dossier-multi-rule-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
+  // The rules of this file (format 1) read the legacy columns of the packaging record, which a file of version 2 does not write: the 1.x figures are set
+  // on them, as a database upgraded from 1.4.0 carries them.
+  await database.admin.query("UPDATE packaging SET recycled_content_pct = 40, packaging_type = 'sales'");
   // The installation ships one rule that needs evidence this catalogue does not carry; it is taken out of force
   // before anything is assessed, so no result and no gap under it exists in this database.
   await withdraw('OPENPPWR-DEMO-RC');
@@ -99,6 +113,7 @@ after(async () => {
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
+  await assessor?.stop();
   await database?.stop();
   await rm(storageRoot, { recursive: true, force: true });
 });
@@ -138,7 +153,7 @@ test('four rules in force: the freeze succeeds although the assessments outnumbe
   const snapshot = await snapshotOf(frozen.body.id);
   assert.equal(snapshot.assessments.length, 8);
   assert.deepEqual(snapshot.rulesInForce.map((item) => item.ruleId), ['DOSSIER-R1', 'DOSSIER-R2', 'DOSSIER-R3', 'DOSSIER-R4']);
-  const generated = await jsonRequest(`/v1/review-snapshots/${frozen.body.id}/dossier`, { method: 'POST', headers: auth('compliance_manager') });
+  const generated = await generateDossier(client, frozen.body.id);
   assert.equal(generated.response.status, 201, JSON.stringify(generated.body));
 });
 
@@ -177,10 +192,10 @@ test('a withdrawn rule with open gaps does not block, and its results and gaps s
   }
   // The dossier is produced and its JSON carries the warning.
   const frozen = await freeze('pl');
-  const generated = await jsonRequest(`/v1/review-snapshots/${frozen.body.id}/dossier`, { method: 'POST', headers: auth('compliance_manager') });
+  const generated = await generateDossier(client, frozen.body.id);
   assert.equal(generated.response.status, 201, JSON.stringify(generated.body));
   const json = generated.body.artifacts.find((artifact) => artifact.artifactType === 'json');
-  const download = await fetch(`${baseUrl}/v1/dossiers/${json.id}/download`, { headers: auth('read_only_auditor') });
+  const download = await fetch(`${baseUrl}/v2/dossiers/${json.id}/download`, { headers: auth('read_only_auditor') });
   const content = JSON.parse(await download.text());
   assert.equal(content.historicalRuleWarnings[0].code, 'RULE_HISTORICAL');
   assert.match(content.historicalRuleWarnings[0].message, /wycofana/u);

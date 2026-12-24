@@ -15,8 +15,9 @@ let h;
 let maintenancePool;
 
 // What the reset keeps on purpose: the audit chain, the installation (who may sign in, what this deployment is) and the
-// regulatory content in force. Everything else that has a tenant_id column is cleared.
-const STAYS = ['audit_events', 'auth_sessions', 'demo_users', 'deployment_metadata', 'identities', 'rule_bootstrap_retirements', 'rule_packages', 'rule_versions'];
+// regulatory content in force, and the survey templates with their questions: a published template is immutable by design (migration 101) and the reset
+// does not bypass that guard; the requests, rounds and answers that use them go with the suppliers. Everything else that has a tenant_id column is cleared.
+const STAYS = ['audit_events', 'auth_sessions', 'demo_users', 'deployment_metadata', 'identities', 'rule_bootstrap_retirements', 'rule_packages', 'rule_versions', 'survey_questions', 'survey_templates'];
 
 before(async () => {
   h = await startHarness('api-demo-reset-tables');
@@ -109,4 +110,22 @@ test('a reset removes the registers of 059-077, keeps the other tenant, the audi
   assert.equal(await count('identities', tenant), before.identities, 'identities stay');
   assert.equal(await count('rule_versions', tenant), before.rules, 'the rules in force stay');
   assert.ok(await count('audit_events', tenant) >= before.audit, 'the audit chain is never shortened');
+});
+
+// The signal of GET /v1/demo/accounts, on the real database and the real principal: the maintenance role asks whether the reset can run, and gets exactly a boolean.
+test('openppwr_demo_reset_available() agrees with the reset: true on a declared demonstration, false otherwise, and the request role cannot ask', async () => {
+  const ask = async () => (await maintenancePool.query('SELECT openppwr_demo_reset_available() AS available')).rows[0];
+  assert.deepEqual(await ask(), { available: true });
+  const { demoResetAvailable } = await import('../src/app.mjs');
+  assert.equal(await demoResetAvailable(maintenancePool), true);
+  await h.admin(`UPDATE deployment_metadata SET deployment_mode = 'production' WHERE singleton`);
+  try {
+    assert.deepEqual(await ask(), { available: false });
+    assert.equal(await demoResetAvailable(maintenancePool), false, 'the route says what the reset would do');
+    await assert.rejects(maintenancePool.query('SELECT * FROM reset_openppwr_demo_tenant()'), (error) => error.code === 'P0002', 'control: the reset itself refuses');
+  } finally {
+    await h.admin(`UPDATE deployment_metadata SET deployment_mode = 'demo' WHERE singleton`);
+  }
+  await assert.rejects(h.pool.query('SELECT openppwr_demo_reset_available()'), (error) => error.code === '42501');
+  assert.equal(await demoResetAvailable(h.pool), false, 'a pool without the privilege answers false and discloses nothing');
 });

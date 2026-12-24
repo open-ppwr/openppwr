@@ -45,69 +45,69 @@ const MAX_PIECES = 9007199254740991;
 export const PREPARED_ACTS_REGISTERS = [
   {
     id: 'art91-formats', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/art91-formats' },
+    list: { route: '/v2/packaging/:id/art91-formats' },
     columns: [col('beverageBagOrSoftSingleServeUnit', 'tri', { fact: true }), col('stickyLabelFruitVegetables', 'tri', { fact: true }), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/art91-formats', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/art91-formats', permission: 'packaging:write', correction: true,
       fields: [tri('beverageBagOrSoftSingleServeUnit'), tri('stickyLabelFruitVegetables'), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'industrial-compostability', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/industrial-compostability' },
+    list: { route: '/v2/packaging/:id/industrial-compostability' },
     columns: [col('compatible', 'tri', { fact: true }), col('standardReference', 'text'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/industrial-compostability', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/industrial-compostability', permission: 'packaging:write', correction: true,
       fields: [tri('compatible', { required: true }), text('standardReference', { showIf: isTrue('compatible') }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'home-composting', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/home-composting' },
+    list: { route: '/v2/packaging/:id/home-composting' },
     columns: [col('countryCode'), col('compatible', 'tri', { fact: true }), col('standardReference', 'text'), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/home-composting', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/home-composting', permission: 'packaging:write', correction: true,
       fields: [country('countryCode', { required: true }), tri('compatible', { required: true }), text('standardReference', { showIf: isTrue('compatible') }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'home-composting-requirements', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/home-composting-requirements' },
+    list: { route: '/v2/packaging/:id/home-composting-requirements' },
     columns: [col('countryCode'), col('required', 'tri', { fact: true }), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/home-composting-requirements', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/home-composting-requirements', permission: 'packaging:write', correction: true,
       fields: [country('countryCode', { required: true }), tri('required', { required: true }), date('statedOn', { required: true }), evidence(), supersedes()],
     },
   },
   {
     id: 'compostability', group: 'documentation', scope: 'packaging', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/packaging/:id/compostability' },
+    list: { route: '/v2/packaging/:id/compostability' },
     columns: [],
   },
   {
     id: 'manufacturing-plants', group: 'documentation', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/manufacturing-plants' },
+    list: { route: '/v2/economic-operators/:id/manufacturing-plants' },
     columns: [col('plantCode'), col('plantName', 'text'), col('countryCode'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/manufacturing-plants', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/manufacturing-plants', permission: 'packaging:write', correction: true,
       fields: [text('plantCode', { required: true }), text('plantName'), country('countryCode', { required: true }), supersedes()],
     },
   },
   {
     id: 'plant-production', group: 'documentation', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/plant-production' },
+    list: { route: '/v2/packaging/:id/plant-production' },
     columns: [col('plantCode'), col('calendarYear', 'text'), col('unitsProduced', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/plant-production', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/plant-production', permission: 'packaging:write', correction: true,
       fields: [text('plantCode', { required: true }), integer('calendarYear', { required: true, min: 2000, max: 2100 }), integer('unitsProduced', { required: true, min: 1, max: MAX_PIECES }), evidence(), supersedes()],
     },
   },
   {
     id: 'transport-annual-units', group: 'reuse', scope: 'packaging', view: 'rows', current: true,
-    list: { route: '/v1/packaging/:id/transport-annual-units' },
+    list: { route: '/v2/packaging/:id/transport-annual-units' },
     columns: [col('countryCode'), col('calendarYear', 'text'), col('target', 'enum'), col('reusableInSystemUnits', 'text'), col('otherUnits', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/packaging/:id/transport-annual-units', permission: 'packaging:write', correction: true,
+      method: 'POST', route: '/v2/packaging/:id/transport-annual-units', permission: 'packaging:write', correction: true,
       fields: [
         country('countryCode', { required: true }), integer('calendarYear', { required: true, min: 2000, max: 2100 }), choice('target', ART_91_TARGETS, { required: true }),
         integer('reusableInSystemUnits', { required: true, min: 0, max: MAX_PIECES }), integer('otherUnits', { required: true, min: 0, max: MAX_PIECES }), evidence(), supersedes(),
@@ -116,15 +116,15 @@ export const PREPARED_ACTS_REGISTERS = [
   },
   {
     id: 'reuse-counts-transport', group: 'reuse', scope: 'tenant', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/reuse-counts/transport' },
+    list: { route: '/v2/reuse-counts/transport' },
     columns: [],
   },
   {
     id: 'beverage-sales', group: 'reuse', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/beverage-sales' },
+    list: { route: '/v2/economic-operators/:id/beverage-sales' },
     columns: [col('countryCode'), col('calendarYear', 'text'), col('beverageClass', 'enum'), col('measure', 'enum'), col('reusableInSystemQuantity', 'text'), col('otherQuantity', 'text'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/beverage-sales', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/beverage-sales', permission: 'gap:manage', correction: true,
       fields: [
         country('countryCode', { required: true }), integer('calendarYear', { required: true, min: 2000, max: 2100 }), choice('beverageClass', BEVERAGE_CLASSES, { required: true }),
         choice('measure', BEVERAGE_MEASURES, { required: true }), number('reusableInSystemQuantity', { required: true, min: 0, max: 1e12 }), number('otherQuantity', { required: true, min: 0, max: 1e12 }),
@@ -134,21 +134,21 @@ export const PREPARED_ACTS_REGISTERS = [
   },
   {
     id: 'beverage-sales-totals', group: 'reuse', scope: 'operator', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/economic-operators/:id/beverage-sales/totals' },
+    list: { route: '/v2/economic-operators/:id/beverage-sales/totals' },
     columns: [],
   },
   {
     id: 'final-distributor-facts', group: 'reuse', scope: 'operator', view: 'rows', current: true,
-    list: { route: '/v1/economic-operators/:id/final-distributor-facts' },
+    list: { route: '/v2/economic-operators/:id/final-distributor-facts' },
     columns: [col('calendarYear', 'text'), col('salesAreaAtMost100M2', 'tri', { fact: true }), col('statedOn', 'date'), ...stateColumns],
     write: {
-      method: 'POST', route: '/v1/economic-operators/:id/final-distributor-facts', permission: 'gap:manage', correction: true,
+      method: 'POST', route: '/v2/economic-operators/:id/final-distributor-facts', permission: 'gap:manage', correction: true,
       fields: [integer('calendarYear', { required: true, min: 2000, max: 2100 }), tri('salesAreaAtMost100M2', { required: true }), date('statedOn', { required: true }), supersedes()],
     },
   },
   {
     id: 'act-criteria', group: 'documentation', scope: 'tenant', view: 'custom', custom: 'result-tree',
-    list: { route: '/v1/act-criteria' },
+    list: { route: '/v2/act-criteria' },
     columns: [],
   },
 ];

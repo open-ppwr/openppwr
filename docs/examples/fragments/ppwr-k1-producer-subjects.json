@@ -1,0 +1,587 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "schemaVersion": "rule-package-2",
+  "notes": [
+    {
+      "question": "subject of the producer registration rules",
+      "ruleIds": [
+        "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED",
+        "PPWR-EPR-A44-2-APPLICATION-FILED",
+        "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY",
+        "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED",
+        "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED",
+        "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED",
+        "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED",
+        "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR",
+        "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED"
+      ],
+      "subjectKind": "operator_market",
+      "citation": "Regulation (EU) 2025/40, Article 44(2): \"in each Member State where they make packaging or packaged products available\"; Articles 44(4), 44(5), 44(12), 45(3), 47(1), 47(4) and 55(1) address the producer in the same way."
+    },
+    {
+      "question": "subject of the annual report rule",
+      "ruleIds": [
+        "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED"
+      ],
+      "subjectKind": "operator_market_year",
+      "citation": "Regulation (EU) 2025/40, Article 44(7): \"by 1 June for each full preceding calendar year\"."
+    },
+    {
+      "question": "subject of the authorised representative rules",
+      "ruleIds": [
+        "PPWR-ART17-MANDATE-CURRENT",
+        "PPWR-ART17-MANDATE-SCOPE-LAWFUL"
+      ],
+      "subjectKind": "operator",
+      "citation": "Regulation (EU) 2025/40, Article 17(1), (2) and the last subparagraph of Article 17(2): the mandate is given by the manufacturer."
+    },
+    {
+      "question": "kept at packaging",
+      "ruleIds": [
+        "Article 17(2)(a) to (e) task rules",
+        "Article 17(2)(d) request rules",
+        "Article 55(2) rule"
+      ],
+      "subjectKind": "packaging",
+      "citation": "The facts these rules read are statements recorded per packaging; the cautious subject is kept. Open question: whether the tasks of Article 17(2)(a) to (e) are a duty of the manufacturer per mandate (kind operator)."
+    },
+    {
+      "question": "kept at packaging, open question",
+      "ruleIds": [
+        "Article 29(2) and 29(3) rules"
+      ],
+      "subjectKind": "packaging",
+      "citation": "The data of transport packaging classifications has no using operator, no Member State and no year, so a rule about operator_market_year could only answer UNKNOWN. Open question for the owner."
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(2): producers register \"in each Member State where they make packaging or packaged products available\" on the territory of the Member State \"for the first time\". The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"Producers\" and ties the duty to \"each Member State\" (Article 44(2)), so one finding stands for the pair and its packagings are counted, not repeated. This rule reads only whether a registration number is RECORDED for the producer in the Member State; it does not check that the number is valid or that the register accepts it. A missing number gives UNKNOWN with the reason, never FAIL. A producer whose recorded agreement with a producer responsibility organisation is valid on the day is outside the rule (Article 46(1): \"the obligations set out in this Article shall be met by that organisation, unless otherwise specified by the Member State\"). The implementing act of Article 44(14) is not adopted; nothing is looked up in a register. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprRegisterOperatingPackagingCount",
+        "subject.eprRegistrationNumberMissingCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "register-operating-first-market",
+            "input": "subject.eprRegisterOperatingPackagingCount",
+            "operator": "gte",
+            "value": 1
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "first-market-registration-recorded",
+          "input": "subject.eprRegistrationNumberMissingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44.registration_recorded.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44.registration_recorded.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-2-APPLICATION-FILED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(2): \"Producers shall be obliged to register in the register referred to in paragraph 1 of this Article in each Member State where they make packaging or packaged products available on the territory of the Member State for the first time\" \"by submitting an application for registration to the competent authority responsible for the register\". The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"Producers\" and ties the duty to \"each Member State\" (Article 44(2)), so one finding stands for the pair and its packagings are counted, not repeated. Check: the producer states that it applied or that it is registered; a producer that states it has not applied is a violation; no statement is UNKNOWN. A violation recorded for one packaging of the pair stays a violation next to a packaging that cannot be determined. The register of a Member State counts only where a person recorded that it works; a Member State with no such fact is UNKNOWN. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprRegisterOperatingPackagingCount",
+        "subject.eprRegistrationNotAppliedPackagingCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "register-works-first-market",
+            "input": "subject.eprRegisterOperatingPackagingCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-filed",
+          "input": "subject.eprRegistrationNotAppliedPackagingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_2.application_filed.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_2.application_filed.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-4-REGISTERED-BEFORE-AVAILABILITY",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(4): \"Producers shall not make available packaging or packaged products on the territory of a Member State for the first time\" \"if they or, where applicable, in accordance with Article 45, their authorised representatives for the extended producer responsibility are not registered in that Member State\". The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"Producers\" and ties the duty to \"each Member State\" (Article 44(2)), so one finding stands for the pair and its packagings are counted, not repeated. Check: the registration (not the application) is dated on or before the first day of making available of each packaging of the pair; a packaging first made available before the registration, or a producer recorded as not registered, is a violation; a packaging whose day is not recorded is UNKNOWN and never hides a violation recorded for another packaging of the pair. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprAvailabilityUnderRegisterPackagingCount",
+        "subject.eprMadeAvailableWhileUnregisteredPackagingCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "first-availability-under-register",
+            "input": "subject.eprAvailabilityUnderRegisterPackagingCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-before-availability",
+          "input": "subject.eprMadeAvailableWhileUnregisteredPackagingCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a44_4.registered_before_availability.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_4.registered_before_availability.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(5): \"The application for registration shall include the information to be provided in accordance with Part A of Annex IX.\" The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"Producers\" and ties the duty to \"each Member State\" (Article 44(2)), so one finding stands for the pair and its packagings are counted, not repeated. Check: every item of Annex IX, Part A is recorded for the producer in the Member State. The answer is PASS or UNKNOWN with the missing items named, never FAIL: a missing item is a gap to fill, and the product cannot tell what was submitted to a register. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "5",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprApplicationPackagingCount",
+        "subject.eprApplicationInformationComplete"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "application-recorded",
+            "input": "subject.eprApplicationPackagingCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "application-information-complete",
+          "input": "subject.eprApplicationInformationComplete",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_5.application_information_complete.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_5.application_information_complete.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-12-REGISTRATION-CHANGES-NOTIFIED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(12): the producer, its authorised representative or the producer responsibility organisation \"shall, without undue delay, notify the competent authority of any changes to the information contained in the registration\". The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"Producers\" and ties the duty to \"each Member State\" (Article 44(2)), so one finding stands for the pair and its packagings are counted, not repeated. The text sets no number of days and none is invented. Check: every change stated for the producer in a Member State where it states that it is registered has a notification dated on or after it (PASS); a change with no notification day is UNKNOWN, never a failure. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "12",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprRegistrationChangeCount",
+        "subject.eprRegistrationChangesNotified"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "registered-change-stated",
+            "input": "subject.eprRegistrationChangeCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "registered-changes-notified",
+          "input": "subject.eprRegistrationChangesNotified",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_12.changes_notified"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_12.changes_notified"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 45(3): a producer referred to in Article 3(1), point (15)(c) and (d), \"shall appoint, by written mandate, an authorised representative for the extended producer responsibility in each Member State where the producer makes packaging or packaged products available for the first time, other than the Member State where the producer is established\". The subject of the obligation is the producer in one Member State (kind operator_market): the text ties the duty to \"each Member State where the producer makes packaging or packaged products available for the first time, other than the Member State where the producer is established\" (Article 45(3)), so one finding stands for the pair and its packagings are counted, not repeated. Which point of Article 3(1)(15) applies is a statement a person recorded in the producer status; it is not inferred. This rule reads only whether a written mandate is RECORDED and current on the day of the assessment; a missing mandate gives UNKNOWN, never FAIL. The suspension for small producers is not coded as in force. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 45",
+        "paragraph": "3",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprRepresentativeRequired",
+        "subject.eprRepresentativeMandateCurrent"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "representative-required",
+            "input": "subject.eprRepresentativeRequired",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "representative-mandate-recorded",
+          "input": "subject.eprRepresentativeMandateCurrent",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a45_3.mandate_recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a45_3.mandate_recorded"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 55(1): \"producers or, where entrusted with carrying out extended producer responsibility obligations in accordance with Article 46(1)\" \"shall make available to end users, in particular consumers,\" the information of points (a) to (f). The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"producers\" and the information is made available to end users \"on the territory of a Member State\" (Article 55(1)), so one finding stands for the pair and its packagings are counted, not repeated. FAIL needs a RECORDED statement that an item is not provided; an item with no record gives UNKNOWN. Point (d) applies \"from 12 August 2028 or from the date of application of the relevant provision of Article 12, whichever is the latest\": this rule requires point (d) only from 2028-08-12 and does not evaluate the Article 12 date. Where an organisation holds a valid agreement the duty rests with it and the rule does not apply. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 55",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprEndUserInformationDuty",
+        "subject.eprEndUserInformationNotProvidedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "producer-owes-information",
+            "input": "subject.eprEndUserInformationDuty",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "end-user-information-not-recorded-as-missing",
+          "input": "subject.eprEndUserInformationNotProvidedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a55.end_user_information"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a55.end_user_information"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A47-1-AUTHORISATION-APPLIED-FOR",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 47(1): \"The producer, in the case of individual fulfilment of extended producer responsibility obligations\" \"shall apply for an authorisation on fulfilment of extended producer responsibility from the competent authority.\" The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"The producer\" and the authorisation is applied for \"from the competent authority\" (Article 47(1)), the authority of a Member State, so one finding stands for the pair and its packagings are counted, not repeated. The rule applies to a producer whose status records individual fulfilment in the Member State; fulfilment through an organisation is not applicable here. The rule fails only on the producer's own statement that it has not applied; no statement is UNKNOWN. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 47",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprAuthorisationDuty",
+        "subject.eprAuthorisationNotAppliedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "producer-fulfils-individually",
+            "input": "subject.eprAuthorisationDuty",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "epr-a47-1-authorisation-applied-for",
+          "input": "subject.eprAuthorisationNotAppliedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.epr_authorisation.applied_for.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.epr_authorisation.applied_for.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A47-4-AUTHORISATION-CHANGES-NOTIFIED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market",
+      "sourceReference": "Regulation (EU) 2025/40, Article 47(4): \"The producer or the producer responsibility organisation shall notify the competent authority without undue delay of any changes to the information contained in the application for an authorisation\". The subject of the obligation is the producer in one Member State (kind operator_market): the text addresses \"The producer or the producer responsibility organisation\" and the notice goes to \"the competent authority\" (Article 47(4)), the authority of a Member State, so one finding stands for the pair and its packagings are counted, not repeated. \"Without undue delay\" sets no number of days and none is invented: a notified change passes, a change not yet notified is UNKNOWN, and only the producer's own statement that the notification was not and will not be made fails. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 47",
+        "paragraph": "4",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprAuthorisationChangeCount",
+        "subject.eprAuthorisationChangesNotified"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "authorisation-change-recorded",
+            "input": "subject.eprAuthorisationChangeCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "epr-a47-4-authorisation-changes-notified",
+          "input": "subject.eprAuthorisationChangesNotified",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.epr_authorisation.changes_notified"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.epr_authorisation.changes_notified"
+      ]
+    },
+    {
+      "ruleId": "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED",
+      "version": "2.0.0",
+      "subjectKind": "operator_market_year",
+      "sourceReference": "Regulation (EU) 2025/40, Article 44(7): the producer or, where applicable, its authorised representative or the producer responsibility organisation \"shall submit the information set out in Part B, point 1, of Annex IX to the competent authority responsible for the register, by 1 June for each full preceding calendar year\". The subject of the obligation is the producer in one Member State and one calendar year (kind operator_market_year): the text sets one report per year, so the year is part of the subject and a late year is not averaged away by a year that was on time. Check: for a full calendar year of registration whose 1 June has passed, a report is recorded as submitted on or before 1 June of the following year; a report recorded as submitted later, or as not submitted, is a violation; a year with no statement is UNKNOWN. The day 1 June itself is on time. The content of the report is not tested. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 44",
+        "paragraph": "7",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.eprAnnualReportDue",
+        "subject.eprAnnualReportSubmittedOnTime"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "report-year-due",
+            "input": "subject.eprAnnualReportDue",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "annual-report-submitted",
+          "input": "subject.eprAnnualReportSubmittedOnTime",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.epr.a44_7.annual_report_submitted.subject"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a44_7.annual_report_submitted.subject"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART17-MANDATE-CURRENT",
+      "version": "2.0.0",
+      "subjectKind": "operator",
+      "sourceReference": "Regulation (EU) 2025/40, Article 17(1): a manufacturer may appoint an authorised representative by a written mandate; Article 17(2): an authorised representative shall perform the tasks specified in the mandate received from the manufacturer. The subject of the obligation is the manufacturer (kind operator): the mandate is given by the manufacturer for its packagings and is recorded for the manufacturer, not per packaging. Appointing a representative is a choice, not a duty, so the rule applies only where a representative is designated for the manufacturer; where none is it is NOT_APPLICABLE and creates no gap, and where it is not recorded whether one is designated the answer is UNKNOWN. This is a data-completeness check only: a written mandate reference is recorded and the assessment date falls within the validity the record states. The Regulation sets no validity period for a mandate; the check reads only what the record says. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "1 and 2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.authorisedRepresentativeDesignated",
+        "subject.authorisedRepresentativeMandateCurrent"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "representative-designated",
+            "input": "subject.authorisedRepresentativeDesignated",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "mandate-current",
+          "input": "subject.authorisedRepresentativeMandateCurrent",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authorised_representative.mandate_current"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.authorised_representative.mandate_current"
+      ]
+    },
+    {
+      "ruleId": "PPWR-ART17-MANDATE-SCOPE-LAWFUL",
+      "version": "2.0.0",
+      "subjectKind": "operator",
+      "sourceReference": "Regulation (EU) 2025/40, Article 17(2), last subparagraph: the obligations laid down in Article 15(1) and the obligation to draw up the technical documentation referred to in Annex VII shall not form part of the authorised representative's mandate. The subject of the obligation is the manufacturer (kind operator): the mandate is the manufacturer's. The rule reads the recorded statement of the operator that neither forms part of the mandate: a statement that neither forms part passes, a statement that at least one does FAILS, and no statement gives UNKNOWN. Applicable only where a representative is designated. The scope is free text and is not interpreted; a person has to read the mandate. DRAFT: no legal review has taken place; requires human regulatory review before any use beyond preparing that review. German regulatory content requires human regulatory review (REQUIRES HUMAN DE REGULATORY REVIEW).",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 17",
+        "paragraph": "2, last subparagraph",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "subject.authorisedRepresentativeDesignated",
+        "subject.authorisedRepresentativeMandateScopeLawful"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "representative-designated",
+            "input": "subject.authorisedRepresentativeDesignated",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "mandate-scope-lawful",
+          "input": "subject.authorisedRepresentativeMandateScopeLawful",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.authorised_representative.scope_lawful"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.authorised_representative.scope_lawful"
+      ]
+    }
+  ]
+}

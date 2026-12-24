@@ -68,18 +68,18 @@ test('a gzip body with bytes after the member is refused and does not end the pr
 
     // Positive control: the same route and the same encoding with a well-formed body is parsed, so a
     // refusal below is about the trailing bytes and not about gzip or the route being unavailable.
-    const control = await post(port, '/v1/login', member, headers);
+    const control = await post(port, '/v2/login', member, headers);
     assert.notEqual(control.status, 400, 'a well-formed gzip body must not be refused as malformed');
 
     const outcome = await Promise.race([
-      post(port, '/v1/login', malformed, headers).then((response) => ({ response })),
+      post(port, '/v2/login', malformed, headers).then((response) => ({ response })),
       exited.then((exit) => ({ exit })),
     ]);
     assert.equal(outcome.exit, undefined, `the API process ended on a malformed gzip body: ${JSON.stringify(outcome.exit)}`);
     assert.ok(outcome.response.status >= 400 && outcome.response.status < 500, `expected a 4xx, received ${outcome.response.status}`);
 
     // The process must still serve afterwards.
-    const after = await post(port, '/v1/login', member, headers);
+    const after = await post(port, '/v2/login', member, headers);
     assert.notEqual(after.status, undefined);
     assert.equal(child.exitCode, null, 'the process is no longer running');
   } finally {

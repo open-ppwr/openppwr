@@ -279,11 +279,6 @@ export async function updateBeverageBottleFact(pool, identity, packagingId, body
   });
 }
 
-// The refusal for PUT and DELETE. RETURNS the error; the route throws it.
-export function rejectBeverageBottleRewrite() {
-  return bottleFail('RECORD_IMMUTABLE', 'The beverage bottle fact is changed with PATCH only; the resource is not replaced or removed.', 405);
-}
-
 export const PRODUCER_FACT_REGISTERS = Object.freeze({
   deemedManufacturerFacts, microEnterpriseStatements, reuseSystems, reuseDeclarations, reuseConditions, eprReferences,
 });

@@ -10,8 +10,9 @@ import { createPool, migrate, tokenHash } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
-import { registerBulkRoutes } from '../src/bulk-routes.mjs';
 import { createSupplierAccessRoutes } from '../src/supplier-access-service.mjs';
+import { buildV2Modules } from '../src/route-modules.mjs';
+import { catalogueV2, clientOf, importRegister } from './v2-client.mjs';
 
 const packagingRow = (id, supplierId) => ({
   id, name: `Packaging ${id}`, packagingType: 'sales', country: 'DE', supplierId, recycledContentPct: 40,
@@ -35,28 +36,31 @@ export async function startHarness(name, { extraRouteModules = [] } = {}) {
   h.pool = createPool(h.database.runtimeUrl);
   h.supplierAccessPool = h.database.supplierAccessUrl ? createPool(h.database.supplierAccessUrl) : null;
   assert.ok(h.supplierAccessPool, 'the test database must expose the supplier access principal');
+  h.staffAccessPool = h.database.staffAccessUrl ? createPool(h.database.staffAccessUrl) : null;
+  assert.ok(h.staffAccessPool, 'the test database must expose the staff access principal');
   const big = [{ dimension: 'subject', windowMs: 60_000, max: 1_000_000 }];
   const rateLimiterFactory = ({ pool: limiterPool }) => createRateLimiter({
     pool: limiterPool,
-    rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, gapWrite: big, credentialRotate: big, bulkExport: big, workingReport: big },
+    rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, gapWrite: big, credentialRotate: big, accountManage: big, surveyManage: big, surveyAnswer: big, assessmentRun: big, reviewFreeze: big, bulkExport: big, workingReport: big, dossierGenerate: big },
   });
   const bootstrapSecret = `bulk-${randomUUID()}-${randomUUID()}`;
   const app = createApp({
     pool: h.pool, bootstrapToken: bootstrapSecret, storageRoot: h.storageRoot, rateLimiterFactory,
-    routeModules: [registerBulkRoutes, createSupplierAccessRoutes({ credentialPool: h.supplierAccessPool }), ...extraRouteModules],
+    routeModules: [createSupplierAccessRoutes({ credentialPool: h.supplierAccessPool }), ...extraRouteModules],
+    v2Modules: buildV2Modules({ staffAccessPool: h.staffAccessPool }),
   });
   await new Promise((done) => { h.server = app.listen(0, '127.0.0.1', done); });
   h.baseUrl = `http://127.0.0.1:${h.server.address().port}`;
-  const created = await fetch(`${h.baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${h.baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   h.identities = bootstrapped.identities;
-  const imported = await fetch(`${h.baseUrl}/v1/imports`, {
+  const imported = await fetch(`${h.baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${h.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'bulk-catalogue' },
-    body: JSON.stringify(CATALOGUE),
+    body: JSON.stringify(catalogueV2(CATALOGUE)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   h.admin = (sql, values = []) => h.database.admin.query(sql, values);
   h.tenantId = (await h.admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   h.actorId = h.identities.compliance_manager.id;
@@ -83,23 +87,20 @@ export async function startHarness(name, { extraRouteModules = [] } = {}) {
   h.other.operatorB = await seedOperator(h.other.tenantId, h.other.actorId, 'Other importer', 'DE', ['importer']);
 
   h.raw = (path, { method = 'GET', as = 'compliance_manager', token, body, headers = {} } = {}) =>
-    fetch(`${h.baseUrl}${path}`, { method, headers: { authorization: `Bearer ${token ?? h.identities[as].token}`, ...headers }, body });
+    fetch(`${h.baseUrl}${path}`, { method, headers: { ...(as === null && token === undefined ? {} : { authorization: `Bearer ${token ?? h.identities[as].token}` }), ...headers }, body }); // `as: null` sends no credential (the public routes)
   h.json = async (path, options = {}) => {
     const response = await h.raw(path, { ...options, body: options.body === undefined ? undefined : JSON.stringify(options.body), headers: { 'content-type': 'application/json', ...(options.headers ?? {}) } });
     return { status: response.status, body: await response.json() };
   };
-  h.importCsv = async (register, text, { key, dryRun = false, as = 'compliance_manager', token, lang } = {}) => {
-    const headers = { 'content-type': 'text/csv' };
-    if (key !== undefined) headers['idempotency-key'] = key;
-    if (lang) headers['accept-language'] = lang;
-    const response = await h.raw(`/v1/bulk/registers/${register}/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', as, token, body: text, headers });
-    return { status: response.status, body: await response.json() };
-  };
+  h.client = clientOf(h);
+  // A CSV of one register through the unified import (`kind=register:<key>`); `dryRun` validates, otherwise the file is applied.
+  h.importCsv = (register, text, { key, dryRun = false, as = 'compliance_manager', token, lang } = {}) => importRegister(h.client, register, text, { key, dryRun, as, token, lang });
   h.stop = async () => {
     h.server?.closeAllConnections?.();
     await new Promise((done) => h.server?.close(done));
     await h.pool?.end();
     await h.supplierAccessPool?.end();
+    await h.staffAccessPool?.end();
     await h.database?.stop();
     await rm(h.storageRoot, { recursive: true, force: true });
   };

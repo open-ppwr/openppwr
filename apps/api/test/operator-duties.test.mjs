@@ -16,7 +16,6 @@ import {
   citationOf,
   parseChangeLogEntry,
   parseOperatorVerification,
-  rejectOperatorDutyRewrite,
 } from '../src/operator-duties-service.mjs';
 
 // The clock is injected everywhere: 2026-12-21 12:00 UTC.
@@ -200,16 +199,10 @@ test('a change dated in the future is refused', () => {
 // ---------------------------------------------------------------------------------------------------
 // Append-only, and the texts
 
-test('a rewrite is refused with its own code and 405, not left to answer 404', () => {
-  const refusal = rejectOperatorDutyRewrite();
-  assert.equal(refusal.code, 'OPERATOR_DUTY_RECORD_IMMUTABLE');
-  assert.equal(refusal.status, 405);
-});
-
 test('every code the service raises has three different texts in EN, PL and DE', async () => {
   const source = await readFile(new URL('../src/operator-duties-service.mjs', import.meta.url), 'utf8');
   const codes = [...new Set([...source.matchAll(/'(OPERATOR_DUTY_[A-Z_]+)'/gu)].map((match) => match[1]))];
-  assert.equal(codes.length, 14, `expected 14 codes, found ${codes.join(', ')}`);
+  assert.equal(codes.length, 13, `expected 13 codes, found ${codes.join(', ')}`);
   for (const code of codes) {
     const texts = LOCALES.map((locale) => errorMessageTemplate(locale, code));
     for (const [index, text] of texts.entries()) assert.equal(typeof text, 'string', `${code} has no ${LOCALES[index]} text`);
@@ -225,16 +218,4 @@ test('the localised refusal keeps the field name, and the kind refusal quotes bo
     assert.match(text, /18/u, locale);
     assert.match(text, /19/u, locale);
   }
-});
-
-// The refusal functions return the error; the route has to throw it. A route that only calls the function never
-// answers, and the client waits until its own timeout. Six routes did exactly that until the routes ran against a
-// server, because a unit test of the function alone passes either way.
-test('every route that refuses a rewrite throws the refusal instead of dropping it', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  const dropped = (text) => [...text.matchAll(/(throw\s+)?reject[A-Z]\w*Rewrite\(\)/gu)].filter((match) => !match[1]).length;
-  assert.equal(dropped(source), 0);
-  assert.ok([...source.matchAll(/throw\s+reject[A-Z]\w*Rewrite\(\)/gu)].length >= 10, 'the refusals must be found for the check to mean anything');
-  assert.equal(dropped('requirePkgId(id); rejectOperatorDutyRewrite();'), 1, 'negative control');
 });

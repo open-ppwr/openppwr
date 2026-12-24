@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ANNEX_II_CATEGORY_NUMBERS, ANNEX_IX_MATERIALS, computeAnnualStatement, computeEprRuleInputs, computeUnitComposition, coveredDays,
-  csvCell, formatMass, mapMaterialFamily, parseCsv, parseDecimal, periodsOverlap, statementToCsvRows, STATEMENT_CSV_COLUMNS, toCsv,
+  csvCell, quoteCsvField, formatMass, mapMaterialFamily, parseCsv, parseDecimal, periodsOverlap, statementToCsvRows, STATEMENT_CSV_COLUMNS, toCsv,
 } from '../src/epr.mjs';
 
 const count = (componentId, massG, family, quantityBase = 1) => ({ componentId, quantityKind: 'count', quantityBase, componentMassG: massG, materialFamily: family, isPlastic: null });
@@ -367,4 +367,19 @@ test('R1 O4: a bill of materials that cannot be told for the period leaves the m
   assert.deepEqual(open.unresolved.map((item) => item.reason), ['bom_for_period_not_determined']);
   assert.equal(open.rows.length, 0, 'no mass is invented from a version that may not have been in force');
   assert.equal(open.complete, false);
+});
+
+test('csv: a field with a comma, a semicolon, a tab, a quote or a line break is always quoted, and the file reads back as written', () => {
+  // A spreadsheet in a Polish or German locale splits at a semicolon: x;=SUM(1) would be two cells, the second a formula.
+  for (const text of ['x;=SUM(1)', 'a;b', 'a,b', 'a\tb', 'a"b', 'a\rb', 'a\nb', ';']) {
+    const cell = csvCell(text);
+    assert.ok(cell.startsWith('"') && cell.endsWith('"'), JSON.stringify(text));
+    assert.equal(quoteCsvField(text), text.replace(/^(.*)$/su, (value) => `"${value.replace(/"/gu, '""')}"`));
+    const read = parseCsv(`h\r\n${cell}\r\n`);
+    assert.deepEqual(read.errors, []);
+    assert.equal(read.records[1].fields[0], text);
+  }
+  // Negative control: a plain field is not quoted, so the rule is not "quote everything".
+  for (const text of ['plain', 'a b', "it's", '12.5']) assert.equal(quoteCsvField(text), text);
+  assert.equal(toCsv([{ key: 'v', header: 'v' }], [{ v: 'x;=SUM(1)' }]), 'v\r\n"x;=SUM(1)"\r\n');
 });

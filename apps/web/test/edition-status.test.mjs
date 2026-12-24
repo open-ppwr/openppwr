@@ -17,6 +17,7 @@ const { pageCopy, commonCopy, SITE_ROUTES } = await import('../src/site-content.
 const { pageSections } = await import('../src/site-sections.js');
 const { metaFor } = await import('../src/site-meta.js');
 const { DOCS_PAGES } = await import('../src/docs-content.js');
+const { RELEASE } = await import('../src/release-info.js');
 const { DOCS_PL } = await import('../src/docs-content-pl.js');
 const { DOCS_DE } = await import('../src/docs-content-de.js');
 
@@ -93,7 +94,7 @@ test('negative control: a wrong status next to an edition is reported', () => {
   assert.equal(wrongStatuses(['OpenPPWR Cloud — Private Beta, manual onboarding', 'OpenPPWR Cloud — Planned'], 'en').length, 0, 'an unknown label is not a status');
   assert.equal(wrongStatuses(['OpenPPWR Cloud — Available'], 'en').length, 1);
   assert.equal(wrongStatuses(['OpenPPWR Connect — Planned'], 'en').length, 1);
-  assert.equal(wrongStatuses(['OpenPPWR Regulatory — Wczesny dostęp'], 'pl').length, 1);
+  assert.equal(wrongStatuses(['OpenPPWR Regulatory — W przygotowaniu'], 'pl').length, 1);
   assert.equal(wrongStatuses(['Community 1.4.0 — Verfügbar', 'Community — Geplant'], 'de').length, 1);
 });
 
@@ -105,7 +106,7 @@ test('the pricing and roadmap sections name every paid edition with its status',
       const label = STATUS_LABELS[locale][EDITION_STATUS[edition]];
       assert.ok(pricing.includes(`${NAMES[edition]} — ${label}`), `${locale} pricing ${edition}`);
     }
-    assert.ok(roadmap.includes(`Community 1.4.0 — ${STATUS_LABELS[locale].available}`), `${locale} roadmap names the current release`);
+    assert.ok(roadmap.includes(`Community ${RELEASE.version} — ${STATUS_LABELS[locale].available}`), `${locale} roadmap names the current release`);
     for (const label of Object.values(STATUS_LABELS[locale]).filter((l) => l !== STATUS_LABELS[locale].preview || roadmap.includes(l))) {
       assert.ok(roadmap.includes(label), `${locale} roadmap defines "${label}"`);
     }

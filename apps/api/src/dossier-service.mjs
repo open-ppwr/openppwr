@@ -1,15 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { annexPathSegment, buildDossierArtifacts, stableStringify } from '@openppwr/dossier';
+import { subjectKey } from '@openppwr/assessment';
+import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
 import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
 import { renderAnnexDocumentPdf } from '@openppwr/dossier/annex-pdf';
-import { readVerifiedEvidence } from './evidence-service.mjs';
+import { confinedEvidencePath, readVerifiedEvidence } from './evidence-service.mjs';
 import { recomputeAssessments, reviewSerializationKey, withReviewSlot } from './assessment-service.mjs';
-import { labelHistoricalRules, readinessError, readinessRefusal, reviewReadiness } from './review-readiness.mjs';
+import { labelHistoricalRules, readinessError, readinessRefusal, reviewReadiness, standingResolver } from './review-readiness.mjs';
 import { ruleExplanations } from './rule-explanations.mjs';
 
 function dossierError(code, message, status = 400) { return Object.assign(new Error(message), { code, status }); }
@@ -23,31 +24,43 @@ const CALENDAR_COUNTS = new Set(['derived.importerCorrectiveMeasureDaysSinceIden
 const comparedInputs = (input) => Object.fromEntries(Object.entries(input ?? {}).filter(([key]) => !CALENDAR_COUNTS.has(key)));
 
 export async function staleAgainstRecomputation(client, identity, { at }) {
-  const key = (ruleId, ruleVersion) => `${ruleId}\u0000${ruleVersion}`;
+  const key = (kind, subjectKeyText, ruleId, ruleVersion) => `${kind}\u0000${subjectKeyText}\u0000${ruleId}\u0000${ruleVersion}`;
   const same = (left, right) => stableStringify(left ?? null) === stableStringify(right ?? null);
-  const stale = new Set();
-  // One packaging is held at a time; the results arrive packaging by packaging.
+  const stale = new Map();
+  // What is stored is read once per packaging (its results about the packaging and about its markets) and once per subject of another kind;
+  // the results arrive packaging by packaging, then subject by subject.
   let held = null;
   let stored = new Map();
+  const storedOf = async (query, parameters) => new Map((await client.query(query, parameters)).rows.map((row) => [key(row.subject_kind, row.subject_key, row.rule_id, row.rule_version), row]));
+  const SELECT = `SELECT a.subject_kind, a.subject_key, a.rule_id, a.rule_version, a.input_snapshot, a.evidence_snapshot, r.outcome, r.missing_inputs, r.missing_evidence
+           FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id WHERE a.status = 'completed'`;
+  const heldSubjects = new Map();
   await recomputeAssessments(client, identity, { at, onResult: async (result) => {
-    if (stale.has(result.packagingId)) return;
-    if (held !== result.packagingId) {
-      held = result.packagingId;
-      const rows = await client.query(
-        `SELECT a.rule_id, a.rule_version, a.input_snapshot, a.evidence_snapshot, r.outcome, r.missing_inputs, r.missing_evidence
-           FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
-          WHERE a.status = 'completed' AND a.packaging_id = $1`, [held]);
-      stored = new Map(rows.rows.map((row) => [key(row.rule_id, row.rule_version), row]));
+    const kind = result.subjectKind ?? 'packaging';
+    const subject = result.subject ?? { packagingId: result.packagingId };
+    const text = subjectKey(kind, subject);
+    const staleKey = result.packagingId !== null && result.packagingId !== undefined ? result.packagingId : `${kind}\u0000${text}`;
+    if (stale.has(staleKey)) return;
+    let row;
+    if (result.packagingId !== null && result.packagingId !== undefined) {
+      if (held !== result.packagingId) {
+        held = result.packagingId;
+        stored = await storedOf(`${SELECT} AND a.packaging_id = $1`, [held]);
+      }
+      row = stored.get(key(kind, text, result.ruleId, result.ruleVersion));
+    } else {
+      if (!heldSubjects.has(`${kind}\u0000${text}`)) heldSubjects.set(`${kind}\u0000${text}`, await storedOf(`${SELECT} AND a.subject_kind = $1 AND a.subject_key = $2`, [kind, text]));
+      row = heldSubjects.get(`${kind}\u0000${text}`).get(key(kind, text, result.ruleId, result.ruleVersion));
     }
-    const row = stored.get(key(result.ruleId, result.ruleVersion));
-    if (!row) { stale.add(result.packagingId); return; }
+    const mark = () => stale.set(staleKey, result.packagingId !== null && result.packagingId !== undefined ? { packagingId: result.packagingId } : { packagingId: null, subjectKind: kind, subject });
+    if (!row) { mark(); return; }
     const now = result.recomputed;
     if (row.outcome !== result.outcome || !same(comparedInputs(row.input_snapshot), comparedInputs(now.input)) || !same(row.evidence_snapshot, now.evidence)
       || !same(row.missing_inputs, now.missingInputs) || !same(row.missing_evidence, now.missingEvidence)) {
-      stale.add(result.packagingId);
+      mark();
     }
   } });
-  return [...stale].sort().map((packagingId) => ({ packagingId }));
+  return [...stale.entries()].sort((left, right) => (left[0] < right[0] ? -1 : 1)).map(([, value]) => value);
 }
 
 function readinessRefused(code, readiness) {
@@ -70,10 +83,43 @@ function sha256(content) { return createHash('sha256').update(content).digest('h
 //
 // This replaced a single hardcoded comparison against one key, which was correct while exactly one rule
 // could exist and became a gap the moment a deployment could load a second one.
+// The reasons a result about a packaging says the rule of another subject kind does not apply (or that the packaging belongs to no subject), in every language.
+const reasonMessages={
+  en:{
+    subject_unassigned:'The packaging belongs to no subject this rule judges: a link is missing, named in the missing inputs.',
+    subject_assigned:'The packaging now belongs to a subject this rule judges; that subject carries the result.',
+    market_outside_union:'Not applicable: the packaging is on a market outside the Member States, which this rule does not reach.',
+    market_withdrawn:'Not applicable: the packaging has been withdrawn from the market this rule is about.',
+    not_a_first_market:'Not applicable: the market is not the market where the packaging was first made available, which this rule is about.',
+    no_plastic:'Not applicable: the packaging holds no plastic part of the size this rule counts.',
+    exempt:'Not applicable: the operator records a ground that places the packaging outside this rule.',
+    no_full_year_due:'Not applicable: no full year is due yet for this packaging under this rule.',
+  },
+  pl:{
+    subject_unassigned:'Opakowanie nie należy do żadnego podmiotu, który ocenia ta reguła: brakuje powiązania, wskazanego wśród brakujących danych.',
+    subject_assigned:'Opakowanie należy teraz do podmiotu, który ocenia ta reguła; wynik niesie ten podmiot.',
+    market_outside_union:'Nie dotyczy: opakowanie jest na rynku poza państwami członkowskimi, do którego ta reguła nie sięga.',
+    market_withdrawn:'Nie dotyczy: opakowanie zostało wycofane z rynku, którego dotyczy ta reguła.',
+    not_a_first_market:'Nie dotyczy: ten rynek nie jest rynkiem, na którym opakowanie udostępniono po raz pierwszy, a o nim mówi ta reguła.',
+    no_plastic:'Nie dotyczy: opakowanie nie zawiera części z tworzywa sztucznego, którą liczy ta reguła.',
+    exempt:'Nie dotyczy: operator zapisał podstawę, która wyłącza opakowanie spod tej reguły.',
+    no_full_year_due:'Nie dotyczy: dla tego opakowania nie upłynął jeszcze żaden pełny rok objęty tą regułą.',
+  },
+  de:{
+    subject_unassigned:'Die Verpackung gehört zu keinem Gegenstand, den diese Regel beurteilt: eine Verknüpfung fehlt, genannt bei den fehlenden Eingaben.',
+    subject_assigned:'Die Verpackung gehört jetzt zu einem Gegenstand, den diese Regel beurteilt; dieser trägt das Ergebnis.',
+    market_outside_union:'Nicht anwendbar: Die Verpackung ist auf einem Markt außerhalb der Mitgliedstaaten, den diese Regel nicht erfasst.',
+    market_withdrawn:'Nicht anwendbar: Die Verpackung wurde von dem Markt genommen, auf den sich diese Regel bezieht.',
+    not_a_first_market:'Nicht anwendbar: Der Markt ist nicht der Markt, auf dem die Verpackung erstmals bereitgestellt wurde, auf den sich diese Regel bezieht.',
+    no_plastic:'Nicht anwendbar: Die Verpackung enthält keinen Kunststoffteil von der Größe, die diese Regel zählt.',
+    exempt:'Nicht anwendbar: Der Wirtschaftsakteur hat einen Grund erfasst, der die Verpackung außerhalb dieser Regel stellt.',
+    no_full_year_due:'Nicht anwendbar: Für diese Verpackung ist nach dieser Regel noch kein volles Jahr fällig.',
+  },
+};
 const codeMessages={
-  en:{required_input_missing:'A required input is missing.',required_evidence_missing:'Required evidence is missing.',packaging_type_out_of_scope:'The packaging type is outside this rule.',country_out_of_scope:'The country is outside this rule.',before_effective_date:'The rule was not yet in force on the assessment date.',after_effective_date:'The rule was no longer in force on the assessment date.',withdrawn:'The rule has been withdrawn.',closed:'Closed',open:'Open'},
-  pl:{required_input_missing:'Brakuje wymaganej danej.',required_evidence_missing:'Brakuje wymaganego dowodu.',packaging_type_out_of_scope:'Typ opakowania nie podlega tej regule.',country_out_of_scope:'Państwo nie podlega tej regule.',before_effective_date:'Reguła nie obowiązywała jeszcze w dniu oceny.',after_effective_date:'Reguła nie obowiązywała już w dniu oceny.',withdrawn:'Reguła została wycofana.',closed:'Zamknięta',open:'Otwarta'},
-  de:{required_input_missing:'Eine erforderliche Eingabe fehlt.',required_evidence_missing:'Ein erforderlicher Nachweis fehlt.',packaging_type_out_of_scope:'Der Verpackungstyp liegt außerhalb dieser Regel.',country_out_of_scope:'Das Land liegt außerhalb dieser Regel.',before_effective_date:'Die Regel galt am Bewertungsstichtag noch nicht.',after_effective_date:'Die Regel galt am Bewertungsstichtag nicht mehr.',withdrawn:'Die Regel wurde zurückgezogen.',closed:'Geschlossen',open:'Offen'},
+  en:{...reasonMessages.en,required_input_missing:'A required input is missing.',required_evidence_missing:'Required evidence is missing.',packaging_type_out_of_scope:'The packaging type is outside this rule.',country_out_of_scope:'The country is outside this rule.',input_condition_not_met:'A condition of the scope of this rule is not met by this record, so the rule does not apply to it.',applicability_condition_unresolved:'Whether the rule applies cannot be told, because a datum of its scope is missing.',before_effective_date:'The rule was not yet in force on the assessment date.',after_effective_date:'The rule was no longer in force on the assessment date.',withdrawn:'The rule has been withdrawn.',closed:'Closed',open:'Open'},
+  pl:{...reasonMessages.pl,required_input_missing:'Brakuje wymaganej danej.',required_evidence_missing:'Brakuje wymaganego dowodu.',packaging_type_out_of_scope:'Typ opakowania nie podlega tej regule.',country_out_of_scope:'Państwo nie podlega tej regule.',input_condition_not_met:'Warunek zakresu tej reguły nie jest spełniony przez ten rekord, więc reguła go nie dotyczy.',applicability_condition_unresolved:'Nie wiadomo, czy reguła ma zastosowanie, bo brakuje danej z jej zakresu.',before_effective_date:'Reguła nie obowiązywała jeszcze w dniu oceny.',after_effective_date:'Reguła nie obowiązywała już w dniu oceny.',withdrawn:'Reguła została wycofana.',closed:'Zamknięta',open:'Otwarta'},
+  de:{...reasonMessages.de,required_input_missing:'Eine erforderliche Eingabe fehlt.',required_evidence_missing:'Ein erforderlicher Nachweis fehlt.',packaging_type_out_of_scope:'Der Verpackungstyp liegt außerhalb dieser Regel.',country_out_of_scope:'Das Land liegt außerhalb dieser Regel.',input_condition_not_met:'Eine Bedingung des Geltungsbereichs dieser Regel ist für diesen Datensatz nicht erfüllt, daher gilt die Regel dafür nicht.',applicability_condition_unresolved:'Ob die Regel gilt, ist nicht feststellbar, weil eine Angabe ihres Geltungsbereichs fehlt.',before_effective_date:'Die Regel galt am Bewertungsstichtag noch nicht.',after_effective_date:'Die Regel galt am Bewertungsstichtag nicht mehr.',withdrawn:'Die Regel wurde zurückgezogen.',closed:'Geschlossen',open:'Offen'},
 };
 const explanationMessages={
   'assessment.recycled_content.minimum':{
@@ -352,16 +398,84 @@ async function packagingSnapshot(client) {
      LEFT JOIN materials m ON m.tenant_id=c.tenant_id AND m.id=c.material_id
      ORDER BY p.id,l.component_id`,
   );
+  return packagingItems(rows.rows);
+}
+
+// ---- the sections of a review ------------------------------------------------------------------------------------------------
+// One shape for two callers: the freeze builds a review from the live rows, the dossier builds the same from what the database recorded at the freeze and requires
+// the review to equal it. A field added to a review is added here (and to the record of migration 119), or the dossier refuses the review.
+const byCodeUnit = (field) => (left, right) => (String(left[field]) < String(right[field]) ? -1 : String(left[field]) > String(right[field]) ? 1 : 0);
+const instant = (value) => (value === null || value === undefined ? null : new Date(value).toISOString());
+
+function packagingItems(rows) {
   const packages = new Map();
-  for (const row of rows.rows) {
+  for (const row of rows) {
+    const pct = row.recycled_content_pct === null ? null : Number(row.recycled_content_pct);
     if (!packages.has(row.id)) packages.set(row.id, {
       id:row.id,name:row.name,packagingType:row.packaging_type,country:row.country,
-      recycledContentPct:row.recycled_content_pct === null ? null : Number(row.recycled_content_pct),
+      recycledContentPct:pct,
+      // The columns of 1.4.0, stated again as the block the reader of schema 2 looks for; nothing is derived: a column that is empty is null.
+      legacy:{country:row.country ?? null,packagingType:row.packaging_type ?? null,recycledContentPct:pct},
       supplier:{id:row.supplier_id,name:row.supplier_name},bom:{id:row.bom_id,version:row.bom_version,lines:[]},
     });
     if (row.component_id) packages.get(row.id).bom.lines.push({componentId:row.component_id,name:row.component_name,quantity:Number(row.quantity),massG:Number(row.mass_g),material:{id:row.material_id,name:row.material_name,family:row.material_family}});
   }
-  return [...packages.values()];
+  for (const item of packages.values()) item.bom.lines.sort(byCodeUnit('componentId'));
+  return [...packages.values()].sort(byCodeUnit('id'));
+}
+
+const assessmentItem = (base, locale) => ({ ...base, localizedExplanation:localizedTrace(base.explanation,locale), evaluatedAt:instant(base.evaluatedAt) });
+const gapItem = (row, locale) => ({ ...row, localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status });
+// The dates are read as text (`YYYY-MM-DD`): a date object is local midnight and can name the day before in UTC.
+const ruleItem = ({ packageFormat, ...row }) => ({ ...row, ...(packageFormat ? { packageFormat } : {}) });
+const evidenceItem = (row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:instant(row.expires_at),reviewedAt:instant(row.reviewed_at)});
+const subjectKindsOf = (assessments, gaps) => [...new Set([...assessments, ...gaps].map((item) => item.subject.kind))].sort();
+
+// The digests of the sections a review of schema 2 must have, composed from the record of the freeze (migrations 118 and 119), a page at a time.
+export async function recordedSections(client, snapshotId, { locale, frozenAt }) {
+  const of = async (kind) => (await client.query('SELECT facts FROM review_snapshot_basis WHERE snapshot_id = $1 AND kind = $2', [snapshotId, kind])).rows.map((row) => row.facts);
+  const rules = await of('rule');
+  const inForce = (await of('rule_in_force')).sort(byCodeUnit('ruleId'));
+  const standingOf = standingResolver(inForce, rules, new Date(frozenAt ?? 0).toISOString().slice(0, 10));
+  const label = (assessments, gaps) => labelHistoricalRules({ readiness:{ standingOf }, assessments, gaps, locale });
+  const used = new Set();
+  const kinds = new Set();
+  const forWarnings = { assessments:[], gaps:[] };
+  const digests = { assessments:[], gaps:[] };
+  for (const kind of ['assessment', 'gap']) {
+    let after = '';
+    for (;;) {
+      const page = (await client.query(
+        `SELECT b.item_id, b.facts, t.facts -> 'evaluatedAt' AS evaluated_at FROM review_snapshot_basis b
+           LEFT JOIN review_snapshot_basis t ON t.tenant_id = b.tenant_id AND t.snapshot_id = b.snapshot_id AND t.kind = 'assessment_time' AND t.item_id = b.item_id
+          WHERE b.snapshot_id = $1 AND b.kind = $2 AND b.item_id > $3 ORDER BY b.item_id LIMIT 500`, [snapshotId, kind, after])).rows;
+      if (!page.length) break;
+      after = page[page.length - 1].item_id;
+      for (const row of page) kinds.add(row.facts.subject.kind);
+      if (kind === 'assessment') {
+        const items = page.map((row) => assessmentItem({ ...row.facts, evaluatedAt:row.evaluated_at }, locale));
+        for (const item of items) { used.add(`${item.ruleId}\u0000${item.ruleVersion}`); forWarnings.assessments.push({ ruleId:item.ruleId, ruleVersion:item.ruleVersion }); }
+        for (const item of label(items, []).assessments) digests.assessments.push(elementDigest(item));
+      } else {
+        const items = page.map((row) => gapItem(row.facts, locale));
+        for (const item of items) forWarnings.gaps.push({ rule_id:item.rule_id, rule_version:item.rule_version, status:item.status });
+        for (const item of label([], items).gaps) digests.gaps.push(elementDigest(item));
+      }
+    }
+  }
+  const [organization] = await of('organization');
+  return {
+    organization:sectionDigest(organization),
+    subjectKinds:sectionDigest([...kinds].sort()),
+    packaging:sectionDigest(packagingItems(await of('packaging_line'))),
+    annexDocuments:sectionDigest(await of('annex')),
+    assessments:elementDigest(digests.assessments.sort()),
+    rulesInForce:sectionDigest(inForce),
+    historicalRuleWarnings:sectionDigest(label(forWarnings.assessments, forWarnings.gaps).warnings),
+    rules:sectionDigest(rules.filter((row) => used.has(`${row.rule_id}\u0000${row.version}`)).map(ruleItem)),
+    evidence:sectionDigest((await of('evidence')).map(evidenceItem)),
+    gaps:elementDigest(digests.gaps.sort()),
+  };
 }
 
 // The generator version is stamped into the frozen snapshot, the dossier and the audit event, and is
@@ -399,30 +513,34 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     if (refusal) throw readinessRefused(refusal, readiness);
     const tenant = await client.query('SELECT id,slug,name,disclaimer FROM tenants WHERE id=$1', [identity.tenantId]);
     const assessments = await client.query(
-      `SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,a.supersedes_id,a.input_snapshot,a.evidence_snapshot,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
-       FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id WHERE a.status='completed' ORDER BY a.packaging_id,a.id`,
+      `SELECT a.id,a.packaging_id,a.subject_kind,a.subject,a.rule_id,a.rule_version,a.supersedes_id,a.input_snapshot,a.evidence_snapshot,a.evaluated_at,r.outcome,r.explanation,r.evidence_ids
+       FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id WHERE a.status='completed' ORDER BY a.subject_kind,a.subject_key,a.id`,
     );
-    const rules = await client.query(`SELECT rule_id,version,source_reference,publication_date,effective_from,effective_to,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks FROM rule_versions WHERE (rule_id,version) IN (SELECT rule_id,rule_version FROM assessments WHERE status='completed') ORDER BY rule_id,version`);
+    const rules = await client.query(`SELECT rule_id,version,source_reference,publication_date::text AS publication_date,effective_from::text AS effective_from,effective_to::text AS effective_to,lifecycle_status,reviewer_status,required_inputs,required_evidence,applicability,checks FROM rule_versions WHERE (rule_id,version) IN (SELECT rule_id,rule_version FROM assessments WHERE status='completed') ORDER BY rule_id,version`);
+    // The format of the package a rule version came from, where the version came from a package the deployment holds. A rule version loaded without a
+    // package (the fixture rule of a test installation) states none: the field is left out, not guessed.
+    const packageFormats = new Map((await client.query(`SELECT rv.rule_id, rv.version, p.schema_version FROM rule_versions rv JOIN rule_packages p ON p.tenant_id=rv.tenant_id AND p.package_id=rv.package_id AND p.package_version=rv.package_version`)).rows.map((row) => [`${row.rule_id}\u0000${row.version}`, row.schema_version]));
     const evidence = await client.query(`SELECT tenant_id,id,requirement_id,supplier_id,evidence_type,version,normalized_filename,detected_mime,size_bytes,sha256,storage_key,scan_status,review_status,expires_at,reviewed_at FROM evidence_files WHERE scan_status='clean' AND review_status='accepted' ORDER BY supplier_id,evidence_type,version,id`);
-    const gaps = await client.query(`SELECT id,packaging_id,rule_id,rule_version,deduplication_key,current_assessment_id,status,owner_id,remediation_notes,remediation_evidence_ids,history FROM gaps ORDER BY id`);
+    const gaps = await client.query(`SELECT id,packaging_id,subject_kind,subject,rule_id,rule_version,deduplication_key,current_assessment_id,status,owner_id,remediation_notes,remediation_evidence_ids,history FROM gaps ORDER BY id`);
     const audit = await verifyAuditChain(client);
     if (!audit.valid) throw dossierError('AUDIT_CHAIN_INVALID', 'Audit verification failed.', 409);
     const frozenAt = at.toISOString();
-    const assessmentItems = assessments.rows.map((row) => ({id:row.id,packagingId:row.packaging_id,ruleId:row.rule_id,ruleVersion:row.rule_version,supersedesId:row.supersedes_id,inputSnapshot:row.input_snapshot,evidenceSnapshot:row.evidence_snapshot,outcome:row.outcome,explanation:row.explanation,localizedExplanation:localizedTrace(row.explanation,locale),evidenceIds:row.evidence_ids,evaluatedAt:row.evaluated_at.toISOString()}));
-    const gapItems = gaps.rows.map((row)=>({...row,localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status}));
+    const assessmentItems = assessments.rows.map((row) => assessmentItem({id:row.id,packagingId:row.packaging_id,subject:{kind:row.subject_kind,...row.subject},ruleId:row.rule_id,ruleVersion:row.rule_version,supersedesId:row.supersedes_id,inputSnapshot:row.input_snapshot,evidenceSnapshot:row.evidence_snapshot,outcome:row.outcome,explanation:row.explanation,evidenceIds:row.evidence_ids,evaluatedAt:row.evaluated_at}, locale));
+    const gapItems = gaps.rows.map(({subject_kind:subjectKind,subject,...row})=>gapItem({...row,subject:{kind:subjectKind,...subject}}, locale));
     // Results and gaps under rules that are not in force are kept and labelled, never dropped: `ruleStanding` on each
     // entry, and one `historicalRuleWarnings` entry per rule version that the dossier prints in the snapshot's language.
     const labelled = labelHistoricalRules({ readiness, assessments:assessmentItems, gaps:gapItems, locale });
     const snapshot = {
-      schemaVersion:'1.0.0',generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      schemaVersion:'2.0.0',generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      subjectKinds:subjectKindsOf(assessmentItems, gapItems),
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),
       annexDocuments:await annexDocumentVersions(client),
       assessments:labelled.assessments,
       rulesInForce:readiness.inForce.map((rule) => ({ruleId:rule.ruleId,version:rule.version})),
       historicalRuleWarnings:labelled.warnings,
-      rules:rules.rows.map((row) => ({...row,publication_date:row.publication_date.toISOString().slice(0,10),effective_from:row.effective_from.toISOString().slice(0,10),effective_to:row.effective_to?.toISOString().slice(0,10) || null})),
-      evidence:evidence.rows.map((row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:row.expires_at?.toISOString() || null,reviewedAt:row.reviewed_at?.toISOString() || null})),
+      rules:rules.rows.map((row) => ruleItem({ ...row, packageFormat:packageFormats.get(`${row.rule_id}\u0000${row.version}`) })),
+      evidence:evidence.rows.map(evidenceItem),
       gaps:labelled.gaps,
       auditVerification:audit,
     };
@@ -430,7 +548,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     // The lock above is what makes this hold; this assertion is what makes a future writer that forgets the
     // lock fail loudly rather than silently produce an artifact claiming a completeness it does not have.
     const changed = await staleAgainstRecomputation(client, identity, { at });
-    if (changed.length) throw readinessRefused('READY_FOR_REVIEW_STALE', { ...readiness, stale: [...new Map([...(readiness.stale ?? []), ...changed].map((item) => [item.packagingId, item])).values()] });
+    if (changed.length) throw readinessRefused('READY_FOR_REVIEW_STALE', { ...readiness, stale: [...new Map([...(readiness.stale ?? []), ...changed].map((item) => [item.packagingId ?? `${item.subjectKind}\u0000${JSON.stringify(item.subject)}`, item])).values()] });
     const recheck = await reviewReadiness(client, { at });
     const recheckRefusal = readinessError(recheck);
     if (recheckRefusal) throw readinessRefused(recheckRefusal, recheck);
@@ -490,10 +608,14 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
   const createdPaths = [];
   try {
     return await withTenantTransaction(pool, identity, async (client) => {
-      const selected = await client.query('SELECT * FROM review_snapshots WHERE id=$1', [snapshotId]);
+      // The review is not parsed here: its text goes to the thread that builds the dossier. What this request needs from it is the schema, the digest and
+      // the three short lists that say which files to read.
+      const selected = await client.query(`SELECT snapshot_sha256, snapshot->>'schemaVersion' AS schema_version FROM review_snapshots WHERE id=$1`, [snapshotId]);
       if (!selected.rowCount) throw dossierError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
       const existing = await client.query('SELECT id,artifact_type,sha256,size_bytes FROM dossier_artifacts WHERE snapshot_id=$1 ORDER BY artifact_type', [snapshotId]);
       if (existing.rowCount) return { snapshotId, replayed:true, artifacts:existing.rows };
+      if (selected.rows[0].schema_version === '2.0.0') return await generateDossier2(client, identity, { snapshotId, storageRoot, recorded: selected.rows[0].snapshot_sha256, createdPaths, at });
+      selected.rows[0] = (await client.query('SELECT * FROM review_snapshots WHERE id=$1', [snapshotId])).rows[0];
       const snapshot = selected.rows[0].snapshot;
       // The frozen snapshot is verified against the digest recorded beside it, before anything is built from
       // it. That digest was computed at freeze time and then never read again.
@@ -510,7 +632,27 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
       const evidenceFiles = [];
       for (const item of snapshot.evidence || []) evidenceFiles.push({ name:`${item.id}-${item.filename}`, content:await readVerifiedEvidence(storageRoot,{tenantId:identity.tenantId,storageKey:item.storageKey,sizeBytes:item.sizeBytes,sha256:item.sha256}) });
       const annexFiles = await annexDocumentFiles(client,snapshot);
-      const built = await buildDossierArtifacts(snapshot,evidenceFiles,annexFiles);
+      let built;
+      try { built = await buildDossierArtifacts(snapshot,evidenceFiles,annexFiles); } catch (error) {
+        // The two refusals of the builder are about the snapshot and not about the request: the schema is one this release cannot render, or the snapshot does not fit
+        // the schema it names. Both are stated with their code and, for the second, the first problems found, and are not an anonymous 500.
+        // The PDF is drawn in a worker thread with a time, a memory and an input limit; a refusal keeps its code and status (503, 413, 500).
+        if (error?.code?.startsWith('DOSSIER_PDF_')) throw dossierError(error.code, error.message, error.status ?? 500);
+        if (error?.code === 'DOSSIER_SCHEMA_UNSUPPORTED') throw Object.assign(dossierError('DOSSIER_SCHEMA_UNSUPPORTED', error.message, 422), { details: { schemaVersion: snapshot?.schemaVersion ?? null } });
+        if (error?.code === 'DOSSIER_SNAPSHOT_INVALID') throw Object.assign(dossierError('DOSSIER_SNAPSHOT_INVALID', error.message, 422), { details: { problems: (error.problems ?? error.details?.problems ?? []).slice(0, 20) } });
+        throw error;
+      }
+      // Schema 2 carries the digest of the snapshot it was built from; it must be the one recorded at the freeze.
+      if (built.snapshotSha256 !== undefined && recorded && built.snapshotSha256 !== recorded) {
+        throw dossierError('REVIEW_SNAPSHOT_INTEGRITY_MISMATCH', 'The digest of the built dossier differs from the one recorded at the freeze.', 500);
+      }
+      if (snapshot?.schemaVersion === '2.0.0') {
+        // The PDF was drawn a moment ago, in a worker thread, from this very snapshot: drawing it a second time here would double the cost for no
+        // evidence (and the verifier's own drawing is the limited, isolated one). What this check adds is the rest: the manifest against the files,
+        // the evidence against the snapshot, the scope, the disclaimer. The manifest hash given is the one of the manifest just built.
+        const checked = await verifyDossierArchive(built.zip, { expectedSnapshotSha256: recorded, expectedManifestSha256: sha256(Buffer.from(built.manifest)), reproducePdf: false });
+        if (!checked.valid) throw Object.assign(dossierError('DOSSIER_SELF_CHECK_FAILED', 'The archive that was built does not verify against the frozen review.', 500), { details: { errors: checked.errors.slice(0, 5).map((error) => error.code) } });
+      }
       const files = [
         {type:'json',name:'dossier.json',content:Buffer.from(built.json)},
         {type:'pdf',name:'dossier.pdf',content:built.pdf},
@@ -539,7 +681,71 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
     }, { deadline: 'extended' });
   } catch (error) {
     for (const path of createdPaths) await rm(path,{force:true}).catch(() => {});
+    // A review that differs from the database is an event in the audit chain (migration 117). The transaction that raised it is rolled back, so the event is
+    // written in one of its own; the line of the process log is the second record, for when the database is what is in doubt.
+    if (error?.code === 'REVIEW_SNAPSHOT_DATABASE_MISMATCH' || error?.code === 'REVIEW_SNAPSHOT_INTEGRITY_MISMATCH') {
+      const differences = (error.details?.differences ?? []).slice(0, 20);
+      process.stderr.write(`${JSON.stringify({ level: 'error', event: 'dossier.refused', code: error.code, tenantId: identity.tenantId, actorId: identity.actorId, snapshotId, differences })}\n`);
+      await withTenantTransaction(pool, identity, (client) => appendAudit(client, { action:'dossier.refused', entityType:'review_snapshot', entityId:snapshotId, payload:{ code:error.code, differences } })).catch((auditError) => process.stderr.write(`${JSON.stringify({ level: 'error', event: 'dossier.refused.audit_failed', code: auditError?.code ?? null, snapshotId })}\n`));
+    }
     throw error;
+  }
+}
+
+// One dossier is built at a time in a process: the build holds the review, the PDF and the archive in memory (about 800 MB at 1000 packagings judged by 128 rules,
+// against a container limit of 1 GB), so a second request is told to come back instead of being built beside the first.
+let dossierBuilding = false;
+export const dossierBuildBusy = () => dossierBuilding;
+// A seam for tests only: a function awaited while the build is held, so a test can place a second request inside the first one's build without timing.
+export const dossierBuildHooks = { afterAcquire: null };
+
+const IDENTITIES_SQL = `SELECT json_build_object(
+  'basis', (SELECT coalesce(json_agg(json_build_object('kind', kind, 'id', item_id, 'why', why)), '[]'::json) FROM openppwr_snapshot_basis_differences($1::uuid)),
+  'evidence', (SELECT coalesce(json_agg(json_build_array(id, sha256)), '[]'::json) FROM evidence_files),
+  'packaging', (SELECT coalesce(json_agg(id), '[]'::json) FROM packaging),
+  'rules', (SELECT coalesce(json_agg(json_build_array(rule_id, version)), '[]'::json) FROM rule_versions)
+)::text AS identities`;
+
+// Schema 2: the database is read, the thread builds, the result is written. Nothing between is made of the review in the thread of the request.
+async function generateDossier2(client, identity, { snapshotId, storageRoot, recorded, createdPaths, at }) {
+  if (dossierBuilding) throw Object.assign(dossierError('DOSSIER_BUSY', 'Another dossier is being built; try again in a minute.', 429), { retryAfterSeconds: 60 });
+  dossierBuilding = true;
+  try {
+    await dossierBuildHooks.afterAcquire?.();
+    const row = (await client.query(`SELECT snapshot::text AS snapshot_text, snapshot->'evidence' AS evidence, snapshot->'packaging' AS packaging, snapshot->'annexDocuments' AS annex_documents, snapshot->>'locale' AS locale, snapshot->>'frozenAt' AS frozen_at, snapshot->>'generatedAt' AS generated_at FROM review_snapshots WHERE id=$1`, [snapshotId])).rows[0];
+    // The files the review quotes are named here (the paths are confined to the storage root) and read and verified by the process that builds: the digest of a large file is
+    // seconds of work, and the bytes are not held by this process.
+    const evidence = [];
+    for (const item of row.evidence || []) evidence.push({ name:`${item.id}-${item.filename}`, path:await confinedEvidencePath(storageRoot,{tenantId:identity.tenantId,storageKey:item.storageKey}), expect:{ sizeBytes:item.sizeBytes, sha256:item.sha256 } });
+    const annex = await annexDocumentFiles(client, { packaging:row.packaging, annexDocuments:row.annex_documents, locale:row.locale, frozenAt:row.frozen_at, generatedAt:row.generated_at });
+    const recordedRows = JSON.parse((await client.query(IDENTITIES_SQL, [snapshotId])).rows[0].identities);
+    recordedRows.sections = await recordedSections(client, snapshotId, { locale:row.locale, frozenAt:row.frozen_at });
+    const identities = JSON.stringify(recordedRows);
+    const directoryKey = `${identity.tenantId}/dossiers/${snapshotId}`;
+    const directory = safeStoragePath(storageRoot,`${directoryKey}/placeholder`).replace(/[\\/]placeholder$/,'');
+    await mkdir(directory,{recursive:true,mode:0o700});
+    const input = { snapshotText:row.snapshot_text, recordedSha256:recorded, identitiesText:identities, evidence, annex, outputDir:directory, workDir:resolve(storageRoot) };
+    row.snapshot_text = null;
+    let built;
+    try { built = await buildDossierIsolated(input); } catch (error) {
+      await rmdir(directory).catch(() => {});
+      if (error?.code === 'DOSSIER_SCHEMA_UNSUPPORTED' || error?.code === 'DOSSIER_SNAPSHOT_INVALID' || error?.code === 'REVIEW_SNAPSHOT_DATABASE_MISMATCH' || error?.code === 'DOSSIER_SELF_CHECK_FAILED' || error?.code === 'EVIDENCE_INTEGRITY_MISMATCH' || error?.code === 'REVIEW_SNAPSHOT_INTEGRITY_MISMATCH' || error?.code === 'DOSSIER_INPUT_TOO_LARGE' || error?.code?.startsWith('DOSSIER_PDF_')) {
+        throw Object.assign(dossierError(error.code, error.message, error.status ?? 500), { details: error.details ?? (error.problems ? { problems: error.problems.slice(0, 20) } : undefined) });
+      }
+      throw error;
+    }
+    const metadata = [];
+    for (const file of built.files) {
+      createdPaths.push(file.path);
+      const key = `${directoryKey}/${file.name}`;
+      const id = randomUUID();
+      await client.query(`INSERT INTO dossier_artifacts (tenant_id,id,snapshot_id,artifact_type,storage_key,sha256,size_bytes,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [identity.tenantId,id,snapshotId,file.type,key,file.sha256,file.size,identity.actorId,at.toISOString()]);
+      metadata.push({id,artifactType:file.type,sha256:file.sha256,sizeBytes:file.size});
+    }
+    await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'dossier.generated',entityType:'review_snapshot',entityId:snapshotId,payload:{artifacts:metadata.map((item) => ({type:item.artifactType,sha256:item.sha256,sizeBytes:item.sizeBytes}))},occurredAt:at.toISOString() });
+    return { snapshotId,replayed:false,artifacts:metadata,annexDocuments:annex.length };
+  } finally {
+    dossierBuilding = false;
   }
 }
 
@@ -562,11 +768,18 @@ export async function downloadDossierArtifact(client, { artifactId, storageRoot 
   // artifact should be would otherwise be followed wherever it points.
   let handle;
   let content;
+  let digest;
   try {
     handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
     const metadata = await handle.stat();
     if (!metadata.isFile()) throw dossierError('DOSSIER_STORAGE_PATH_INVALID', 'Dossier storage path is invalid.', 500);
-    content = await handle.readFile();
+    // Read in pieces and hashed as they arrive: a file of 90 MB hashed in one call is a quarter of a second in which no other request is answered.
+    const chunks = [];
+    const hash = createHash('sha256');
+    let length = 0;
+    for await (const chunk of handle.createReadStream({ autoClose: false, highWaterMark: 1 << 20 })) { chunks.push(chunk); hash.update(chunk); length += chunk.length; }
+    content = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, length);
+    digest = hash.digest('hex');
   } catch (error) {
     if (error.code === 'DOSSIER_STORAGE_PATH_INVALID') throw error;
     throw dossierError('DOSSIER_STORAGE_UNAVAILABLE', 'Dossier storage is unavailable.', 500);
@@ -576,7 +789,7 @@ export async function downloadDossierArtifact(client, { artifactId, storageRoot 
   // Size first, because it is the cheap half of the same question, then the digest. A deliberate 500 rather
   // than a 404: the caller was entitled to this artifact, and "we hold something that does not match what we
   // recorded" is a fact they must not be allowed to mistake for "it does not exist".
-  if (content.length !== Number(artifact.size_bytes) || sha256(content) !== artifact.sha256) {
+  if (content.length !== Number(artifact.size_bytes) || digest !== artifact.sha256) {
     throw dossierError('DOSSIER_INTEGRITY_MISMATCH', 'Dossier artifact integrity verification failed.', 500);
   }
   return { artifact, content };

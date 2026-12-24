@@ -13,29 +13,16 @@
 //     attributed, the column (the CSV column name, never an internal field name).
 
 import { parseCsv, toCsv } from '../../../packages/packaging-master/src/epr.mjs';
+import { IMPORT_LIMITS, assertCatalogueRowLimits as assertCatalogueLimits } from './import-limits.mjs';
 
-export const BULK_LIMITS = Object.freeze({ maxRows: 5000, maxBytes: 2 * 1024 * 1024, maxReportedErrors: 200 });
+export const BULK_LIMITS = Object.freeze({ maxRows: IMPORT_LIMITS.maxRows, maxBytes: IMPORT_LIMITS.csvMaxBytes, maxReportedErrors: IMPORT_LIMITS.legacyMaxReportedErrors });
 
 // R2-08 / R2b-03: the one row limit of every catalogue import, counted before any work that is costly in the number of lines. It counts
 // the rows of each list and what a row carries inside it (bill of materials lines, and any list nested in a row), in total. Shared by
-// the master data import and by POST /v1/imports, so neither is the way round the other.
+// the master data import and by POST /v1/imports, so neither is the way round the other. The counting itself lives in
+// `import-limits.mjs`, with the numbers, so that `POST /v2/imports` applies the same one.
 export function assertCatalogueRowLimits(payload) {
-  const tooMany = (message) => Object.assign(new Error(message), { code: 'MASTER_DATA_TOO_MANY_ROWS', status: 413 });
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return;
-  let nested = 0;
-  for (const key of ['suppliers', 'materials', 'components', 'packaging']) {
-    const list = payload[key];
-    if (!Array.isArray(list)) continue;
-    if (list.length > BULK_LIMITS.maxRows) throw tooMany(`Field "${key}" has more than ${BULK_LIMITS.maxRows} rows.`);
-    for (const row of list) {
-      if (row === null || typeof row !== 'object') continue;
-      for (const value of Object.values(row)) {
-        if (Array.isArray(value)) nested += value.length;
-        else if (value !== null && typeof value === 'object') for (const inner of Object.values(value)) if (Array.isArray(inner)) nested += inner.length;
-      }
-      if (nested > BULK_LIMITS.maxRows) throw tooMany(`The records carry more than ${BULK_LIMITS.maxRows} nested lines (bill of materials lines) in total.`);
-    }
-  }
+  assertCatalogueLimits(payload, { maxRows: BULK_LIMITS.maxRows });
 }
 
 export function bulkError(code, message, status = 400, extra = {}) {
@@ -58,13 +45,24 @@ export function rowError(row, column, code, message, field = null) {
   return { row, column, field, code, message };
 }
 
+// The spreadsheet-formula guard of an exchange file (`GET /v2/exports/:kind`) and its inverse, so that a file written by the
+// export is read back by the import as the same text. A cell that a spreadsheet would read as a formula (it starts with
+// = + - @ tab or carriage return, after any apostrophes) gets one more leading apostrophe; the import removes exactly one
+// apostrophe from a cell of that shape. A value that starts with an apostrophe and then ordinary text is left alone by both,
+// so the two functions are inverses of each other for every text (`test/import-unified.test.mjs` proves it on a table of
+// cases and on a generated set). The guard of `/v1` exports (`csvCell`) prefixes without the inverse and is not used here.
+const GUARDED_SHAPE = /^'*[=+\-@\t\r]/u;
+const GUARDED_CELL = /^'+[=+\-@\t\r]/u;
+export const guardCell = (text) => (GUARDED_SHAPE.test(text) ? `'${text}` : text);
+export const unguardCell = (text) => (GUARDED_CELL.test(text) ? text.slice(1) : text);
+
 /**
  * @param {string} text            the decoded file
  * @param {{key: string, columns: {name: string, field: string, required?: boolean}[]}} spec
  * @param {{limits?: typeof BULK_LIMITS}} [options]
  * @returns {{rows: {line: number, body: object, cells: object}[], errors: object[], rowsChecked: number}}
  */
-export function readBulkCsv(text, spec, { limits = BULK_LIMITS } = {}) {
+export function readBulkCsv(text, spec, { limits = BULK_LIMITS, unguard = false } = {}) {
   if (typeof text !== 'string') throw bulkError('BULK_IMPORT_INVALID', 'The import body is not text.');
   if (Buffer.byteLength(text, 'utf8') > limits.maxBytes) throw bulkError('BULK_IMPORT_TOO_LARGE', `The file is larger than ${limits.maxBytes} bytes.`, 413);
   const parsed = parseCsv(text, { maxRecords: limits.maxRows + 1 });
@@ -97,7 +95,8 @@ export function readBulkCsv(text, spec, { limits = BULK_LIMITS } = {}) {
     const body = {};
     const cells = {};
     header.forEach((name, index) => {
-      const value = record.fields[index].trim();
+      const trimmed = record.fields[index].trim();
+      const value = unguard ? unguardCell(trimmed) : trimmed;
       if (value === '') return;
       body[known.get(name).field] = value;
       cells[name] = value;

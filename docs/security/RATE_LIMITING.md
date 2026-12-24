@@ -50,6 +50,7 @@ Defined in `packages/security/src/rate-limit.mjs` (`DEFAULT_RATE_LIMIT_RULES`).
 | `bulkExport` | `GET /v1/bulk/exports/:resource` | 20 / min per subject; 60 / min per tenant |
 | `workingReport` | `POST /v1/working-reports` | 6 / min per subject; 20 / min per tenant |
 | `credentialRotate` | `POST /v1/identities/:id/rotate-credential`, `POST /v1/suppliers/:id/accounts`, `POST /v1/supplier-accounts/:id/block`, `POST /v1/supplier-accounts/:id/renew` | 10 / hour per subject; 30 / hour per tenant |
+| `apiVersionRemoved` | every method on `/v1` and `/v1/*`, which 2.0.0 answers with `410` and the replacing `/v2` route | 120 / min per IP |
 
 Authentication, dossier generation, review freezing, scan requeue and credential rotation carry the strictest budgets, per §4.2.
 
@@ -59,6 +60,8 @@ tight budget costs nothing. An attacker holding a stolen administrator token wou
 churn every credential in the tenant and lock the real operators out of their own deployment; the tenant
 ceiling is what bounds that, and the per-subject one alone would not, because the administrator is one
 subject rotating many identities.
+
+`apiVersionRemoved` counts per IP because the answer is given before any authentication: a client of the removed `/v1` has no identity to count by. The budget is generous on purpose. A deployment that has not yet moved an integration to `/v2` sees every call refused with a named replacement, and an integration that retries in a loop must be slowed without being cut off from reading that answer once a minute. It is the one class that applies to a route family and not to a route, so it is the only one the table above lists by prefix.
 
 Evidence upload is deliberately not the tightest limit. It was originally 10/minute per subject,
 which deployed testing showed turns ordinary batch work into `429`s — the reference journey alone

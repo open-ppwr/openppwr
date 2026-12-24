@@ -17,13 +17,13 @@ Status: release candidate. The supported host is Debian 13 x86_64. A disposable 
 Download the release archive and its SHA-256 file separately. Inspect the command before execution. Never pipe a network response into a shell.
 
 ```sh
-sha256sum -c openppwr-1.4.0.tar.gz.sha256
-tar -xzf openppwr-1.4.0.tar.gz
+sha256sum -c openppwr-2.0.0.tar.gz.sha256
+tar -xzf openppwr-2.0.0.tar.gz
 cd openppwr-1.1.1
-sudo ./scripts/installer/openppwr-installer verify-archive ../openppwr-1.4.0.tar.gz APPROVED_SHA256
+sudo ./scripts/installer/openppwr-installer verify-archive ../openppwr-2.0.0.tar.gz APPROVED_SHA256
 sudo ./scripts/installer/openppwr-installer preflight
 sudo ./scripts/installer/openppwr-installer install
-sudo ./scripts/installer/openppwr-installer configure ghcr.io/open-ppwr/openppwr:1.4.0
+sudo ./scripts/installer/openppwr-installer configure ghcr.io/open-ppwr/openppwr:2.0.0
 sudo ./scripts/installer/openppwr-installer start
 sudo ./scripts/installer/openppwr-installer bootstrap-acme
 sudo ./scripts/installer/openppwr-installer verify
@@ -79,6 +79,18 @@ every seeded row has an audit event behind it:
 | Wait for the ClamAV verdict | `GET /v1/evidence` | `evidence_contributor` |
 | Accept each declaration | `POST /v1/evidence/{id}/review` | `evidence_reviewer` |
 | Run the assessment over the catalogue | `POST /v1/assessments/run` | `compliance_manager` |
+
+**From 2.0.0** the routes are `/v2` (the installer asks the server which generation it speaks), the import is
+`POST /v2/imports?kind=master-data&mode=apply`, the assessment is a queued run
+(`POST /v2/assessment-runs`, followed until it succeeds), and one step is added after the import: the installer
+downloads the rule of the guided demonstration (`/rule-packages/demonstration-guide-rule-package.json`, rule
+`OPENPPWR-DEMO-GUIDE`, format 2) from the web service of the deployment and loads it as `tenant_admin`
+(`POST /v2/rule-packages`). Version 2.0.0 installs no rule and refuses a run without one
+(`NO_RULES_IN_FORCE`); loading the rule also creates the per-supplier evidence requirements, so it comes before
+the evidence step. If the rule cannot be loaded the seeding stops at the catalogue and prints
+`BOOTSTRAP_WARN demonstration_state=catalogue_only reason=guide_rule_*`; the rule is then loaded by hand from the
+downloads of the workbench. The figures below are those of 1.4.0; the figures of the guided demonstration of 2.0.0 are
+in `apps/web/src/demo-figures.js` (not yet measured on a real host with Docker).
 
 A freshly bootstrapped deployment therefore starts with 28 packaging records, 18 materials, 40
 components, 28 bills of material, 4 suppliers, 18 evidence requirements, 4 accepted supplier

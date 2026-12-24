@@ -2,8 +2,11 @@ import { exchangeCopy } from './exchange-copy.js';
 import { factsCopy } from './facts-copy.js';
 import { readinessCopy } from './readiness-copy.js';
 import { workingReportCopy } from './working-report-copy.js';
+import { accountsCopy } from './accounts-copy.js';
+import { surveysCopy } from './surveys-copy.js';
 import { registerCopy } from './registers-copy.js';
 import { resultsCopy } from './results-copy.js';
+import { v2Copy } from './v2-copy.js';
 export const DEFAULT_LOCALE='en';
 export const SUPPORTED_LOCALES=['en','pl','de'];
 
@@ -13,7 +16,7 @@ export const catalogs={
   de:{title:'OpenPPWR Community',eyebrow:'Arbeitsbereich für Verpackungsbereitschaft',fiction:'Dieser Arbeitsbereich enthält ausschließlich fiktive, zu Demonstrations- und Testzwecken erzeugte Daten.',credential:'Zugangsdaten',credentialHint:'Die Zugangsdaten verbleiben in diesem Browser-Tab und bestimmen die zulässigen Aktionen.',workflow:'Referenzablauf',language:'Sprache',signOut:'Zugangsdaten löschen',importTitle:'Verpackungen importieren',importHelp:'Jede Zeile prüfen und den Katalog anschließend in einer Transaktion speichern.',format:'Format',idempotency:'Idempotenzschlüssel',payload:'Importdaten',runImport:'Prüfen und importieren',evidenceTitle:'Nachweise erfassen',evidenceHelp:'In die Quarantäne hochladen, die saubere Prüfung abwarten und anschließend bewerten.',loadRequirements:'Anforderungen laden',requirement:'Nachweisanforderung',file:'Nachweisdatei',upload:'In Quarantäne hochladen',refreshEvidence:'Nachweise aktualisieren',accept:'Annehmen',reject:'Ablehnen',assessmentTitle:'Verpackungen bewerten',assessmentHelp:'Die genaue Community-Regelversion ausführen und Eingabe- sowie Nachweis-Snapshot aufbewahren.',runAssessment:'Bewertung starten',gapsTitle:'Lücken bearbeiten',gapsHelp:'Verantwortung zuweisen, Abhilfe dokumentieren und erneut bewerten. Geschlossene Lücken bleiben im Verlauf.',loadGaps:'Lücken laden',owner:'ID der verantwortlichen Person',assign:'Zuweisen',remediate:'Abhilfe erfassen',reassess:'Neu bewerten',dossierTitle:'Einfrieren und exportieren',dossierHelp:'Das Dossier wird nur aus einem bereiten, eingefrorenen Review-Snapshot erzeugt.',freeze:'Review-bereiten Snapshot einfrieren',generate:'Dossier erzeugen',download:'Herunterladen',verifyAudit:'Audit-Kette prüfen',status:'Aktivitätsnachweis',empty:'Noch kein Ergebnis.',actions:'Aktionen',downloadFailed:'Download fehlgeschlagen'},
 };
 
-export const resultsNoticeKeys=Object.freeze(['resultsNoticeTitle','resultsNotice','resultsNoticeLegal','rulesNoticeInForce','rulesNoticeDemonstration','rulesNoticeAuthoritative','rulesNoticeNone','rulesNoticeUnknown','assessmentNoRules']);
+export const resultsNoticeKeys=Object.freeze(['resultsNoticeTitle','resultsNotice','resultsNoticeLegal','rulesNoticeInForce','rulesNoticeDemonstration','rulesNoticeAuthoritative','rulesNoticeNone','rulesNoticeUnknown','assessmentNoRules','assessmentNoPackaging','assessmentNoApplicableRule','assessmentNoResults']);
 const catalogLabels={
   en:{catalogTitle:'Inspect catalog',catalogHelp:'Confirm persisted packaging, material, component, BOM and supplier records.',loadCatalog:'Load catalog summary',packaging:'Packaging',materials:'Materials',components:'Components',boms:'BOMs',suppliers:'Suppliers'},
   pl:{catalogTitle:'Sprawd\u017a katalog',catalogHelp:'Potwierd\u017a zapisane opakowania, materia\u0142y, komponenty, zestawienia materia\u0142owe i dostawc\u00f3w.',loadCatalog:'Wczytaj podsumowanie katalogu',packaging:'Opakowania',materials:'Materia\u0142y',components:'Komponenty',boms:'Zestawienia materia\u0142owe',suppliers:'Dostawcy'},
@@ -47,6 +50,9 @@ const resultsNoticeLabels={
     rulesNoticeAuthoritative:'authoritative (approved)',
     rulesNoticeNone:'No rule is in force in this deployment. Nothing can be assessed, and an empty result is not a finding of compliance. Load a rule package to assess data.',
     rulesNoticeUnknown:'The number of rules in force could not be loaded.',
+    assessmentNoPackaging:'Nothing was assessed: there is no packaging record. Import the packaging data, then run the assessment again.',
+    assessmentNoApplicableRule:'Nothing was assessed: rules are in force, but none of them applies to the packaging records held. This is not a finding of compliance.',
+    assessmentNoResults:'The run judged nothing. This is not a finding of compliance.',
     assessmentNoRules:'No rules in force: nothing was assessed. This is not an assessment of legal compliance.',
   },
   pl:{
@@ -58,6 +64,9 @@ const resultsNoticeLabels={
     rulesNoticeAuthoritative:'autorytatywne (zatwierdzone)',
     rulesNoticeNone:'W tym wdrożeniu nie obowiązuje żadna reguła. Nic nie można ocenić, a pusty wynik nie jest stwierdzeniem zgodności. Wczytaj pakiet reguł, aby ocenić dane.',
     rulesNoticeUnknown:'Nie udało się wczytać liczby obowiązujących reguł.',
+    assessmentNoPackaging:'Nic nie oceniono: brak rekordów opakowań. Zaimportuj dane opakowań i uruchom ocenę ponownie.',
+    assessmentNoApplicableRule:'Nic nie oceniono: reguły obowiązują, ale żadna nie dotyczy posiadanych rekordów opakowań. To nie jest stwierdzenie zgodności.',
+    assessmentNoResults:'Przebieg niczego nie ocenił. To nie jest stwierdzenie zgodności.',
     assessmentNoRules:'Brak obowiązujących reguł: nic nie oceniono. To nie jest ocena zgodności prawnej.',
   },
   de:{
@@ -69,6 +78,9 @@ const resultsNoticeLabels={
     rulesNoticeAuthoritative:'maßgeblich (freigegeben)',
     rulesNoticeNone:'In dieser Installation gilt keine Regel. Es kann nichts bewertet werden, und ein leeres Ergebnis ist keine Feststellung der Konformität. Laden Sie ein Regelpaket, um Daten zu bewerten.',
     rulesNoticeUnknown:'Die Anzahl der geltenden Regeln konnte nicht geladen werden.',
+    assessmentNoPackaging:'Es wurde nichts bewertet: Es gibt keinen Verpackungsdatensatz. Importieren Sie die Verpackungsdaten und starten Sie die Bewertung erneut.',
+    assessmentNoApplicableRule:'Es wurde nichts bewertet: Regeln gelten, aber keine trifft auf die vorhandenen Verpackungsdatensätze zu. Dies ist keine Feststellung der Konformität.',
+    assessmentNoResults:'Der Lauf hat nichts bewertet. Dies ist keine Feststellung der Konformität.',
     assessmentNoRules:'Keine geltenden Regeln: Es wurde nichts bewertet. Dies ist keine Bewertung der rechtlichen Konformität.',
   },
 };
@@ -158,7 +170,7 @@ const ERROR_MESSAGE_KEYS={
   BOOTSTRAP_ALREADY_COMPLETED:'errConflict',
   CLIENT_NETWORK_ERROR:'errNetwork',
   // The gap and scan-queue codes reached the user as the generic import message: a 422 from
-  // `POST /v1/gaps/{id}/assign` was explained with "review the reported rows and correct them before
+  // `POST the gap assignment route` was explained with "review the reported rows and correct them before
   // importing again", which describes a different operation entirely and told the user nothing about
   // the owner identifier that was actually rejected.
   GAP_OWNER_INVALID:'errGapOwnerInvalid',
@@ -173,6 +185,7 @@ const ERROR_MESSAGE_KEYS={
   // step that closes them. The product owner met exactly this and could not tell it from a fault.
   READY_FOR_REVIEW_BLOCKED:'errReviewBlocked',
   READY_FOR_REVIEW_INCOMPLETE:'errReviewIncomplete',
+  NO_RULES_IN_FORCE:'errNoRulesInForce',
   READY_FOR_REVIEW_STALE:'errReviewStale',
   BULK_EXPORT_BUSY:'errExportBusy',
   BULK_EXPORT_CLIENT_TOO_SLOW:'errExportTooSlow',
@@ -526,6 +539,7 @@ const lockLabels={
     lockNeedsSnapshot:'The dossier is generated only from a frozen review snapshot. Freeze one in this step first.',
     freezeBlockedNote:'Freezing succeeds only once no blocking gap is open. While any remain the deployment refuses it; resolve them in step 05 and freeze again.',
     errReviewBlocked:'The review was not frozen because blocking gaps are still open. Resolve them in step 05, then freeze again.',
+    errNoRulesInForce:'No rule is in force, so nothing was assessed. This is not an assessment of legal compliance. Install and approve a rule package, then run the assessment again.',
     errReviewIncomplete:'The review was not frozen because at least one packaging record has no current assessment. Run the assessment in step 04, then freeze again.',
   },
   pl:{
@@ -544,6 +558,7 @@ const lockLabels={
     lockNeedsSnapshot:'Dokumentacja powstaje wyłącznie z zamrożonej migawki przeglądu. Najpierw zamroź migawkę w tym kroku.',
     freezeBlockedNote:'Zamrożenie powiedzie się dopiero wtedy, gdy nie pozostanie żadna luka blokująca. Dopóki takie luki istnieją, wdrożenie odmawia zamrożenia; usuń je w kroku 05 i zamroź migawkę ponownie.',
     errReviewBlocked:'Przegląd nie został zamrożony, ponieważ pozostają otwarte luki blokujące. Usuń je w kroku 05 i zamroź migawkę ponownie.',
+    errNoRulesInForce:'Żadna reguła nie obowiązuje, więc nic nie oceniono. To nie jest ocena zgodności prawnej. Zainstaluj i zatwierdź pakiet reguł, potem uruchom ocenę ponownie.',
     errReviewIncomplete:'Przegląd nie został zamrożony, ponieważ co najmniej jeden rekord opakowania nie ma aktualnej oceny. Uruchom ocenę w kroku 04 i zamroź migawkę ponownie.',
   },
   de:{
@@ -562,6 +577,7 @@ const lockLabels={
     lockNeedsSnapshot:'Das Dossier wird ausschließlich aus einem eingefrorenen Review-Snapshot erzeugt. Frieren Sie zuerst in diesem Schritt einen Snapshot ein.',
     freezeBlockedNote:'Das Einfrieren gelingt erst, wenn keine blockierende Lücke mehr offen ist. Solange welche bestehen, verweigert die Installation es; bearbeiten Sie diese in Schritt 05 und frieren Sie erneut ein.',
     errReviewBlocked:'Die Prüfung wurde nicht eingefroren, weil noch blockierende Lücken offen sind. Bearbeiten Sie diese in Schritt 05 und frieren Sie erneut ein.',
+    errNoRulesInForce:'Es gilt keine Regel, daher wurde nichts bewertet. Dies ist keine Bewertung der rechtlichen Konformität. Installieren und genehmigen Sie ein Regelpaket und starten Sie die Bewertung erneut.',
     errReviewIncomplete:'Die Prüfung wurde nicht eingefroren, weil mindestens ein Verpackungsdatensatz keine aktuelle Bewertung hat. Starten Sie die Bewertung in Schritt 04 und frieren Sie erneut ein.',
   },
 };
@@ -657,7 +673,8 @@ for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],resultsCopy
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],exchangeCopy[locale]);
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],factsCopy[locale]);
 for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],readinessCopy[locale]);
-for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],workingReportCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],workingReportCopy[locale],accountsCopy[locale],surveysCopy[locale]);
+for(const locale of SUPPORTED_LOCALES)Object.assign(catalogs[locale],v2Copy[locale]);
 
 // Localizes a column name or enum value, falling back to the raw value only when no translation
 // exists — which the i18n gate treats as a defect rather than an acceptable outcome.

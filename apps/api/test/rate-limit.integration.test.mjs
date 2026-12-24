@@ -51,39 +51,39 @@ after(async () => {
 
 test('bootstrap brute-force attempts are throttled by IP regardless of whether the token was correct (no enumeration signal)', async () => {
   const wrong = { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': 'wrong' }, body: '{}' };
-  const first = await jsonRequest('/v1/bootstrap', wrong);
+  const first = await jsonRequest('/v2/bootstrap', wrong);
   assert.equal(first.response.status, 401);
-  const second = await jsonRequest('/v1/bootstrap', wrong);
+  const second = await jsonRequest('/v2/bootstrap', wrong);
   assert.equal(second.response.status, 401);
-  const third = await jsonRequest('/v1/bootstrap', wrong);
+  const third = await jsonRequest('/v2/bootstrap', wrong);
   assert.equal(third.response.status, 401);
-  const fourth = await jsonRequest('/v1/bootstrap', wrong);
+  const fourth = await jsonRequest('/v2/bootstrap', wrong);
   assert.equal(fourth.response.status, 429);
   assert.equal(fourth.body.error.code, 'RATE_LIMITED');
   assert.ok(Number(fourth.response.headers.get('retry-after')) > 0);
   // A correct token is throttled identically once the IP bucket is exhausted — the 429
   // carries no information about whether the token would otherwise have succeeded.
-  const correctButThrottled = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const correctButThrottled = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   assert.equal(correctButThrottled.response.status, 429);
   clock += 1000;
 });
 
 test('window reset allows bootstrap to actually succeed once the IP bucket clears, and it is blocked afterward regardless (already bootstrapped)', async () => {
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
 });
 
 test('read limit is enforced per authenticated subject, independent of other subjects in the same tenant', async () => {
   clock += 1000;
-  const auditorA = await jsonRequest('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const auditorA = await jsonRequest('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(auditorA.response.status, 200);
-  const auditorB = await jsonRequest('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const auditorB = await jsonRequest('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(auditorB.response.status, 200);
-  const auditorBlocked = await jsonRequest('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const auditorBlocked = await jsonRequest('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(auditorBlocked.response.status, 429);
   // A different subject (different actor id, same tenant) is not affected by auditor's exhausted bucket.
-  const admin = await jsonRequest('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const admin = await jsonRequest('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(admin.response.status, 200);
 });
 
@@ -91,14 +91,14 @@ test('import limit is enforced per tenant and does not block unrelated operation
   clock += 1000;
   const headers = { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json' };
   const payload = JSON.stringify({ format: 'json', organizations: [], packaging: [], materials: [], components: [], boms: [], suppliers: [] });
-  const first = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-1' }, body: payload });
-  const second = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-2' }, body: payload });
-  const third = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-3' }, body: payload });
+  const first = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-1' }, body: payload });
+  const second = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-2' }, body: payload });
+  const third = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...headers, 'idempotency-key': 'rl-import-3' }, body: payload });
   assert.equal(third.response.status, 429);
   assert.notEqual(first.response.status, 429);
   assert.notEqual(second.response.status, 429);
   // A read on a fresh subject-bucket still works while the tenant's import bucket is exhausted.
-  const unaffected = await jsonRequest('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
+  const unaffected = await jsonRequest('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
   assert.notEqual(unaffected.response.status, 429);
 });
 
@@ -108,16 +108,16 @@ test('IP spoofing via a client-supplied X-Forwarded-For does not let a client ev
   // (no proxy hop at all), so Express's req.ip resolves from the raw socket address and the
   // attacker-supplied XFF value is not used to pick a different bucket.
   clock += 5000;
-  const a = await jsonRequest('/v1/bootstrap', wrong);
-  const b = await jsonRequest('/v1/bootstrap', wrong);
-  const c = await jsonRequest('/v1/bootstrap', wrong);
-  const d = await jsonRequest('/v1/bootstrap', wrong);
+  const a = await jsonRequest('/v2/bootstrap', wrong);
+  const b = await jsonRequest('/v2/bootstrap', wrong);
+  const c = await jsonRequest('/v2/bootstrap', wrong);
+  const d = await jsonRequest('/v2/bootstrap', wrong);
   assert.deepEqual([a.response.status, b.response.status, c.response.status, d.response.status], [401, 401, 401, 429]);
 });
 
 test('normal single-request traffic on an expensive endpoint (dossier generation class) is never rejected', async () => {
   clock += 5000;
-  const frozen = await jsonRequest('/v1/review-snapshots', { method: 'POST', headers: { authorization: `Bearer ${identities.compliance_manager.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ locale: 'en' }) });
+  const frozen = await jsonRequest('/v2/review-snapshots', { method: 'POST', headers: { authorization: `Bearer ${identities.compliance_manager.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ locale: 'en' }) });
   assert.notEqual(frozen.response.status, 429);
 });
 
@@ -142,7 +142,7 @@ test('an authenticated refusal is logged with the actor, and a rate-limit trip i
   };
   try {
     // An authenticated request that is refused: the auditor may not write.
-    const denied = await jsonRequest('/v1/imports', {
+    const denied = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
       method: 'POST',
       headers: { authorization: `Bearer ${identities.read_only_auditor.token}`, 'content-type': 'application/json', 'idempotency-key': 'actor-logging' },
       body: JSON.stringify({ packaging: [] }),
@@ -152,7 +152,7 @@ test('an authenticated refusal is logged with the actor, and a rate-limit trip i
     await new Promise((tick) => setImmediate(tick));
     const refusal = captured.flatMap((line) => line.split(String.fromCharCode(10))).map((line) => { try { return JSON.parse(line); } catch { return null; } })
       .filter(Boolean)
-      .find((entry) => entry.event === 'api.request.refused' && entry.route === '/v1/imports');
+      .find((entry) => entry.event === 'api.request.refused' && entry.route === '/v2/imports'); // the log carries the route pattern, never the URL with its query (app.mjs)
     assert.ok(refusal, `no refusal was logged; captured ${captured.length} lines`);
     assert.equal(refusal.actorId, identities.read_only_auditor.id, 'the refusal must name the actor it refused');
     assert.equal(refusal.tenantId, identities.read_only_auditor.tenantId ?? refusal.tenantId);

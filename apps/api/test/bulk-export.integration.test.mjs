@@ -19,14 +19,14 @@ before(async () => {
   // Registers with a few rows, written through the bulk import so the export is read back from what the product wrote.
   const header = 'packaging_id,from_operator_id,to_operator_id,transferred_on,document_reference\r\n';
   const done = await h.importCsv('chain-of-custody', `${header}PKG-A,${h.operators.producer},${h.operators.importer},2024-01-01,"=1+1"\r\nPKG-A,${h.operators.importer},${h.operators.distributor},2024-02-01,@cmd\r\n`, { key: 'x-custody' });
-  assert.equal(done.status, 201, JSON.stringify(done.body));
-  assert.equal((await h.importCsv('packaging-markets', 'packaging_id,country_code\r\nPKG-A,DE\r\nPKG-B,FR\r\n', { key: 'x-markets' })).status, 201);
+  assert.equal(done.status, 200, JSON.stringify(done.body)); // the unified import answers 200 with the run (the bulk import answered 201)
+  assert.equal((await h.importCsv('packaging-markets', 'packaging_id,country_code\r\nPKG-A,DE\r\nPKG-B,FR\r\n', { key: 'x-markets' })).status, 200);
   await h.admin('INSERT INTO rule_versions (tenant_id, rule_id, version, source_reference, publication_date, effective_from, lifecycle_status, reviewer_status, required_inputs, required_evidence, applicability, checks, explanation_keys) VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$8,$9,$8,$8)',
     [h.tenantId, 'RULE-Y', '1', 'test', '2026-01-01', 'approved', 'approved', '[]', '{}']);
   for (const [packagingId, supplierId] of [['PKG-A', 'SUP-1'], ['PKG-B', 'SUP-2']]) {
     await h.admin(`INSERT INTO evidence_requirements (tenant_id,id,packaging_id,supplier_id,evidence_type,rule_id,rule_version) VALUES ($1,$2,$3,$4,'declaration','RULE-Y','1')`, [h.tenantId, randomUUID(), packagingId, supplierId]);
   }
-  const created = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Supplier one' } });
+  const created = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Supplier one' } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   supplier.id = created.body.identityId;
   supplier.token = created.body.credential;
@@ -34,7 +34,7 @@ before(async () => {
 after(async () => { await h?.stop(); });
 
 const get = async (resource, query = '', options = {}) => {
-  const response = await h.raw(`/v1/bulk/exports/${resource}${query}`, options);
+  const response = await h.raw(`/v2/exports/${resource}${query}`, options);
   return { status: response.status, type: response.headers.get('content-type'), disposition: response.headers.get('content-disposition'), text: await response.text() };
 };
 
@@ -90,9 +90,10 @@ test('registers and results: each resource answers, with the columns of its desc
   const markets = JSON.parse((await get('packaging-markets', '?format=json')).text);
   assert.equal(markets.rows, 2);
   assert.equal(markets.items[0].superseded, false);
-  const list = await h.json('/v1/bulk/exports');
+  const list = await h.json('/v2/exports');
   assert.equal(list.status, 200);
-  assert.equal(list.body.items.length, 9);
+  // The list of /v2 holds the files the import reads back (family exchange) as well as the nine reports of /v1/bulk/exports.
+  assert.equal(list.body.items.filter((item) => item.family === 'report').length, 9);
   assert.equal((await get('identities')).status, 404);
   assert.equal((await get('__proto__')).status, 404);
 });
@@ -140,14 +141,14 @@ test('permissions: a role without read is refused; a supplier account reaches on
   const narrowed = JSON.parse((await get('missing-evidence', '?format=json&supplierId=SUP-2')).text);
   assert.ok(narrowed.items.length >= 1 && narrowed.items.every((item) => item.supplier_id === 'SUP-2'));
   for (const resource of ['assessments', 'gaps']) assert.equal((await get(resource, '?format=json', { token: supplier.token })).status, 200, resource);
-  const listed = await h.json('/v1/bulk/exports', { token: supplier.token });
-  assert.deepEqual(listed.body.items.map((item) => item.resource).sort(), ['assessments', 'gaps', 'missing-evidence']);
+  const listed = await h.json('/v2/exports', { token: supplier.token });
+  assert.deepEqual(listed.body.items.map((item) => item.kind).sort(), ['assessments', 'gaps', 'missing-evidence']);
 });
 
 test('a blocked supplier account is refused at once', async () => {
-  const created = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Temporary' } });
+  const created = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Temporary' } });
   assert.equal((await get('missing-evidence', '', { token: created.body.credential })).status, 200);
-  assert.equal((await h.json(`/v1/supplier-accounts/${created.body.identityId}/block`, { method: 'POST', as: 'tenant_admin' })).status, 200);
+  assert.equal((await h.json(`/v2/supplier-accounts/${created.body.identityId}/block`, { method: 'POST', as: 'tenant_admin' })).status, 200);
   assert.equal((await get('missing-evidence', '', { token: created.body.credential })).status, 401);
 });
 

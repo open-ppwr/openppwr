@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openppwr.eu/schemas/rule-package-1.schema.json",
+  "title": "OpenPPWR rule package, format rule-package-1",
+  "description": "The structure a rule package must have to be loaded. The loader (packages/rule-packages) is the authority: it also checks what a schema cannot, namely that every input a check or condition reads is listed in requiredInputs, that identifiers and dates are well-formed, that a rule has at least one check, that no rule version appears twice, and that every input is part of the rule input contract (rule-input-contract.json).",
+  "type": "object",
+  "required": ["schemaVersion", "packageId", "packageVersion", "issuer", "issuedAt", "jurisdiction", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "rule-package-1" },
+    "packageId": { "$ref": "#/$defs/identifier" },
+    "packageVersion": { "$ref": "#/$defs/identifier" },
+    "issuer": { "type": "string", "minLength": 1 },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "supportedUntil": { "type": ["string", "null"], "format": "date-time" },
+    "jurisdiction": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "rules": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/rule" } },
+    "signature": {
+      "type": ["object", "null"],
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": { "const": "ed25519" },
+        "value": { "type": "string", "minLength": 1, "description": "Base64 of the Ed25519 signature over the canonical form of the package without this block." },
+        "publicKeySha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$" },
+    "date": { "type": "string", "format": "date" },
+    "operator": { "enum": ["eq", "neq", "gte", "gt", "lte", "lt", "includes"] },
+    "rule": {
+      "type": "object",
+      "required": ["ruleId", "version", "sourceReference", "legalBasis", "publicationDate", "effectiveFrom", "lifecycleStatus", "reviewerStatus", "requiredInputs", "requiredEvidence", "applicability", "checks"],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/identifier" },
+        "version": { "$ref": "#/$defs/identifier" },
+        "sourceReference": { "type": "string", "minLength": 1 },
+        "legalBasis": {
+          "type": "object",
+          "required": ["act", "article"],
+          "properties": {
+            "act": { "type": "string", "minLength": 1 },
+            "article": { "type": "string", "minLength": 1 },
+            "paragraph": { "type": "string" },
+            "url": { "type": "string" }
+          },
+          "additionalProperties": true
+        },
+        "publicationDate": { "$ref": "#/$defs/date" },
+        "effectiveFrom": { "$ref": "#/$defs/date" },
+        "effectiveTo": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }], "description": "Not before effectiveFrom." },
+        "lifecycleStatus": { "enum": ["draft", "approved", "withdrawn"] },
+        "reviewerStatus": { "type": "string", "minLength": 1 },
+        "precedence": { "type": "number" },
+        "requiredInputs": { "type": "array", "items": { "type": "string" }, "description": "Names from the rule input contract. Every input a check or condition reads must be listed here." },
+        "requiredEvidence": { "type": "array", "items": { "type": "string" } },
+        "applicability": {
+          "type": "object",
+          "properties": {
+            "countries": { "type": "array", "items": { "type": "string" } },
+            "packagingTypes": { "type": "array", "items": { "type": "string" } },
+            "inputConditions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "input", "operator", "value"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "input": { "type": "string", "minLength": 1 },
+                  "operator": { "$ref": "#/$defs/operator" },
+                  "value": { "type": ["string", "boolean", "number"], "description": "A literal. null is not allowed; numeric operators need a number." }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "input", "operator", "explanationKey"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "input": { "type": "string", "minLength": 1 },
+              "operator": { "$ref": "#/$defs/operator" },
+              "value": {},
+              "explanationKey": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": true
+          }
+        },
+        "explanationKeys": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    }
+  }
+}

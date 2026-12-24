@@ -34,7 +34,7 @@ import { assertEvidenceBelongs, evidenceSubjectOf } from './evidence-scope.mjs';
 
 export const GENERIC_SUFFIXES = Object.freeze([
   'FIELD_REQUIRED', 'FIELD_INVALID', 'FIELD_UNKNOWN', 'FIELD_NOT_APPLICABLE', 'DATE_INVALID', 'DATE_IN_FUTURE', 'PERIOD_INVALID',
-  'SUPERSEDES_MISMATCH', 'ALREADY_SUPERSEDED', 'ALREADY_RECORDED', 'REFERENCE_NOT_FOUND', 'RECORD_SHAPE_INVALID', 'RECORD_IMMUTABLE',
+  'SUPERSEDES_MISMATCH', 'ALREADY_SUPERSEDED', 'ALREADY_RECORDED', 'REFERENCE_NOT_FOUND', 'RECORD_SHAPE_INVALID',
 ]);
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -367,14 +367,15 @@ export function defineRegister(spec) {
     });
   }
 
-  // The refusal for PUT and DELETE. It RETURNS the error and the route throws it (`throw reject()`); a function that
-  // only built the error would leave the request without an answer.
-  function rejectRewrite() {
-    return failWith('RECORD_IMMUTABLE', 'A recorded entry is not changed or removed; a correction is recorded as a new entry that names the entry it replaces.', 405);
-  }
+  // What the register shows and accepts, as data: the `/v2` contract builds the schema of an entry and of a request body from it
+  // (`v2-shapes.mjs`), so the contract and the engine cannot name different fields. `shapeExtra` names the properties a `decorate` or
+  // `decorateList` hook adds to an entry, as JSON Schemas; a hook that adds a property and does not name it fails the shape test.
+  const shape = Object.freeze({
+    table: spec.table, fields: spec.fields, scopeColumns, derived, filters: spec.filters ?? [], extraProperties: spec.shapeExtra ?? {},
+  });
 
   return Object.freeze({
-    prefix, table: spec.table, audit: spec.audit, fields: spec.fields, parse, list, record, rejectRewrite, fetchWhere,
+    prefix, table: spec.table, audit: spec.audit, fields: spec.fields, shape, parse, list, record, fetchWhere,
     codes: () => [...GENERIC_SUFFIXES.map(code), ...(spec.extraCodes ?? []).map(code)],
   });
 }

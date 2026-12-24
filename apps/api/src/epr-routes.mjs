@@ -18,6 +18,7 @@ import { eprMessageTemplate } from './epr-messages.mjs';
 import { endUserInformation, eprCategories, eprMandates, eprTransfers, producerStatus, recordQuantity, eprQuantities } from './epr-registers.mjs';
 import { eprRegistrationChangeNotifications } from './derogation-facts-service.mjs';
 import { OBLIGATION_OPERATOR_REGISTERS } from './obligation-records-service.mjs';
+import { describeRegisterPath, registerRouteDescriptor } from './v2-shapes.mjs';
 import { annualStatement, importQuantities, isCountry, isUuid, loadRuleInputs, statementCsv, IMPORT_LIMITS } from './epr-service.mjs';
 
 export const DEFAULT_EPR_PERMISSIONS = Object.freeze({ read: 'read', quantityWrite: 'packaging:write', operatorWrite: 'gap:manage' });
@@ -74,46 +75,40 @@ export function registerEprRoutes(app, deps) {
     { path: 'market-quantities', register: eprQuantities, record: (identity, id, body) => recordQuantity(pool, identity, id, body) },
   ];
   for (const { path, register, record } of packagingRegisters) {
-    const route = `/v1/packaging/:id/${path}`;
-    app.get(route, rateLimit('read'), asyncRoute(async (request, response) => {
+    const route = `/v2/packaging/:id/${path}`;
+    const list = asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.read);
       response.json(await register.list(pool, request.identity, requirePkgId(request.params.id), listOptions(request)));
-    }));
-    app.post(route, rateLimit('gapWrite'), json, asyncRoute(async (request, response) => {
+    });
+    list.mirror = registerRouteDescriptor(register, { kind: 'list', permission: permissions.read, ...describeRegisterPath(route) });
+    app.get(route, rateLimit('read'), list);
+    const create = asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.quantityWrite);
       response.status(201).json(await record(request.identity, requirePkgId(request.params.id), request.body));
-    }));
-    for (const method of ['put', 'delete']) {
-      app[method](route, rateLimit('gapWrite'), asyncRoute(async (request) => {
-        requirePermission(request.identity, permissions.quantityWrite);
-        requirePkgId(request.params.id);
-        throw register.rejectRewrite();
-      }));
-    }
+    });
+    create.mirror = registerRouteDescriptor(register, { kind: 'record', permission: permissions.quantityWrite, ...describeRegisterPath(route) });
+    app.post(route, rateLimit('gapWrite'), json, create);
   }
 
   // ---- operator-scoped registers ----------------------------------------------------------------------
   for (const { path, register } of OPERATOR_REGISTERS) {
-    const route = `/v1/economic-operators/:id/${path}`;
-    app.get(route, rateLimit('read'), asyncRoute(async (request, response) => {
+    const route = `/v2/economic-operators/:id/${path}`;
+    const list = asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.read);
       response.json(await register.list(pool, request.identity, requireUuid(request.params.id), listOptions(request)));
-    }));
-    app.post(route, rateLimit('gapWrite'), json, asyncRoute(async (request, response) => {
+    });
+    list.mirror = registerRouteDescriptor(register, { kind: 'list', permission: permissions.read, ...describeRegisterPath(route) });
+    app.get(route, rateLimit('read'), list);
+    const create = asyncRoute(async (request, response) => {
       requirePermission(request.identity, permissions.operatorWrite);
       response.status(201).json(await register.record(pool, request.identity, requireUuid(request.params.id), request.body));
-    }));
-    for (const method of ['put', 'delete']) {
-      app[method](route, rateLimit('gapWrite'), asyncRoute(async (request) => {
-        requirePermission(request.identity, permissions.operatorWrite);
-        requireUuid(request.params.id);
-        throw register.rejectRewrite();
-      }));
-    }
+    });
+    create.mirror = registerRouteDescriptor(register, { kind: 'record', permission: permissions.operatorWrite, ...describeRegisterPath(route) });
+    app.post(route, rateLimit('gapWrite'), json, create);
   }
 
   // ---- CSV import of quantities: all or nothing --------------------------------------------------------
-  app.post('/v1/market-quantities/import', rateLimit('import'), express.raw({ type: ['text/csv'], limit: IMPORT_LIMITS.maxBytes }), asyncRoute(async (request, response) => {
+  app.post('/v2/market-quantities/import', rateLimit('import'), express.raw({ type: ['text/csv'], limit: IMPORT_LIMITS.maxBytes }), asyncRoute(async (request, response) => {
     requirePermission(request.identity, permissions.quantityWrite);
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
       throw fail('EPR_IMPORT_INVALID', 'The body must be a non-empty text/csv document.', 400);
@@ -143,7 +138,7 @@ export function registerEprRoutes(app, deps) {
   }));
 
   // ---- annual statement and the inputs of the draft rules ---------------------------------------------
-  app.get('/v1/epr/annual-statement', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/epr/annual-statement', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, permissions.read);
     const { format, ...selection } = readStatementQuery(request.query);
     const statement = await annualStatement(pool, request.identity, selection);
@@ -158,7 +153,7 @@ export function registerEprRoutes(app, deps) {
     response.send(statementCsv(statement));
   }));
 
-  app.get('/v1/packaging/:id/epr-rule-inputs', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/packaging/:id/epr-rule-inputs', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, permissions.read);
     response.json(await loadRuleInputs(pool, request.identity, requirePkgId(request.params.id)));
   }));

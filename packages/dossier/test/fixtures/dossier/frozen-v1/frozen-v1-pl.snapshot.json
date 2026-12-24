@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatorVersion": "1.4.0",
+  "locale": "pl",
+  "frozenAt": "2026-12-01T10:00:00.000Z",
+  "generatedAt": "2026-12-01T10:00:00.000Z",
+  "organization": {
+    "id": "acme-eu-demo",
+    "slug": "acme-eu-demo",
+    "name": "ACME Opakowania Łódź Sp. z o.o.",
+    "disclaimer": "All companies, products, materials, suppliers and documents in this environment are fictional and generated exclusively for demonstration and testing."
+  },
+  "packaging": [
+    {
+      "id": "ACME-PKG-001",
+      "name": "Shipping box 300x200",
+      "packagingType": "box",
+      "country": "DE",
+      "recycledContentPct": 30,
+      "supplier": {
+        "id": "ACME-SUP-001",
+        "name": "ACME Kartonage"
+      },
+      "bom": {
+        "id": "BOM-1",
+        "version": 1,
+        "lines": [
+          {
+            "componentId": "C-1",
+            "name": "Corrugated board",
+            "quantity": 1,
+            "massG": 120,
+            "material": {
+              "id": "M-1",
+              "name": "Paper",
+              "family": "paper"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ACME-PKG-002",
+      "name": "Pallet wrap film",
+      "packagingType": "film",
+      "country": "PL",
+      "recycledContentPct": null,
+      "supplier": {
+        "id": "ACME-SUP-002",
+        "name": "ACME Folie"
+      },
+      "bom": {
+        "id": "BOM-2",
+        "version": 1,
+        "lines": [
+          {
+            "componentId": "C-2",
+            "name": "LDPE film",
+            "quantity": 1,
+            "massG": 45,
+            "material": {
+              "id": "M-2",
+              "name": "LDPE",
+              "family": "plastic"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "assessments": [
+    {
+      "id": "A-1",
+      "packagingId": "ACME-PKG-001",
+      "ruleId": "OPENPPWR-DEMO-001",
+      "ruleVersion": "1.0.0",
+      "outcome": "PASS",
+      "explanation": {
+        "trace": []
+      },
+      "evidenceIds": [
+        "ACME-EVD-001"
+      ],
+      "evaluatedAt": "2026-11-30T08:00:00.000Z",
+      "ruleStanding": "in_force"
+    },
+    {
+      "id": "A-2",
+      "packagingId": "ACME-PKG-002",
+      "ruleId": "OPENPPWR-DEMO-001",
+      "ruleVersion": "1.0.0",
+      "outcome": "NOT_APPLICABLE",
+      "explanation": {
+        "trace": []
+      },
+      "evidenceIds": [],
+      "evaluatedAt": "2026-11-30T08:01:00.000Z",
+      "ruleStanding": "in_force"
+    },
+    {
+      "id": "A-0",
+      "packagingId": "ACME-PKG-001",
+      "ruleId": "OPENPPWR-DEMO-000",
+      "ruleVersion": "0.9.0",
+      "outcome": "PASS",
+      "explanation": {
+        "trace": []
+      },
+      "evidenceIds": [],
+      "evaluatedAt": "2026-10-01T08:00:00.000Z",
+      "ruleStanding": "historical"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ACME-EVD-001",
+      "requirementId": "REQ-1",
+      "supplierId": "ACME-SUP-001",
+      "evidenceType": "declaration",
+      "version": 1,
+      "filename": "acme-declaration.txt",
+      "mimeType": "text/plain",
+      "sizeBytes": 34,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scanStatus": "clean",
+      "reviewStatus": "accepted"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G-1",
+      "packaging_id": "ACME-PKG-002",
+      "rule_id": "OPENPPWR-DEMO-001",
+      "rule_version": "1.0.0",
+      "status": "remediated",
+      "remediation_notes": "Declaration received",
+      "history": [],
+      "ruleStanding": "in_force"
+    }
+  ],
+  "auditVerification": {
+    "valid": true,
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "rulesInForce": [
+    {
+      "ruleId": "OPENPPWR-DEMO-001",
+      "version": "1.0.0"
+    }
+  ],
+  "historicalRuleWarnings": [
+    {
+      "ruleId": "OPENPPWR-DEMO-000",
+      "version": "0.9.0",
+      "message": "Rule OPENPPWR-DEMO-000 0.9.0 is no longer in force (replaced)."
+    }
+  ]
+}

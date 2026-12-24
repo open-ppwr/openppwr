@@ -107,7 +107,7 @@ async function reset({ disclaimer, demoTenantId } = {}) {
   const server = createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/v1/demo/reset`, {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/v2/demo/reset`, {
       method: 'POST', headers: { authorization: `Bearer ${PRESENTED}` },
     });
     const text = await response.text();

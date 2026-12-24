@@ -8,29 +8,41 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { startHarness } from './bulk-harness.mjs';
+import { startRunHarness } from './assessment-runs-harness.mjs';
+import { freezeReview, runAssessment } from './v2-client.mjs';
 
 // What is deliberately not tracked: results and records of the process itself, not data an assessment reads.
 const NOT_INPUTS = ['assessment_input_changes', 'assessment_results', 'assessments', 'audit_events', 'auth_sessions', 'bulk_import_runs', 'demo_users', 'deployment_metadata',
   'dossier_artifacts', 'evidence_requirements', 'gaps', 'identities', 'import_row_results', 'import_runs', 'master_data_import_runs', 'review_snapshots',
-  'rule_bootstrap_retirements', 'rule_packages', 'rule_versions', 'scan_jobs'];
+  'rule_bootstrap_retirements', 'rule_packages', 'rule_versions', 'scan_jobs',
+  // Waves 1 to 3 of 2.0.0: the run tables record work in progress, the survey tables hold what a supplier states. None of them is an input of a rule.
+  'assessment_run_chunks', 'assessment_runs', 'review_freeze_runs', 'survey_answers', 'survey_questions', 'survey_request_subjects', 'survey_requests', 'survey_rounds', 'survey_templates',
+  // Migration 118: what a review froze, written by the trigger of review_snapshots and read by the dossier and the list of reviews. No rule reads it.
+  'review_snapshot_basis'];
 
 let h;
+let assessor;
 const json = { 'content-type': 'application/json' };
 before(async () => {
   delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
-  h = await startHarness('api-input-tracking');
+  h = await startRunHarness('api-input-tracking', { fixtureRule: false });
+  assessor = h.assessor();
   // One rule that needs only the declared recycled content, so a clean catalogue freezes.
   const demo = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'demonstration-rule-package.json'), 'utf8'));
   const rule = { ...demo.rules[0], ruleId: 'T-RECYCLED-MIN', requiredInputs: ['recycledContentPct'], requiredEvidence: [], applicability: { countries: [], packagingTypes: ['sales'] },
     checks: [{ id: 'minimum', input: 'recycledContentPct', operator: 'gte', value: 30, explanationKey: 'assessment.recycled_content.minimum' }], explanationKeys: ['assessment.recycled_content.minimum'] };
-  const loaded = await h.json('/v1/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'input-tracking', rules: [rule] }, headers: json });
+  const loaded = await h.json('/v2/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'input-tracking', rules: [rule] }, headers: json });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
+  // The rule of this file (format 1) reads the legacy columns of the packaging record, which a file of version 2 does not write: the 1.x figures
+  // (a sales packaging with 40 % recycled content) are set on them, as a database upgraded from 1.4.0 carries them.
+  await h.admin("UPDATE packaging SET recycled_content_pct = 40, packaging_type = 'sales' WHERE tenant_id = $1", [h.tenantId]);
 });
 after(async () => { await h?.stop(); });
 
-const run = async () => { const result = await h.json('/v1/assessments/run', { method: 'POST', body: {}, headers: json }); assert.equal(result.status, 201, JSON.stringify(result.body)); return result.body; };
-const freeze = () => h.json('/v1/review-snapshots', { method: 'POST', body: { locale: 'en' }, headers: json });
+// Version 2: a run is a job the assessor executes (`runAssessment`), a freeze is a job too (`freezeReview`); a refusal is the job's refusal with
+// the readiness report parsed into `body.readiness`.
+const run = async () => { const result = await runAssessment(h.client, assessor); assert.equal(result.status, 201, JSON.stringify(result.body)); return result.body; };
+const freeze = () => freezeReview(h.client, assessor, { locale: 'en' });
 const sql = (text, values = []) => h.admin(text, values);
 
 async function freshRun() {
@@ -42,7 +54,7 @@ async function refused(label, expectedPackaging) {
   assert.equal(result.status, 409, `${label}: the freeze must refuse (${JSON.stringify(result.body).slice(0, 200)})`);
   assert.equal(result.body.error.code, 'READY_FOR_REVIEW_STALE', label);
   assert.match(result.body.error.message, /(run|Run) the assessment again|ocen|Bewertung/u);
-  assert.ok(expectedPackaging.every((id) => result.body.error.readiness.staleAssessments.items.some((item) => item.packagingId === id)), `${label}: names ${expectedPackaging}`);
+  assert.ok(expectedPackaging.every((id) => result.body.readiness.staleAssessments.items.some((item) => item.packagingId === id)), `${label}: names ${expectedPackaging}`);
   const rerun = await run();
   assert.equal(rerun.outcomes.PASS, 3);
 }
@@ -60,7 +72,7 @@ test('a declared recycled content that changed after the assessment: the freeze 
   const result = await freeze();
   assert.equal(result.status, 409);
   assert.equal(result.body.error.code, 'READY_FOR_REVIEW_STALE');
-  assert.deepEqual(result.body.error.readiness.staleAssessments.items.map((item) => item.packagingId), ['PKG-A'], 'only the changed packaging is named');
+  assert.deepEqual(result.body.readiness.staleAssessments.items.map((item) => item.packagingId), ['PKG-A'], 'only the changed packaging is named');
   // After the re-run the 1 % is what it is: a FAIL with a gap, not a stale PASS.
   const rerun = await run();
   assert.equal(rerun.outcomes.FAIL, 1);
@@ -120,7 +132,7 @@ test('every tenant table is either tracked by the trigger or named as not an inp
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
      WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY 1`)).rows.map((row) => row.relname);
   const tracked = (await sql(`SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'track_assessment_input_change' AND NOT t.tgisinternal ORDER BY 1`)).rows.map((row) => row.relname);
-  assert.deepEqual(tenantTables.filter((name) => !tracked.includes(name)), NOT_INPUTS.filter((name) => tenantTables.includes(name)), 'a tenant table that is neither tracked nor named as not an input');
+  assert.deepEqual(tenantTables.filter((name) => !tracked.includes(name)).sort(), NOT_INPUTS.filter((name) => tenantTables.includes(name)).sort(), 'a tenant table that is neither tracked nor named as not an input');
   // Negative control: a table added without the trigger is reported.
   await sql('CREATE TABLE zz_new_register (tenant_id uuid NOT NULL REFERENCES tenants(id), note text)');
   try {

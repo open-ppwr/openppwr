@@ -22,9 +22,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { createPool, migrate, withTenantTransaction } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -59,7 +60,7 @@ before(async () => {
   const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -67,12 +68,12 @@ before(async () => {
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
   tenantId = created.body.tenantId;
-  const imported = await jsonRequest('/v1/imports', {
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'reset-boundary' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
-  assert.equal(imported.response.status, 201);
+  assert.equal(imported.response.status, 200);
   assert.ok(await packagingCount() > 0, 'the catalogue must be populated, or a reset proves nothing');
 });
 
@@ -150,7 +151,7 @@ test('the approved path resets the demonstration tenant and leaves the audit cha
   const before = Number((await database.admin.query('SELECT count(*)::int AS c FROM packaging WHERE tenant_id=$1', [tenantId])).rows[0].c);
   assert.ok(before > 0, 'the fixture must have data, or the reset proves nothing');
 
-  const response = await fetch(`${baseUrl}/v1/demo/reset`, {
+  const response = await fetch(`${baseUrl}/v2/demo/reset`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.tenant_admin.token}` },
   });

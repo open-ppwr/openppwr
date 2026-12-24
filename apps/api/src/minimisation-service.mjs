@@ -104,9 +104,9 @@ export async function loadMinimisationResult(client, tenantId, packagingId, { at
 export function registerMinimisationRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requirePkgId, withTenantTransaction } = deps;
   const scopeOf = (request) => requirePkgId(request.params.id);
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/minimisation-assessments', register: minimisationAssessments, scopeOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/minimisation-criteria', register: minimisationCriteria, scopeOf });
-  app.get('/v1/packaging/:id/minimisation', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/minimisation-assessments', register: minimisationAssessments, scopeOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/minimisation-criteria', register: minimisationCriteria, scopeOf });
+  app.get('/v2/packaging/:id/minimisation', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const packagingId = requirePkgId(request.params.id);
     const at = readAssessmentDate(request.query);

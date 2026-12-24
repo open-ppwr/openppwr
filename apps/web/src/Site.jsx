@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { SiteCredit } from './SiteCredit.jsx';
 import { EDITION_STATUS } from './edition-status.js';
 import { LEGAL_ROUTES, processSteps, scopeHeading, SITE_ROUTES, siteCommon, siteLocale, sitePage } from './site-content.js';
 import { LEGAL_LAST_UPDATED, PRIVATE_ROUTES, sectionsFor } from './site-sections.js';
@@ -73,7 +74,7 @@ export function Site({locale='en',route='home'}){
         {downloads&&<SampleDownloads locale={lang}/>}
       </>}
     </main>
-    <footer className="site-footer"><div><strong>{common('brand')}</strong><p>{common('assurance')}</p><p>{common('fiction')}</p>{build&&<p className="build-stamp" data-testid="build-stamp">{editionLabel(build,common('edition'))} · {buildLabel(build,lang)}</p>}</div><nav>{[...SITE_ROUTES.filter((item)=>!navPrimary.includes(item)),...LEGAL_ROUTES].filter((item)=>!PRIVATE_ROUTES.includes(item)).map((item)=><a key={item} href={href(item)}>{label(item)}</a>)}</nav></footer>
+    <footer className="site-footer"><div><strong>{common('brand')}</strong><p>{common('assurance')}</p><p>{common('fiction')}</p>{build&&<p className="build-stamp" data-testid="build-stamp">{editionLabel(build,common('edition'))} · {buildLabel(build,lang)}</p>}<SiteCredit/></div><nav>{[...SITE_ROUTES.filter((item)=>!navPrimary.includes(item)),...LEGAL_ROUTES].filter((item)=>!PRIVATE_ROUTES.includes(item)).map((item)=><a key={item} href={href(item)}>{label(item)}</a>)}</nav></footer>
   </div>;
 }
 

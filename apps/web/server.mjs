@@ -7,7 +7,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {notAClientRoute} from './src/client-routes.js';
 import { buildSecurityHeaders, WEB_CSP } from '@openppwr/security';
-import { canonicalHostRedirect, injectRuntimeConfig, isApiOnlyPath, legacyRedirect, marketingRedirect, parseHostMap, requestHostname, resolveSurface, runtimeConfig } from './src/surfaces.mjs';
+import { canonicalHostRedirect, injectRuntimeConfig, isApiOnlyPath, isApiPath, legacyRedirect, marketingRedirect, parseHostMap, requestHostname, resolveSurface, runtimeConfig } from './src/surfaces.mjs';
 
 const host=process.env.OPENPPWR_WEB_HOST||'0.0.0.0';
 const port=Number(process.env.OPENPPWR_WEB_PORT||8080);
@@ -144,7 +144,7 @@ async function serve(request,response){
   // Document requests only. The API has its own host and its own origin allowlist, and an alias must not
   // become a second API origin; and a `301` is an instruction to repeat the request, which is safe to give
   // only for a method that may be repeated. Everything else falls through to the refusal below.
-  if(surface===null&&['GET','HEAD'].includes(request.method)&&!url.pathname.startsWith('/v1/')){
+  if(surface===null&&['GET','HEAD'].includes(request.method)&&!isApiPath(url.pathname)){
     const canonicalHost=canonicalHostRedirect(hostMap,hostname);
     // The path is attacker-supplied, and it is being pasted after an authority. Leading slashes are
     // stripped so that whatever it contains, the location has exactly one authority and it is the
@@ -163,7 +163,7 @@ async function serve(request,response){
   }
   // The API's liveness and readiness are proxied, and were not.
   //
-  // Only `/v1/` paths reached the proxy, so `/health/live` and `/health/ready` fell through to static
+  // Only the versioned API paths reached the proxy, so `/health/live` and `/health/ready` fell through to static
   // file serving and answered 404 on every deployment -- while the release and upgrade notes tell an
   // operator to point a load balancer at exactly those paths. Found on a live multi-host deployment, by
   // a verification script, not by any test: the container healthcheck asks the API container directly
@@ -178,15 +178,15 @@ async function serve(request,response){
   // `/health` is deliberately not here. It is answered above by this tier about itself, and a probe
   // asking the web server whether the web server is alive should not start depending on the API.
   if(url.pathname==='/health/live'||url.pathname==='/health/ready'){proxy(request,response);return;}
-  if(url.pathname.startsWith('/v1/')){
+  if(isApiPath(url.pathname)){
     // The API is reachable through its own host, and through the application and demonstration hosts
     // because their pages call it same-origin. It is not reachable through the documentation, status
     // or community surfaces, which have no reason to hold a credential.
     //
-    // `/v1/version` is the exception, on every surface. It is unauthenticated build metadata, and the
+    // `/v2/version` is the exception, on every surface. It is unauthenticated build metadata, and the
     // status page exists precisely to report it — refusing it there would mean the status surface
     // could not state which build is running, which is its entire purpose.
-    if(hostMap&&url.pathname!=='/v1/version'&&!['api','app','demo','marketing'].includes(surface)){
+    if(hostMap&&url.pathname!=='/v2/version'&&!['api','app','demo','marketing'].includes(surface)){
       response.writeHead(404,withSecurityHeaders({'content-type':'application/json'}));
       response.end('{"error":{"code":"RESOURCE_NOT_FOUND"}}');
       return;

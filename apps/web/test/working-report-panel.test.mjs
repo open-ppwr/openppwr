@@ -54,9 +54,12 @@ test('the results screen carries the button when the handler is given', () => {
   assert.doesNotMatch(renderToStaticMarkup(createElement(ResultsPanel, props)), /working-report/u);
 });
 
-test('the request body: filters become lists, an empty filter is none, an unknown format falls back to pdf', () => {
-  assert.deepEqual(logic.workingReportRequest({ format: 'csv', locale: 'pl', packagingId: ' P-1 ', ruleId: '' }), { format: 'csv', locale: 'pl', packagingIds: ['P-1'] });
-  assert.deepEqual(logic.workingReportRequest({ format: 'xml', locale: 'en', ruleId: 'R-1' }), { format: 'pdf', locale: 'en', ruleIds: ['R-1'] });
+test('the request body: filters become lists, an empty filter is none; the format is the route and an unknown one falls back to pdf', () => {
+  assert.deepEqual(logic.workingReportRequest({ locale: 'pl', packagingId: ' P-1 ', ruleId: '' }), { locale: 'pl', packagingIds: ['P-1'] });
+  assert.equal(logic.workingReportPath('csv'), '/v2/working-reports.csv');
+  assert.equal(logic.workingReportPath('json'), '/v2/working-reports.json');
+  assert.equal(logic.workingReportPath('xml'), '/v2/working-reports.pdf');
+  assert.deepEqual(logic.workingReportRequest({ locale: 'en', ruleId: 'R-1' }), { locale: 'en', ruleIds: ['R-1'] });
   assert.equal(logic.workingReportFiltered({ packagingId: '', ruleId: ' ' }), false);
   assert.equal(logic.workingReportFiltered({ packagingId: 'P' }), true);
   assert.equal(logic.workingReportFileName('attachment; filename="working-report-2026-12-22-INCOMPLETE.pdf"', 'pdf'), 'working-report-2026-12-22-INCOMPLETE.pdf');

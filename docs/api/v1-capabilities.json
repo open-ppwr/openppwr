@@ -1,0 +1,63 @@
+{
+  "note": "What each /v1 route offers beyond one JSON answer: query parameters, body fields, request media types, request headers and answer formats. A route the replacements table calls `same` must offer all of it in /v2, either on its own entry or on a format variant (the path of the variant ends in .txt, .pdf, .csv or .json). Written from the handlers; `scripts/validation/api-capabilities-gate.mjs` reads it.",
+  "routes": [
+    {
+      "route": "GET /v1/packaging/:id/technical-documentation",
+      "query": ["version", "locale"],
+      "formats": [
+        { "contentType": "application/json", "selectedBy": "format=json (default)" },
+        { "contentType": "text/plain", "selectedBy": "format=text" },
+        { "contentType": "application/pdf", "selectedBy": "format=pdf" }
+      ]
+    },
+    {
+      "route": "GET /v1/packaging/:id/declaration-of-conformity",
+      "query": ["version", "locale"],
+      "formats": [
+        { "contentType": "application/json", "selectedBy": "format=json (default)" },
+        { "contentType": "text/plain", "selectedBy": "format=text" },
+        { "contentType": "application/pdf", "selectedBy": "format=pdf" }
+      ]
+    },
+    {
+      "route": "GET /v1/epr/annual-statement",
+      "query": ["year", "countryCode", "producerOperatorId"],
+      "formats": [
+        { "contentType": "application/json", "selectedBy": "format=json (default)" },
+        { "contentType": "text/csv", "selectedBy": "format=csv" }
+      ]
+    },
+    {
+      "route": "GET /v1/suppliers/:supplierId/evidence-requests",
+      "query": ["lang"],
+      "formats": [
+        { "contentType": "application/json", "selectedBy": "format=json (default)" },
+        { "contentType": "text/csv", "selectedBy": "format=csv" },
+        { "contentType": "text/plain", "selectedBy": "format=text" }
+      ]
+    },
+    {
+      "route": "POST /v1/working-reports",
+      "bodyFields": ["locale", "packagingIds", "ruleIds", "subjectKinds", "country"],
+      "headers": ["accept-language"],
+      "formats": [
+        { "contentType": "application/pdf", "selectedBy": "body format=pdf (default)" },
+        { "contentType": "application/json", "selectedBy": "body format=json" },
+        { "contentType": "text/csv", "selectedBy": "body format=csv" }
+      ]
+    },
+    { "route": "POST /v1/evidence", "requestContentTypes": ["multipart/form-data"] },
+    { "route": "POST /v1/economic-operators/:id/documents", "requestContentTypes": ["multipart/form-data"] },
+    { "route": "POST /v1/bootstrap", "headers": ["x-openppwr-bootstrap-token"] },
+    { "route": "POST /v1/market-quantities/import", "requestContentTypes": ["text/csv"] },
+    { "route": "POST /v1/economic-operators/:id/beverage-sales/import", "query": ["dryRun"], "requestContentTypes": ["text/csv"], "headers": ["accept-language"] },
+    { "route": "POST /v1/imports", "v2": "POST /v2/imports", "query": ["dryRun"], "queryAs": { "dryRun": "mode" }, "requestContentTypes": ["text/csv", "application/json"], "headers": ["idempotency-key", "accept-language"], "responseFields": ["preview", "preview.differences", "preview.differencesTotal", "preview.differencesTruncated"], "importKinds": [{ "kind": "master-data", "contentTypes": ["text/csv", "application/json"] }] },
+    { "route": "POST /v1/master-data/imports", "v2": "POST /v2/imports", "query": ["dryRun"], "queryAs": { "dryRun": "mode" }, "requestContentTypes": ["application/json"], "headers": ["idempotency-key"], "responseFields": ["preview", "preview.differences", "preview.differencesTotal", "preview.differencesTruncated"], "importKinds": [{ "kind": "master-data", "contentTypes": ["application/json"] }] },
+    { "route": "GET /v1/assessments", "v2": "GET /v2/assessments", "query": ["packagingId", "ruleId", "outcome", "current"], "headers": ["accept-language"], "responseFields": ["items.explanationJson", "items.daysSinceIdentified", "items.missingInputs", "items.messages"] },
+    { "route": "GET /v1/gaps", "v2": "GET /v2/gaps", "query": ["packagingId", "ruleId", "status"], "headers": ["accept-language"], "responseFields": ["items.explanationJson", "items.daysSinceIdentified", "items.missingInputs", "items.messages", "items.historyJson"] },
+    { "route": "GET /v1/catalog/:resource", "query": ["limit"], "responseFields": ["items.legacy", "items.markets", "items.packaging_type", "items.country", "items.recycled_content_pct"] },
+    { "route": "GET /v1/bulk/exports/:resource", "v2": "GET /v2/exports/:kind", "query": ["format", "limit", "offset", "supplierId"] },
+    { "route": "POST /v1/bulk/registers/:key/import", "v2": "POST /v2/imports", "query": ["dryRun"], "queryAs": { "dryRun": "mode" }, "requestContentTypes": ["text/csv"], "headers": ["idempotency-key"], "responseFields": ["preview"], "importKinds": [{ "kind": "register:packaging-operators", "contentTypes": ["text/csv"] }, { "kind": "register:packaging-identification", "contentTypes": ["text/csv"] }, { "kind": "register:operator-verifications", "contentTypes": ["text/csv"] }, { "kind": "register:chain-of-custody", "contentTypes": ["text/csv"] }, { "kind": "register:packaging-markets", "contentTypes": ["text/csv"] }, { "kind": "register:art91-formats", "contentTypes": ["text/csv"] }, { "kind": "register:industrial-compostability", "contentTypes": ["text/csv"] }, { "kind": "register:home-composting", "contentTypes": ["text/csv"] }, { "kind": "register:home-composting-requirements", "contentTypes": ["text/csv"] }, { "kind": "register:plant-production", "contentTypes": ["text/csv"] }, { "kind": "register:transport-annual-units", "contentTypes": ["text/csv"] }] },
+    { "route": "GET /v1/scan-jobs", "query": ["requiresAttention"] }
+  ]
+}

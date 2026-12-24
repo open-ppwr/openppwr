@@ -11,12 +11,26 @@ export const RULE_PACKAGE_DOWNLOAD = Object.freeze({
   filename: 'ppwr-k1-rule-package.json',
 });
 
-export const DEMONSTRATION_PACKAGE_DOWNLOAD = Object.freeze({
-  href: '/rule-packages/demonstration-rule-package.json',
-  filename: 'demonstration-rule-package.json',
+// The same K1 rules in format 2 (rules per packaging, per packaging on a market, per operator and per plant in a year).
+export const RULE_PACKAGE_2_DOWNLOAD = Object.freeze({
+  href: '/rule-packages/ppwr-k1-rule-package-2.json',
+  filename: 'ppwr-k1-rule-package-2.json',
 });
 
-// What `POST /v1/rule-packages` accepts (`express.json({ limit: '2mb' })`). A larger file is refused here with a
+// The demonstration packages are in format 2: they read the packaging level, the reusable flag and the recycled share worked out from the bill of
+// materials, which is what a file of version 2 states. (The package of format 1 stays in the repository for an installation upgraded from 1.4.0.)
+export const DEMONSTRATION_PACKAGE_DOWNLOAD = Object.freeze({
+  href: '/rule-packages/demonstration-rule-package-2.json',
+  filename: 'demonstration-rule-package-2.json',
+});
+
+// The one rule of the guided demonstration (20 / 1 / 1 / 10, then 22 / 0 / 0 / 10).
+export const GUIDE_RULE_DOWNLOAD = Object.freeze({
+  href: '/rule-packages/demonstration-guide-rule-package.json',
+  filename: 'demonstration-guide-rule-package.json',
+});
+
+// What `POST /v2/rule-packages` accepts (`express.json({ limit: '2mb' })`). A larger file is refused here with a
 // sentence instead of by the server with a status code.
 export const RULE_PACKAGE_MAX_BYTES = 2 * 1024 * 1024;
 

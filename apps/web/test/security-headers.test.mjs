@@ -41,15 +41,15 @@ test('static SPA responses carry the full web security header set', async () => 
   assert.ok(response.headers.get('permissions-policy'));
 });
 
-test('proxied /v1 responses also carry the security header set on top of the upstream body', async () => {
-  const response = await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, { headers: { authorization: 'Bearer synthetic' } });
+test('proxied /v2 responses also carry the security header set on top of the upstream body', async () => {
+  const response = await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, { headers: { authorization: 'Bearer synthetic' } });
   assert.deepEqual(await response.json(), { ok: true });
   assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
 });
 
 test('client-supplied X-Forwarded-For / CF-Connecting-IP are stripped, not trusted, before reaching the API', async () => {
-  await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, {
+  await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, {
     headers: { authorization: 'Bearer synthetic', 'x-forwarded-for': '9.9.9.9', 'cf-connecting-ip': '9.9.9.9' },
   });
   assert.notEqual(lastApiHeaders['x-forwarded-for'], '9.9.9.9');
@@ -63,7 +63,7 @@ test('client-supplied X-Forwarded-For / CF-Connecting-IP are stripped, not trust
 // workbench makes, including sign-in. It stayed hidden because the API's built-in allowlist names this
 // project's own hostnames, so the reference deployment never reached the same-origin branch.
 test('the scheme the operator proxy reports is forwarded to the API, not replaced with a guess', async () => {
-  await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, {
+  await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, {
     headers: { authorization: 'Bearer synthetic', 'x-forwarded-proto': 'https' },
   });
   assert.equal(
@@ -74,12 +74,12 @@ test('the scheme the operator proxy reports is forwarded to the API, not replace
 });
 
 test('a forwarded scheme list is reduced to the originating hop, and a junk value never reaches the API', async () => {
-  await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, {
+  await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, {
     headers: { authorization: 'Bearer synthetic', 'x-forwarded-proto': 'https, http' },
   });
   assert.equal(lastApiHeaders['x-forwarded-proto'], 'https', 'the client-facing hop is the first entry');
 
-  await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, {
+  await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, {
     headers: { authorization: 'Bearer synthetic', 'x-forwarded-proto': 'javascript:alert(1)' },
   });
   assert.equal(
@@ -90,7 +90,7 @@ test('a forwarded scheme list is reduced to the originating hop, and a junk valu
 });
 
 test('with no proxy in front, the connection decides the scheme', async () => {
-  await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`, { headers: { authorization: 'Bearer synthetic' } });
+  await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`, { headers: { authorization: 'Bearer synthetic' } });
   assert.equal(lastApiHeaders['x-forwarded-proto'], 'http', 'a plain HTTP connection direct to the container is http, and saying so is correct');
 });
 

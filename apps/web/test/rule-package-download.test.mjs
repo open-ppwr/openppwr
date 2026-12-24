@@ -9,9 +9,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { exportRulePackage, SOURCE } from '../scripts/export-rule-package.mjs';
+import { exportRulePackage, SOURCE, SOURCE_2, TARGET_2 } from '../scripts/export-rule-package.mjs';
 
-const { readRulePackageFile, RULE_PACKAGE_DOWNLOAD, RULE_PACKAGE_MAX_BYTES } = await import('../src/rule-package-download.js');
+const { readRulePackageFile, RULE_PACKAGE_DOWNLOAD, RULE_PACKAGE_2_DOWNLOAD, RULE_PACKAGE_MAX_BYTES } = await import('../src/rule-package-download.js');
 const { translate, SUPPORTED_LOCALES } = await import('../src/i18n.js');
 
 test('the generated copy equals the single source byte for byte', async () => {
@@ -22,6 +22,21 @@ test('the generated copy equals the single source byte for byte', async () => {
     assert.equal(result.copied, true);
     assert.deepEqual(await readFile(target), await readFile(SOURCE));
     assert.equal(RULE_PACKAGE_DOWNLOAD.href, '/rule-packages/ppwr-k1-rule-package.json');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('the package of format 2 is generated from its single source, byte for byte, and is a different file from the package of format 1', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'openppwr-rulepack-'));
+  try {
+    const target = join(dir, 'rule-packages', 'ppwr-k1-rule-package-2.json');
+    const result = await exportRulePackage({ source: SOURCE_2, target });
+    assert.equal(result.copied, true);
+    assert.deepEqual(await readFile(target), await readFile(SOURCE_2));
+    assert.equal(JSON.parse(await readFile(target, 'utf8')).schemaVersion, 'rule-package-2');
+    assert.equal(JSON.parse(await readFile(SOURCE, 'utf8')).schemaVersion, 'rule-package-1');
+    assert.match(TARGET_2, /rule-packages[\\/]ppwr-k1-rule-package-2\.json$/u);
+    // control: the copy of one package is not the other
+    assert.notDeepEqual(await readFile(target), await readFile(SOURCE));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -55,4 +70,16 @@ test('the draft status and the no-guarantee caveat are stated in all three langu
     assert.match(text, locale === 'en' ? /draft/iu : locale === 'pl' ? /robocz/iu : /Entwurf/u);
     assert.match(text, locale === 'en' ? /not a guarantee/u : locale === 'pl' ? /nie gwarancja/u : /keine Konformitätsgarantie/u);
   }
+});
+
+test('the screen offers the package of format 2 next to the package of format 1, with a text in each language that says how it differs', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.equal(RULE_PACKAGE_2_DOWNLOAD.href, '/rule-packages/ppwr-k1-rule-package-2.json');
+  assert.notEqual(RULE_PACKAGE_2_DOWNLOAD.href, RULE_PACKAGE_DOWNLOAD.href);
+  assert.match(app, /data-testid="rule-pack-2-download" href=\{RULE_PACKAGE_2_DOWNLOAD\.href\}/);
+  const copy = await readFile(new URL('../src/results-copy.js', import.meta.url), 'utf8');
+  for (const key of ['rulePack2Download', 'rulePack2DownloadHelp']) assert.equal(copy.split(key + ':').length - 1, 3, key + ' in EN, PL and DE');
+  const withoutLink = app.replace(/.*rule-pack-2-download.*\n/, '');
+  assert.doesNotMatch(withoutLink, /rule-pack-2-download/);
 });

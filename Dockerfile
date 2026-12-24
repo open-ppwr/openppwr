@@ -27,8 +27,14 @@ COPY scripts/acme ./scripts/acme
 # docs/examples). It must be in the build context before the build, and a missing file must stop the build rather
 # than ship a download link that answers 404.
 COPY docs/examples/ppwr-k1-rule-package.json ./docs/examples/ppwr-k1-rule-package.json
+# The package of format 2 (every rule states its subject) is offered beside it, under the same rule.
+COPY docs/examples/ppwr-k1-rule-package-2.json ./docs/examples/ppwr-k1-rule-package-2.json
 # The demonstration package is offered beside it, under the same rule.
 COPY docs/examples/demonstration-rule-package.json ./docs/examples/demonstration-rule-package.json
+# The demonstration package of format 2 and the rule of the guided demonstration are offered the same way (apps/web/scripts/export-rule-package.mjs requires both;
+# `openppwr-installer bootstrap-acme` fetches the guide rule from the web service on 2.0.0). Missing here, the build stops at the web workspace.
+COPY docs/examples/demonstration-rule-package-2.json ./docs/examples/demonstration-rule-package-2.json
+COPY docs/examples/demonstration-guide-rule-package.json ./docs/examples/demonstration-guide-rule-package.json
 ENV OPENPPWR_REQUIRE_RULE_PACKAGE=1
 RUN npm run build
 RUN npm prune --omit=dev
@@ -67,7 +73,7 @@ COPY --from=nodejs /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
 COPY --from=nodejs /usr/lib/libstdc++.so.6 /usr/lib/libstdc++.so.6
 COPY --from=nodejs /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s.so.1
 COPY --from=nodejs /usr/local/bin/node /nodejs/bin/node
-ARG OPENPPWR_VERSION=1.4.0
+ARG OPENPPWR_VERSION=2.0.0
 ARG OPENPPWR_REVISION=unknown
 ARG OPENPPWR_BUILD_TIMESTAMP=unknown
 ARG OPENPPWR_RELEASE_CHANNEL=private-release-candidate
@@ -76,6 +82,8 @@ LABEL org.opencontainers.image.source="https://github.com/open-ppwr/openppwr" \
       org.opencontainers.image.title="OpenPPWR" \
       org.opencontainers.image.description="Open-source packaging compliance platform for Europe" \
       org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Attentus sp. z o.o." \
+      org.opencontainers.image.authors="Attentus sp. z o.o." \
       org.opencontainers.image.version="$OPENPPWR_VERSION" \
       org.opencontainers.image.revision="$OPENPPWR_REVISION" \
       org.opencontainers.image.created="$OPENPPWR_BUILD_TIMESTAMP"

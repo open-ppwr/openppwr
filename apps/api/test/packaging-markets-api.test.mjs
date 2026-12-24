@@ -13,7 +13,6 @@ import { errorMessage, errorMessageTemplate } from '../src/error-messages.mjs';
 import {
   MARKET_ROLES,
   parsePackagingMarket,
-  rejectPackagingMarketRewrite,
 } from '../src/packaging-markets-service.mjs';
 
 // The clock is injected everywhere: 2026-12-21 12:00 UTC.
@@ -106,17 +105,10 @@ test('a body that is not an object is refused', () => {
   }
 });
 
-test('a rewrite is refused with its own code and 405, not left to answer 404', () => {
-  const refusal = rejectPackagingMarketRewrite();
-  assert.ok(refusal instanceof Error, 'the function returns the error; the route throws it');
-  assert.equal(refusal.code, 'PACKAGING_MARKET_RECORD_IMMUTABLE');
-  assert.equal(refusal.status, 405);
-});
-
 test('every code the service raises has three different texts in EN, PL and DE', async () => {
   const source = await readFile(new URL('../src/packaging-markets-service.mjs', import.meta.url), 'utf8');
   const codes = [...new Set([...source.matchAll(/'(PACKAGING_MARKET_[A-Z_]+)'/gu)].map((match) => match[1]))];
-  assert.equal(codes.length, 12, `expected 12 codes, found ${codes.join(', ')}`);
+  assert.equal(codes.length, 11, `expected 11 codes, found ${codes.join(', ')}`);
   for (const code of codes) {
     const texts = LOCALES.map((locale) => errorMessageTemplate(locale, code));
     for (const [index, text] of texts.entries()) assert.equal(typeof text, 'string', `${code} has no ${LOCALES[index]} text`);

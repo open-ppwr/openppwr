@@ -1,7 +1,7 @@
 // The role and capability matrix, rendered from the server's own permission registry.
 //
 // A matrix maintained as page copy is a second source of truth that drifts from the code silently.
-// This fetches `/v1/permissions`, which returns the object `isAllowed` consults, so the page cannot
+// This fetches `/v2/permissions`, which returns the object `isAllowed` consults, so the page cannot
 // claim a capability the server does not grant. `scripts/validation/permission-matrix-gate.mjs`
 // fails the build if a permission exists in the registry that this file has no label for, which is
 // what stops the drift running the other way.
@@ -15,9 +15,9 @@ const labels = {
     heading: 'Roles and permissions',
     intro: 'Read from the running deployment, not from this page. Every cell below reflects what the server grants; the interface hides actions a role cannot perform, but the server refuses them regardless.',
     capability: 'Capability', granted: 'granted', notGranted: 'not granted',
-    source: 'Source: /v1/permissions on this deployment',
+    source: 'Source: /v2/permissions on this deployment',
     unavailable: 'The permission registry could not be read from this deployment.',
-    groups: { catalogue: 'Packaging, materials and BOM', evidence: 'Supplier evidence', assessment: 'Assessment and gaps', review: 'Review and dossier', audit: 'Audit', operations: 'Scanning operations', internal: 'Internal processing' },
+    groups: { catalogue: 'Packaging, materials and BOM', evidence: 'Supplier evidence', assessment: 'Assessment and gaps', review: 'Review and dossier', surveys: 'Supplier surveys', audit: 'Audit', operations: 'Scanning operations', internal: 'Internal processing' },
     permissions: {
       read: 'View tenant records', 'read-own': 'View own supplier records only',
       'packaging:write': 'Import and edit packaging, materials and BOM',
@@ -27,6 +27,7 @@ const labels = {
       'review:freeze': 'Freeze a review', 'dossier:generate': 'Generate dossier',
       'dossier:download': 'Download dossier', 'audit:verify': 'Verify the audit chain',
       'scan:requeue': 'Requeue a scan job that reached its terminal state',
+      'survey:manage': 'Create templates and send survey requests', 'survey:review': 'Review the answers of a supplier survey', 'survey:answer': 'Answer a survey as the supplier',
       'rules:manage': 'Load a rule package and withdraw a rule version',
       'credential:rotate': "Replace another identity's bearer credential",
       'scan:process': 'Process scan jobs',
@@ -36,9 +37,9 @@ const labels = {
     heading: 'Role i uprawnienia',
     intro: 'Odczytane z działającego wdrożenia, nie z tej strony. Każda komórka odzwierciedla to, co przyznaje serwer; interfejs ukrywa działania niedostępne dla roli, ale serwer odmawia ich niezależnie od tego.',
     capability: 'Uprawnienie', granted: 'przyznane', notGranted: 'nieprzyznane',
-    source: 'Źródło: /v1/permissions tego wdrożenia',
+    source: 'Źródło: /v2/permissions tego wdrożenia',
     unavailable: 'Nie udało się odczytać rejestru uprawnień z tego wdrożenia.',
-    groups: { catalogue: 'Opakowania, materiały i BOM', evidence: 'Dowody dostawców', assessment: 'Ocena i luki', review: 'Przegląd i dokumentacja', audit: 'Audyt', operations: 'Operacje skanowania', internal: 'Przetwarzanie wewnętrzne' },
+    groups: { catalogue: 'Opakowania, materiały i BOM', evidence: 'Dowody dostawców', assessment: 'Ocena i luki', review: 'Przegląd i dokumentacja', surveys: 'Ankiety dla dostawców', audit: 'Audyt', operations: 'Operacje skanowania', internal: 'Przetwarzanie wewnętrzne' },
     permissions: {
       read: 'Podgląd rekordów tenanta', 'read-own': 'Podgląd wyłącznie własnych rekordów dostawcy',
       'packaging:write': 'Import i edycja opakowań, materiałów i BOM',
@@ -48,6 +49,7 @@ const labels = {
       'review:freeze': 'Zamrożenie przeglądu', 'dossier:generate': 'Wygenerowanie dokumentacji',
       'dossier:download': 'Pobranie dokumentacji', 'audit:verify': 'Weryfikacja łańcucha audytu',
       'scan:requeue': 'Ponowne zakolejkowanie zadania skanowania w stanie końcowym',
+      'survey:manage': 'Tworzenie szablonów i wysyłanie próśb o ankietę', 'survey:review': 'Przegląd odpowiedzi w ankiecie dostawcy', 'survey:answer': 'Odpowiadanie na ankietę jako dostawca',
       'rules:manage': 'Wczytanie pakietu reguł i wycofanie wersji reguły',
       'credential:rotate': 'Wymiana poświadczenia innej tożsamości',
       'scan:process': 'Obsługa zadań skanowania',
@@ -57,9 +59,9 @@ const labels = {
     heading: 'Rollen und Berechtigungen',
     intro: 'Aus dem laufenden Deployment gelesen, nicht aus dieser Seite. Jede Zelle zeigt, was der Server gewährt; die Oberfläche blendet Aktionen aus, die eine Rolle nicht ausführen kann, der Server verweigert sie ohnehin.',
     capability: 'Berechtigung', granted: 'gewährt', notGranted: 'nicht gewährt',
-    source: 'Quelle: /v1/permissions dieses Deployments',
+    source: 'Quelle: /v2/permissions dieses Deployments',
     unavailable: 'Die Berechtigungsregistrierung konnte nicht gelesen werden.',
-    groups: { catalogue: 'Verpackungen, Materialien und Stückliste', evidence: 'Lieferantennachweise', assessment: 'Bewertung und Lücken', review: 'Prüfung und Dossier', audit: 'Audit', operations: 'Scan-Betrieb', internal: 'Interne Verarbeitung' },
+    groups: { catalogue: 'Verpackungen, Materialien und Stückliste', evidence: 'Lieferantennachweise', assessment: 'Bewertung und Lücken', review: 'Prüfung und Dossier', surveys: 'Lieferantenumfragen', audit: 'Audit', operations: 'Scan-Betrieb', internal: 'Interne Verarbeitung' },
     permissions: {
       read: 'Mandantendatensätze ansehen', 'read-own': 'Nur eigene Lieferantendatensätze ansehen',
       'packaging:write': 'Verpackungen, Materialien und Stückliste importieren und bearbeiten',
@@ -69,6 +71,7 @@ const labels = {
       'review:freeze': 'Prüfung einfrieren', 'dossier:generate': 'Dossier erzeugen',
       'dossier:download': 'Dossier herunterladen', 'audit:verify': 'Audit-Kette verifizieren',
       'scan:requeue': 'Einen Scan-Job im Endzustand erneut einreihen',
+      'survey:manage': 'Vorlagen anlegen und Umfrageanfragen senden', 'survey:review': 'Antworten einer Lieferantenumfrage prüfen', 'survey:answer': 'Eine Umfrage als Lieferant beantworten',
       'rules:manage': 'Ein Regelpaket laden und eine Regelversion zurückziehen',
       'credential:rotate': 'Anmeldedaten einer anderen Identität ersetzen',
       'scan:process': 'Scan-Jobs verarbeiten',
@@ -83,7 +86,7 @@ const labels = {
 // untranslated string on a Polish or German screen. A second label table would be a second thing to
 // keep in step with the registry, and `permission-matrix-gate.mjs` polices exactly one — this one.
 //
-// Naming a permission discloses nothing: `/v1/permissions` is unauthenticated, and the table below
+// Naming a permission discloses nothing: `/v2/permissions` is unauthenticated, and the table below
 // renders the whole registry to a reader who has not signed in at all.
 export function permissionLabel(locale, permission) {
   const text = labels[locale] || labels.en;
@@ -94,7 +97,7 @@ export function usePermissionRegistry() {
   const [registry, setRegistry] = useState(null);
   useEffect(() => {
     let active = true;
-    fetch('/v1/permissions').then(async (response) => {
+    fetch('/v2/permissions').then(async (response) => {
       const text = await response.text();
       if (!response.ok) return null;
       try { return JSON.parse(text); } catch { return null; }

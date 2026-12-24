@@ -20,7 +20,7 @@ function zipNames(zip) {
   return names;
 }
 
-const snapshot = { id: 's1', locale: 'en', frozenAt: '2026-01-01T00:00:00.000Z', generatedAt: '2026-01-01T00:00:00.000Z', packaging: [], assessments: [], gaps: [], evidence: [], organization: { name: 'Fictional' } };
+const snapshot = { id: 's1', schemaVersion: '1.0.0', locale: 'en', frozenAt: '2026-01-01T00:00:00.000Z', generatedAt: '2026-01-01T00:00:00.000Z', packaging: [], assessments: [], gaps: [], evidence: [], organization: { name: 'Fictional' } };
 
 test('R2-11: the names in the ZIP are the names in the manifest, folders included', async () => {
   const built = await buildDossierArtifacts(snapshot, [{ name: 'e1-declaration.pdf', content: 'e' }], [{ name: 'annex/PKG-1/technical-documentation.json', content: '{}' }]);

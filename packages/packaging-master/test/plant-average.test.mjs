@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ART_7_2_APPLIES_FROM, RECYCLED_CONTENT_MINIMA, addMonths, computePlantYearAverage, computeRecycledContentActGate, derivePlantAverageInput, minimumPercent,
-} from '../src/plant-average.mjs';
+  ART_7_2_APPLIES_FROM, RECYCLED_CONTENT_MINIMA, addMonths, computePlantYearAverage, computeRecycledContentActGate, certainShortfall, derivePlantAverageInput, minimumPercent } from '../src/plant-average.mjs';
 
 test('Article 7(2): the four 2040 figures are those of the text, each with its line', () => {
   const table = RECYCLED_CONTENT_MINIMA.art_7_2;
@@ -87,7 +86,7 @@ test('a packaging with no established mass is NAMED with its reason and is never
     plantCode: 'P1', calendarYear: 2040, production: [make('A', 100), make('B', 100)],
     profiles: { A: profile(), B: profile({ plasticMassG: null, recycledPlasticMassG: null, massReason: 'recycled_share_not_stated' }) },
   });
-  assert.deepEqual(result.undetermined, [{ packagingId: 'B', reason: 'recycled_share_not_stated' }]);
+  assert.deepEqual(result.undetermined, [{ packagingId: 'B', reason: 'recycled_share_not_stated', weightedPlasticMassG: null, weightedRecycledMassG: null }]);
   assert.equal(result.complete, false);
   assert.equal(result.items[0].complete, false, 'no average of the plant is complete while one packaging is undetermined');
   // Control: counting B as zero would have produced 4 / 20 = 20 %, a figure that looks complete and is not.
@@ -136,4 +135,36 @@ test('the figure for a packaging: the lowest complete plant average; a recorded 
   assert.deepEqual(derivePlantAverageInput({ ...base, perPlant: [] }), { value: null, reason: 'no_plant_production_recorded' });
   assert.equal(derivePlantAverageInput({ ...base, perPlant: [plant('P1', '5', true)] }).reason, 'plant_average_not_established');
   assert.throws(() => derivePlantAverageInput({ ...base, thresholdPercent: undefined, perPlant: [] }), /thresholdPercent/u);
+});
+
+test('a shortfall is certain only when no completion of the data lifts it; an average above the minimum is never certain (review R20b-02)', () => {
+  const group = { plasticMassG: '10', recycledMassG: '2' }; // 20 %
+  const certain = (over) => certainShortfall({ minimum: 35, ...over }).certain;
+  assert.equal(certain({ groups: [group] }), true, 'complete: 20 % < 35 %');
+  assert.equal(certain({ groups: [group], unknowns: [{ weightedPlasticMassG: '10000000', weightedRecycledMassG: null }] }), false, 'a large packaging of unknown share could lift it');
+  assert.equal(certain({ groups: [group], unknowns: [{ weightedPlasticMassG: '1', weightedRecycledMassG: null }] }), true, 'a small one could not: (2 + 1) / 11 = 27 %');
+  assert.equal(certain({ groups: [group], unknowns: [{ weightedPlasticMassG: '10', weightedRecycledMassG: '9' }] }), false, '(2 + 9) / 20 = 55 %');
+  assert.equal(certain({ groups: [group], unknowns: [{ weightedPlasticMassG: null, weightedRecycledMassG: null }] }), false, 'a packaging of unknown mass has no bound');
+  assert.equal(certain({ groups: [{ plasticMassG: '10', recycledMassG: '4' }], minimum: 40 }), false, 'exactly at the minimum is not below it');
+  assert.equal(certain({ groups: [] }), false, 'nothing is known: nothing is certain');
+});
+
+test('R20b-02: the figure of a certain shortfall is below the minimum; a packaging of undetermined group is counted wherever it could lie', () => {
+  const at = (over) => certainShortfall({ minimum: 35, ...over });
+  // A 36 % (kind of group recorded) and B 0 % with no group of Annex II recorded, equal masses: B in the group of A gives 18 %, B in a group of its own gives 0 %.
+  const sameMass = at({ groups: [{ plasticMassG: '100', recycledMassG: '36' }], free: [{ plasticMassG: '100', recycledMassG: '0' }] });
+  assert.equal(sameMass.certain, true);
+  assert.ok(sameMass.floorValue < 35, `the figure compared is below the minimum, got ${sameMass.floorValue}`);
+  assert.equal(sameMass.floorValue, 18);
+  // A 40 % (1 piece) and B 30 % (100 pieces) with no group recorded: 30 % in either place.
+  const heavy = at({ groups: [{ plasticMassG: '1', recycledMassG: '0.4' }], free: [{ plasticMassG: '100', recycledMassG: '30' }] });
+  assert.equal(heavy.certain, true);
+  assert.ok(heavy.floorValue < 35);
+  // A 40 % and C of unknown category, recycled 0 %: C may lie outside the category, so A alone stands at 40 %: not certain, UNKNOWN.
+  assert.equal(at({ groups: [{ plasticMassG: '100', recycledMassG: '40' }], unknowns: [{ weightedPlasticMassG: '100', weightedRecycledMassG: '0' }] }).certain, false);
+  // A 20 % and B 80 %, both with no group recorded, equal masses: 50 % together, but A alone would be below the minimum: not a PASS and not certain either.
+  const split = at({ groups: [], free: [{ plasticMassG: '100', recycledMassG: '20' }, { plasticMassG: '100', recycledMassG: '80' }] });
+  assert.equal(split.certain, false);
+  // The same two, where together they are below the minimum even at the best split: certain.
+  assert.equal(at({ groups: [], free: [{ plasticMassG: '100', recycledMassG: '20' }, { plasticMassG: '100', recycledMassG: '40' }] }).certain, true);
 });

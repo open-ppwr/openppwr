@@ -34,7 +34,7 @@ const { PERMISSION_CATALOGUE } = await import('../../api/src/permissions.mjs');
 
 // Prose is removed before any check looks at a file: several comments describe this defect and quote
 // `disabled=` while doing so. Line comments go first, because one of them contains the path
-// `/v1/catalog/*` — removing block comments ahead of it treats that as an opening delimiter and swallows
+// `/v2/catalog/*` — removing block comments ahead of it treats that as an opening delimiter and swallows
 // ninety lines of the interface, including four gated controls. That is exactly the kind of silently
 // shrinking parse the floors below exist to catch.
 const strip = (text) => text.replace(/^\s*\/\/.*$/gmu, '').replace(/\/\*[\s\S]*?\*\//gu, '');
@@ -215,7 +215,7 @@ test('every reason the workbench can give is written in all three languages', ()
 
 test('a lock reason states a rule, never a record', () => {
   // The API answers 404 rather than 403 where a 403 would confirm that an object exists. A hint may
-  // therefore say which permission is missing — `/v1/permissions` is unauthenticated and the role
+  // therefore say which permission is missing — `/v2/permissions` is unauthenticated and the role
   // matrix renders the whole registry to a reader who has not signed in — but it must not say anything
   // about a particular record. Every permission this file names is one of those published entries.
   const named = new Set([...code.matchAll(/needs\('([^']+)'\)/gu)].map((match) => match[1]));

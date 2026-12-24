@@ -125,7 +125,7 @@ test('a configured destination receives exactly the bytes of the log line', asyn
   const capture = capturing();
   const before = alertMetrics();
   try {
-    log('error', 'api.request.refused', { code: 'INTERNAL_ERROR', status: 500, route: '/v1/imports', correlationId: 'c-1' });
+    log('error', 'api.request.refused', { code: 'INTERNAL_ERROR', status: 500, route: '/v2/imports', correlationId: 'c-1' });
     await waitFor(() => alertMetrics().delivered > before.delivered);
   } finally {
     capture.stop();

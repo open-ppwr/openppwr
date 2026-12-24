@@ -32,7 +32,7 @@ test('a recycled-content result says the share comes from the bill of materials,
 });
 
 test('reason and missing cells show the translated explanation and what is missing', () => {
-  const row = { outcome: 'FAIL', localized_explanation: [{ passed: false, message: 'Brak deklaracji' }], missing_inputs: ['substances.heavyMetals'], missing_evidence: ['REQ-1'] };
+  const row = { outcome: 'FAIL', messages: ['Brak deklaracji'], explanationJson: JSON.stringify([{ passed: false }]), missingInputs: [{ name: 'substances.heavyMetals', label: 'substances.heavyMetals' }], missingEvidence: ['REQ-1'] };
   const reason = renderToStaticMarkup(createElement(ReasonCell, { locale: 'pl', row }));
   assert.match(reason, /Brak deklaracji/u);
   const missing = renderToStaticMarkup(createElement(MissingCell, { locale: 'pl', row }));

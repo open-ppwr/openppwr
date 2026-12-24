@@ -60,14 +60,15 @@ function parseCsv(text) {
   // rather than asked for in a CSV, which has nowhere to state one.
   const headers = lines[0].fields.map((item) => item.trim());
   const shape = csvHeaderShapes.find((candidate) => JSON.stringify(candidate) === JSON.stringify(headers));
-  if (!shape) throw Object.assign(new Error(`CSV header does not match schema 1.0, 1.1 or 1.2. Required columns: ${csvBaseColumns.join(',')}. Optional, appended in this order: ${csvMassColumns.join(',')} and/or ${csvQuantityColumns.join(',')} and/or ${csvFoodContactColumns.join(',')}.`), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
+  if (!shape) throw Object.assign(new Error(`CSV header does not match schema 1.0, 1.1 or 1.2. Required columns: ${csvBaseColumns.join(',')}. Optional, appended in this order: ${csvMassColumns.join(',')} and/or ${csvQuantityColumns.join(',')} and/or ${csvFoodContactColumns.join(',')} and/or ${csvLevelColumns.join(',')}.`), { code: 'IMPORT_CSV_HEADER_INVALID', status: 422 });
   const carriesMass = shape.includes('massValue');
   const carriesQuantities = shape.includes('componentQuantities');
   const carriesFoodContact = shape.includes('foodContact');
+  const carriesLevel = shape.includes('packagingLevel');
   return {
     // The version a header implies, not a version anybody declared: a CSV has nowhere to state one. Food
     // contact is the only 1.2 column, so its presence is what distinguishes 1.2 from 1.1.
-    schemaVersion: carriesFoodContact ? '1.2' : (carriesMass || carriesQuantities ? '1.1' : supportedSchema),
+    schemaVersion: carriesFoodContact ? '1.2' : (carriesMass || carriesQuantities || carriesLevel ? '1.1' : supportedSchema),
     suppliers: [], materials: [], components: [],
     packaging: lines.slice(1).map((line) => {
       const values = line.fields.map((item) => item.trim());
@@ -88,6 +89,9 @@ function parseCsv(text) {
         // An empty mass column is "not stated", which is a legitimate state and must not become a zero.
         mass: carriesMass && row.massValue !== '' ? { value: Number(row.massValue), unit: row.massUnit || 'g' } : null,
         foodContact: carriesFoodContact ? parseCsvFoodContact(row.foodContact, findings) : null,
+        // Version 2 columns (packaging level and the reusable flag): an empty cell states nothing and leaves the key out.
+        ...(carriesLevel && row.packagingLevel !== '' ? { packagingLevel: row.packagingLevel } : {}),
+        ...(carriesLevel && row.reusable !== '' ? { reusable: row.reusable === 'true' ? true : (row.reusable === 'false' ? false : row.reusable) } : {}),
         bom: { id: row.bomId, version: Number(row.bomVersion), lines: carriesQuantities ? parseBomLines(row, findings) : row.componentIds.split('|').filter(Boolean).map((componentId) => ({ componentId, quantity: 1, unit: 'piece' })) },
       };
       if (findings.length) csvRowFindings.set(packagingRow, findings);
@@ -117,6 +121,10 @@ export function parseCsvFoodContact(cell, findings = []) {
 // let that client write its own findings into the report. Only an object this module created is a key.
 const csvRowFindings = new WeakMap();
 
+// The findings the CSV reader made about one packaging row (a cell beyond the last column, a food contact cell that is no literal, a quantity list
+// of another length than the identifiers). The unified import of version 2 reads the same file and reports them row by row.
+export const csvFindingsOf = (row) => csvRowFindings.get(row) ?? [];
+
 const csvBaseColumns = ['id','name','packagingType','country','supplierId','recycledContentPct','bomId','bomVersion','componentIds'];
 const csvMassColumns = ['massValue','massUnit'];
 const csvQuantityColumns = ['componentQuantities','componentUnits'];
@@ -129,11 +137,14 @@ const csvQuantityColumns = ['componentQuantities','componentUnits'];
 //
 // A single column, not a pair: it carries one fact. Empty means not stated and stays `null`.
 const csvFoodContactColumns = ['foodContact'];
+// The two columns version 2 keeps on a packaging instead of the retired packaging type: the level and the reusable flag (`true` or `false`).
+// Appended last, like every group; a header that carries them states them for every row, an empty cell states nothing.
+const csvLevelColumns = ['packagingLevel', 'reusable'];
 // The shapes are generated from the optional groups rather than listed, so adding a fourth group does not mean
 // writing out sixteen headers and getting one of them subtly wrong. The order of the groups in this array is
 // the order they must appear in a header: a group is appended to the 1.0 shape and never inserted into it,
 // because three sample files and every operator's existing export are written to that shape.
-const csvOptionalGroups = [csvMassColumns, csvQuantityColumns, csvFoodContactColumns];
+const csvOptionalGroups = [csvMassColumns, csvQuantityColumns, csvFoodContactColumns, csvLevelColumns];
 const csvHeaderShapes = (() => {
   const shapes = [];
   for (let mask = 0; mask < 2 ** csvOptionalGroups.length; mask += 1) {

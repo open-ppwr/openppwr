@@ -250,7 +250,11 @@ export function buildDeclarationOfConformity(data, { locale = 'en', generatedAt 
 
   // Signature block (Annex VIII). Never presented as signed unless a record exists, matches the content and there are no gaps.
   const digest = declarationContentDigest(d);
-  const latest = [...(data.signatures ?? [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1) ?? null;
+  // The latest signature on the microsecond the database stored (`created_at_us`); the rows arrive ordered by (created_at, id), which breaks a tie.
+  const micros = (row) => { try { return BigInt(row.created_at_us); } catch { return null; } };
+  const ordered = [...(data.signatures ?? [])];
+  if (ordered.every((row) => micros(row) !== null)) ordered.sort((a, b) => { const x = micros(a); const y = micros(b); return x < y ? -1 : x > y ? 1 : 0; });
+  const latest = ordered.at(-1) ?? null;
   let signature;
   if (!latest) signature = { state: 'NONE' };
   else if (latest.content_sha256 !== digest) signature = { state: 'DIGEST_MISMATCH', recordedDigest: latest.content_sha256, currentDigest: digest };
@@ -424,7 +428,7 @@ export async function loadDeclarationOfConformity(client, { packagingId, version
       ? client.query(`SELECT ${operator} FROM economic_operators WHERE id = $1`, [declaration.authorised_representative_operator_id])
       : { rows: [] },
     client.query(`SELECT id, signed_on_behalf_of, place_of_issue, date_of_issue::text AS date_of_issue, signatory_name, signatory_function,
-                         signature_method, signature_reference, content_sha256, created_at
+                         signature_method, signature_reference, content_sha256, created_at, (extract(epoch from created_at) * 1000000)::bigint::text AS created_at_us
                     FROM eu_declaration_signatures WHERE declaration_id = $1 AND ($2::timestamptz IS NULL OR created_at <= $2::timestamptz) ORDER BY created_at, id`, [declaration.id, signedUntil]),
     documentVersion.rowCount ? loadTechnicalDocumentation(client, { packagingId, version: documentVersion.rows[0].version }) : null,
   ]);

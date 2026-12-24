@@ -212,7 +212,7 @@ test('the message body is exactly the bytes of the stdout record', async () => {
   const capture = capturing();
   const before = alertMetrics();
   try {
-    log('error', 'api.request.refused', { code: 'INTERNAL_ERROR', status: 500, route: '/v1/imports', correlationId: 'm-1' });
+    log('error', 'api.request.refused', { code: 'INTERNAL_ERROR', status: 500, route: '/v2/imports', correlationId: 'm-1' });
     await waitFor(() => alertMetrics().email.delivered > before.email.delivered);
   } finally {
     capture.stop();

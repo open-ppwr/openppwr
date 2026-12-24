@@ -43,3 +43,32 @@ test('review R1b O1: the metals failure text names the exceedance that holds bef
   const text = ruleExplanations['assessment.k1.heavy_metals.sum_limit'];
   for (const locale of ['en', 'pl', 'de']) assert.match(text[locale].fail, /derived\.heavyMetalsSumExceedsLimit/u, locale);
 });
+
+// ---- the rules about one State, one year, one producer or one plant speak of that one, in all three languages -------------------------------------
+const pack2 = JSON.parse(readFileSync(fileURLToPath(new URL('../../../docs/examples/ppwr-k1-rule-package-2.json', import.meta.url)), 'utf8'));
+const withSubject = pack2.rules.filter((rule) => rule.subjectKind && rule.subjectKind !== 'packaging');
+// The wording of a rule about a packaging: every State, every full year, each producer.
+const ALL_OF_THEM = {
+  en: /\b(every|each) (full )?(Member State|year|producer|calendar year)\b/iu,
+  pl: /\b(w każdym|dla każdego|każdy|każde|każda|każdej) (państw|pełnego|rok|producent)/iu,
+  de: /\b(in jedem|für jedes|jeder|jedes) (Mitgliedstaat|volle|Jahr|Hersteller)/iu,
+};
+
+test('every rule with a subject has explanation sentences that speak of the one State, year, producer or plant, in EN, PL and DE (negative control: the sentence of a packaging does not)', () => {
+  assert.ok(withSubject.length >= 23, `${withSubject.length} rules with a subject`);
+  for (const rule of withSubject) {
+    for (const key of rule.explanationKeys) {
+      for (const locale of ['en', 'pl', 'de']) for (const side of ['pass', 'fail']) {
+        const [out] = localizedTrace([{ code: 'check', explanationKey: key, passed: side === 'pass' }], locale);
+        const text = out.message === key ? undefined : out.message;
+        assert.ok(text && text.length > 20, `${rule.ruleId} ${key} ${locale} ${side}: no sentence`);
+        assert.doesNotMatch(text, ALL_OF_THEM[locale], `${rule.ruleId} ${key} ${locale} ${side}: speaks of every State, year or producer`);
+      }
+    }
+  }
+  // control: the sentence of the same Article for a packaging does speak of every one of them, so the pattern can fail
+  assert.match(ruleExplanations['assessment.epr.a44_2.application_filed'].en.pass, ALL_OF_THEM.en);
+  assert.match(ruleExplanations['assessment.epr.a44_2.application_filed'].pl.pass, ALL_OF_THEM.pl);
+  assert.match(ruleExplanations['assessment.epr.a44_2.application_filed'].de.pass, ALL_OF_THEM.de);
+  assert.match(ruleExplanations['assessment.epr.a44_7.annual_report_submitted'].en.pass, ALL_OF_THEM.en);
+});

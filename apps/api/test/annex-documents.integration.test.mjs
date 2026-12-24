@@ -24,6 +24,7 @@ import { createPool, migrate, tokenHash } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 import { errorMessageCodes, errorMessageTemplate } from '../src/error-messages.mjs';
 
 let database;
@@ -99,8 +100,8 @@ const signatureBody = (version, overrides = {}) => ({
   ...overrides,
 });
 
-const TECHNICAL = (packaging) => `/v1/packaging/${packaging}/technical-documentation`;
-const DECLARATION = (packaging) => `/v1/packaging/${packaging}/declaration-of-conformity`;
+const TECHNICAL = (packaging) => `/v2/packaging/${packaging}/technical-documentation`;
+const DECLARATION = (packaging) => `/v2/packaging/${packaging}/declaration-of-conformity`;
 const SIGNATURES = (packaging) => `${DECLARATION(packaging)}/signatures`;
 
 const count = async (table) => (await database.admin.query(`SELECT count(*)::int AS n FROM ${table} WHERE tenant_id = $1`, [tenantId])).rows[0].n;
@@ -128,23 +129,23 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   tenantId = bootstrapped.tenantId;
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'annex-documents-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
 
   // Parties of the main tenant, created through the API the way an operator would.
   const operator = async (legalName, role, mandate) => {
-    const created = await call('/v1/economic-operators', { method: 'POST', body: { legalName, address: { line: 'Musterstrasse 1', postalCode: '10115', city: 'Berlin', countryCode: 'DE' } } });
+    const created = await call('/v2/economic-operators', { method: 'POST', body: { legalName, address: { line: 'Musterstrasse 1', postalCode: '10115', city: 'Berlin', countryCode: 'DE' } } });
     assert.equal(created.status, 201, JSON.stringify(created.body));
-    const assigned = await call(`/v1/economic-operators/${created.body.id}/roles`, { method: 'POST', body: mandate ? { role, mandate } : { role } });
+    const assigned = await call(`/v2/economic-operators/${created.body.id}/roles`, { method: 'POST', body: mandate ? { role, mandate } : { role } });
     assert.equal(assigned.status, 201, JSON.stringify(assigned.body));
     return { id: created.body.id, mandates: assigned.body.mandates ?? [] };
   };
@@ -156,7 +157,7 @@ before(async () => {
   });
   ids.representative = representative.id;
   ids.mandate = representative.mandates[0].id;
-  const strangerMandate = await call(`/v1/economic-operators/${ids.representative}/mandates`, {
+  const strangerMandate = await call(`/v2/economic-operators/${ids.representative}/mandates`, {
     method: 'POST', body: { representedOperatorId: ids.otherManufacturer, scope: 'Same tasks for the other manufacturer.', writtenMandateReference: 'MANDATE-2026-002', validFrom: '2026-02-01' },
   });
   assert.equal(strangerMandate.status, 201, JSON.stringify(strangerMandate.body));
@@ -230,7 +231,7 @@ test('before anything is recorded the documentation does not exist, and after it
   assert.notEqual(polish.body.disclaimer, english.body.disclaimer);
   assert.notEqual(german.body.disclaimer, english.body.disclaimer);
 
-  const text = await call(`${TECHNICAL('PKG-A')}?format=text`, { as: 'read_only_auditor' });
+  const text = await call(`${TECHNICAL('PKG-A')}.txt`, { as: 'read_only_auditor' });
   assert.equal(text.status, 200);
   assert.match(text.headers.get('content-type'), /^text\/plain/u);
   // The two requests were generated at different instants, so the line that states the instant is set aside.
@@ -374,7 +375,7 @@ test('a declaration is unsigned until a signature is recorded, and the signature
     assert.equal(localised.body.status, 'COMPLETE_SIGNATURE_RECORDED');
     if (locale === 'de') assert.equal(localised.body.regulatoryReview, 'REQUIRES HUMAN DE REGULATORY REVIEW');
   }
-  assert.match((await call(`${DECLARATION('PKG-A')}?format=text`)).body, /DoC-2026-0001/u);
+  assert.match((await call(`${DECLARATION('PKG-A')}.txt`)).body, /DoC-2026-0001/u);
 });
 
 test('NEGATIVE: a signature on a declaration that still lacks items of Annex VIII is refused with the list of what is missing, and nothing is written', async () => {
@@ -575,18 +576,20 @@ test('NEGATIVE: a malformed identifier or query value is refused before it reach
     }
   }
   // Query values.
-  for (const query of ['version=0', 'version=abc', 'version=1.5', 'version=-1', 'version=1&version=2', 'version=1000000000', 'format=xml', 'format[]=text']) {
+  for (const query of ['version=0', 'version=abc', 'version=1.5', 'version=-1', 'version=1&version=2', 'version=1000000000']) {
     const response = await call(`${TECHNICAL('PKG-A')}?${query}`);
     assert.equal(response.status, 422, query);
     assert.equal(response.body.error.code, 'ANNEX_FIELD_INVALID', query);
   }
+  // `format` is no query parameter of /v2 (the formats are the .txt and .pdf routes): the strict query reader refuses it before the handler runs.
+  for (const query of ['format=xml', 'format[]=text', 'format=text']) assert.equal((await call(`${TECHNICAL('PKG-A')}?${query}`)).status, 400, query);
   for (const query of ['locale=fr', 'locale=', 'locale[]=pl', 'locale=PL']) {
     const response = await call(`${TECHNICAL('PKG-A')}?${query}`);
     assert.equal(response.status, 409, query);
     assert.equal(response.body.error.code, 'LOCALE_NOT_AVAILABLE', query);
   }
-  assert.equal((await call(`${TECHNICAL('PKG-A')}?version=1&locale=pl&format=json`)).status, 200);
-  assert.equal((await call(`${DECLARATION('PKG-A')}?version=1&locale=de&format=text`)).status, 200);
+  assert.equal((await call(`${TECHNICAL('PKG-A')}?version=1&locale=pl`)).status, 200);
+  assert.equal((await call(`${DECLARATION('PKG-A')}.txt?version=1&locale=de`)).status, 200);
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -604,7 +607,7 @@ test('the audit chain records each act without the wording of a document or the 
   }
   assert.match(payloads, /"signatureMethod":\s*"handwritten_on_printout"/u);
   assert.match(payloads, /"contentSha256":\s*"[0-9a-f]{64}"/u);
-  const verified = await call('/v1/audit/verify', { as: 'read_only_auditor' });
+  const verified = await call('/v2/audit/verify', { as: 'read_only_auditor' });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.equal(verified.body.valid, true, JSON.stringify(verified.body));
 });

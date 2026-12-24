@@ -133,10 +133,14 @@ export const RULE_TARGETS = Object.freeze({
   'PPWR-ART29-3-B2B-SAME-MEMBER-STATE-REUSABLE': target(['transport-classifications', 'reuse-targets']),
   // Demonstration rules. They read packaging master data, which this product changes by import only.
   'OPENPPWR-DEMO-RC': target([], { data: true }),
+  // The guide rule of version 2 reads the recycled share worked out from the bill of materials: the finding is closed in the materials (master data).
+  'OPENPPWR-DEMO-GUIDE': target([], { evidence: true, masterData: true }),
   // The four demonstration rules read figures a visitor corrects on the screen: the recycled content by remediating the gap, the
   // mass and the volumes in the master data update, the declaration of a supplier through the evidence step.
   'DEMO-MASS-BALANCE': target([], { masterData: true }),
   'DEMO-RECYCLED-CONSISTENCY': target([], { evidence: true, remediate: true }),
+  // Version 2: the recycled share comes from the materials of the bill of materials, so the finding is closed in the master data, not by a typed figure.
+  'DEMO-RECYCLED-SHARE': target([], { evidence: true, masterData: true }),
   'DEMO-EMPTY-SPACE': target([], { masterData: true }),
   'DEMO-CONTAINMENT': target([], { masterData: true }),
 });
@@ -171,35 +175,57 @@ export function withQuery(path, filters = {}) {
   return `${path}${path.includes('?') ? '&' : '?'}${parts.join('&')}`;
 }
 
-// The sentence(s) a row explains itself with, already in the language of the request (`localized_explanation`
+// The sentence(s) a row explains itself with, already in the language of the request (`messages`
 // comes from the API). Passed checks are not part of the reason a result failed, so they are left out of FAIL
 // and UNKNOWN rows; a PASS or NOT_APPLICABLE row shows what was checked.
 export function explanationLines(row) {
-  const trace = Array.isArray(row?.localized_explanation) ? row.localized_explanation : [];
-  const wanted = row?.outcome === 'FAIL' || row?.outcome === 'UNKNOWN' ? trace.filter((item) => item.passed === false) : trace;
-  return (wanted.length > 0 ? wanted : trace).map((item) => item.message).filter(Boolean);
+  const messages = Array.isArray(row?.messages) ? row.messages.filter((text) => typeof text === 'string' && text) : [];
+  // Version 2 sends the sentences (`messages`, in the language of the request) and, for a result, the trace they came from
+  // (`explanationJson`). Message `i` belongs to trace item `i`; the pairing is used only when both have the same length, because
+  // otherwise it is not known which sentence belongs to which check and every sentence is shown. A gap carries the same trace.
+  let trace = [];
+  if (typeof row?.explanationJson === 'string' && row.explanationJson) {
+    try { const parsed = JSON.parse(row.explanationJson); trace = Array.isArray(parsed) ? parsed : []; } catch { trace = []; }
+  }
+  if (trace.length !== messages.length) return messages;
+  const failing = row?.outcome === 'FAIL' || row?.outcome === 'UNKNOWN';
+  const wanted = failing ? messages.filter((_, index) => trace[index]?.passed === false) : messages;
+  return wanted.length > 0 ? wanted : messages;
+}
+
+// The checks of a FAIL or UNKNOWN result that did pass, as the sentences of the same request language: they say what is in order, so a
+// person does not look for it. Empty when the trace and the sentences cannot be paired, or the row is not a failing one (those show
+// every check already).
+export function passedLines(row) {
+  if (row?.outcome !== 'FAIL' && row?.outcome !== 'UNKNOWN') return [];
+  const messages = Array.isArray(row?.messages) ? row.messages.filter((text) => typeof text === 'string' && text) : [];
+  let trace = [];
+  if (typeof row?.explanationJson === 'string' && row.explanationJson) {
+    try { const parsed = JSON.parse(row.explanationJson); trace = Array.isArray(parsed) ? parsed : []; } catch { trace = []; }
+  }
+  if (trace.length !== messages.length) return [];
+  return messages.filter((_, index) => trace[index]?.passed === true);
 }
 
 export function missingItems(row) {
-  const inputs = Array.isArray(row?.missing_inputs) ? row.missing_inputs : [];
-  const evidence = Array.isArray(row?.missing_evidence) ? row.missing_evidence : [];
+  const inputs = missingInputDetails(row).map((item) => item.name);
+  const evidence = Array.isArray(row?.missingEvidence) ? row.missingEvidence : [];
   return { inputs, evidence, any: inputs.length + evidence.length > 0 };
 }
 
-// The missing inputs of a row as { name, label, note }: the readable label and the note of `localized_missing_inputs` when the API
+// The missing inputs of a row as { name, label, note }: the readable label and the note of `missingInputs` when the API
 // sends them, the technical name alone otherwise. The name stays on the screen beside the label so the code can still be quoted.
 export function missingInputDetails(row) {
-  const localized = Array.isArray(row?.localized_missing_inputs) ? row.localized_missing_inputs : [];
-  if (localized.length > 0) {
-    return localized.filter((item) => item && item.name).map((item) => ({ name: String(item.name), label: item.label ? String(item.label) : String(item.name), note: item.note ? String(item.note) : null }));
-  }
-  return (Array.isArray(row?.missing_inputs) ? row.missing_inputs : []).map((name) => ({ name: String(name), label: String(name), note: null }));
+  const items = Array.isArray(row?.missingInputs) ? row.missingInputs : [];
+  return items.map((item) => (typeof item === 'string' ? { name: item, label: item, note: null } : item))
+    .filter((item) => item && item.name)
+    .map((item) => ({ name: String(item.name), label: item.label ? String(item.label) : String(item.name), note: item.note ? String(item.note) : null }));
 }
 
 // Days since the non-conformity was identified, for an open corrective measure of Article 18(6) or 19(5). A count only: no
 // verdict, no limit, no colour. Absent or not a whole number of days means nothing is shown.
 export function daysSinceIdentified(row) {
-  const value = row?.days_since_identified;
+  const value = row?.daysSinceIdentified;
   return Number.isInteger(value) && value >= 0 ? value : null;
 }
 
@@ -223,10 +249,6 @@ export function articleOf(rule, locale = 'en') {
   return `Article ${number}${match ? `(${match[1]})${match[2] ? `, point (${match[2]})` : ''}` : (paragraph ? `, ${paragraph}` : '')}`;
 }
 
-// Server paging: page N (from 0) of a list asked `size` rows at a time starts at this offset.
-export function offsetOf(page, size) {
-  return Math.max(0, Math.floor(page)) * size;
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The state of a generated Annex VII / VIII document, as the screen states it. Mirrors the notice printed on the first

@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { describeMasterDataFiles, MASTER_DATA_FILE_KINDS, masterDataTemplate, readMasterDataCsv } from '../src/master-data-csv.mjs';
 import { masterDataMessage, masterDataMessageCodes, masterDataMessageLocales } from '../src/master-data-messages.mjs';
 import { parseDecisions } from '../src/master-data-service.mjs';
-import { readMasterDataRequest } from '../src/master-data-routes.mjs';
 
 test('the five files read into the import payload; absent cells stay absent', () => {
   const read = readMasterDataCsv({
@@ -88,15 +87,6 @@ test('decisions: the finding and the re-assessment are the person\'s, and Articl
     { P: { conformityMayBeAffected: false, reassessmentRequired: false, note: 'x'.repeat(1001) } },
     { P: 'no' }, [], 'text',
   ]) assert.throws(() => parseDecisions(bad), { code: 'MASTER_DATA_DECISION_INVALID' }, JSON.stringify(bad));
-});
-
-test('the request body: exactly one of payload and files, no unknown key, only the update mode', () => {
-  const body = (value) => readMasterDataRequest(Buffer.from(JSON.stringify(value)));
-  assert.deepEqual(body({ payload: {} }).payload, {});
-  for (const bad of [{}, { payload: {}, files: {} }, { payload: {}, extra: 1 }, { payload: {}, dryRun: 'true' }, [], null]) assert.throws(() => body(bad), { code: 'MASTER_DATA_REQUEST_INVALID' });
-  assert.throws(() => body({ payload: {}, mode: 'create' }), { code: 'IMPORT_MODE_INVALID' });
-  assert.throws(() => readMasterDataRequest(Buffer.from('{')), { code: 'MASTER_DATA_REQUEST_INVALID' });
-  assert.throws(() => readMasterDataRequest(Buffer.alloc(0)), { code: 'MASTER_DATA_REQUEST_INVALID' });
 });
 
 test('messages: every code has a text in every language, and none is a placeholder', () => {

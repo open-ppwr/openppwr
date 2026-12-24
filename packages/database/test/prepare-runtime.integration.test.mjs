@@ -24,7 +24,7 @@ const secret = () => randomBytes(32).toString('hex');
 
 // Each case starts from the roles as migration 014 leaves them: present, but unable to log in.
 async function resetPrincipals() {
-  for (const role of ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access']) {
+  for (const role of ['openppwr_app', 'openppwr_auth', 'openppwr_maintenance', 'openppwr_worker', 'openppwr_rotation', 'openppwr_supplier_access', 'openppwr_staff_access', 'openppwr_assessor', 'openppwr_verifier']) {
     await database.admin.query(`ALTER ROLE ${role} NOLOGIN`);
   }
 }
@@ -94,7 +94,7 @@ test('the request-serving principal is required and the privileged three are opt
   });
   assert.deepEqual(result.configured, ['openppwr_app', 'openppwr_worker']);
 
-  for (const role of ['openppwr_auth', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access']) {
+  for (const role of ['openppwr_auth', 'openppwr_maintenance', 'openppwr_rotation', 'openppwr_supplier_access', 'openppwr_staff_access', 'openppwr_assessor', 'openppwr_verifier']) {
     const [found] = (await database.admin.query('SELECT rolcanlogin FROM pg_roles WHERE rolname=$1', [role])).rows;
     assert.equal(found.rolcanlogin, false, `${role} must remain unusable until an operator configures it`);
   }

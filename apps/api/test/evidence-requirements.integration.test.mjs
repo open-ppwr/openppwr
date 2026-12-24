@@ -8,6 +8,7 @@ import { DEFAULT_RATE_LIMIT_RULES, createRateLimiter } from '@openppwr/security'
 import { VerdictStubScanner, processNextScanJob } from '@openppwr/worker';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
+import { catalogueV2, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -15,6 +16,8 @@ let workerPool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `evreq-${randomUUID()}`);
 
 async function jsonRequest(path, options = {}) {
@@ -35,12 +38,15 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken:bootstrapSecret, storageRoot, rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules: { ...DEFAULT_RATE_LIMIT_RULES, ruleManage: [{ dimension: 'tenant', windowMs: 3_600_000, max: 1000 }] } }) });
   await new Promise((resolveListen) => { server = app.listen(0,'127.0.0.1',resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method:'POST',headers:{'content-type':'application/json','x-openppwr-bootstrap-token':bootstrapSecret},body:'{}' });
   assert.equal(created.response.status, 201);
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
   identities = created.body.identities;
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
@@ -83,10 +89,10 @@ async function acceptFile(requirement) {
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([Buffer.from(`%PDF-1.4\nSynthetic ${requirement.id}\n`)], { type: 'application/pdf' }), `declaration-${requirement.id}.pdf`);
-  const uploaded = await jsonRequest('/v1/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
+  const uploaded = await jsonRequest('/v2/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
   assert.equal(uploaded.response.status, 202, JSON.stringify(uploaded.body));
   assert.equal((await processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) })).scanStatus, 'clean');
-  const reviewed = await jsonRequest(`/v1/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: auth('evidence_reviewer'), body: JSON.stringify({ decision: 'accepted' }) });
+  const reviewed = await jsonRequest(`/v2/evidence/${uploaded.body.id}/review`, { method: 'POST', headers: auth('evidence_reviewer'), body: JSON.stringify({ decision: 'accepted' }) });
   assert.equal(reviewed.response.status, 200, JSON.stringify(reviewed.body));
   return uploaded.body.id;
 }
@@ -97,12 +103,12 @@ const latestOutcome = async (packagingId, ruleId) => (await q(
 )).rows[0] ?? null;
 
 test('U1: packagings imported BEFORE the rule package get their requirements when the package is loaded', async () => {
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'evreq-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'evreq-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
   assert.equal((await requirements()).length, 0, 'no K1 rule is in force yet, so no requirement of a K1 rule can exist');
 
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(k1) });
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(k1) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
   const created = await requirements();
   assert.ok(created.length > 0, 'loading the package raises requirements for the packagings that were imported earlier');
@@ -120,8 +126,8 @@ test('U2: a packaging with components from two suppliers gets one Article 16 req
 test('U1: reconciliation is idempotent and never removes or changes a requirement', async () => {
   const before = await requirements();
   for (let i = 0; i < 2; i += 1) {
-    const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-    assert.equal(run.response.status, 201, JSON.stringify(run.body));
+    const run = await runAssessment(client, assessor);
+    assert.equal(run.status, 201, JSON.stringify(run.body));
   }
   assert.deepEqual(await requirements(), before);
 });
@@ -136,8 +142,8 @@ test('U3: a packaging-specific file does not satisfy another packaging of the sa
   await acceptFile(find('P-MULTI', 'SUP-A', ART16, 'SUPPLIER_ART16_INFORMATION'));
   await acceptFile(find('P-MULTI', 'SUP-B', ART16, 'SUPPLIER_ART16_INFORMATION'));
 
-  const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(run.response.status, 201, JSON.stringify(run.body));
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body));
   const own = await latestOutcome('P-ONE', HEAVY);
   const other = await latestOutcome('P-TWO', HEAVY);
   assert.ok(own.evidence_snapshot.length > 0, 'the file of P-ONE is seen by P-ONE');

@@ -792,8 +792,3 @@ export async function listChainOfCustody(pool, identity, packagingId, { limit, o
   });
 }
 
-// The refusal for PUT and DELETE on the chain of custody. It RETURNS the error and the route throws it. The runtime role
-// holds no UPDATE and no DELETE on the table (migration 045); a transfer is recorded once.
-export function rejectCustodyRewrite() {
-  return fail('CUSTODY_RECORD_IMMUTABLE', 'A recorded transfer is not changed or removed.', 405);
-}

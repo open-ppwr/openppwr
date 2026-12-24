@@ -13,11 +13,14 @@
 
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createPool, hashPassword, migrate, tokenHash } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -73,7 +76,7 @@ before(async () => {
   const app = createApp({ pool, authPool, maintenancePool, bootstrapToken: bootstrapSecret, storageRoot: `.runtime-test/attack-${randomUUID()}` });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -81,13 +84,17 @@ before(async () => {
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
   victimTenant = created.body.tenantId;
-  const imported = await jsonRequest('/v1/imports', {
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'attack-fixture' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
-  assert.equal(imported.response.status, 201);
+  assert.equal(imported.response.status, 200);
   assert.ok(await packagingCount(victimTenant) > 0, 'the victim must have data, or a wipe proves nothing');
+  // Evidence requirements exist only while a rule is in force (no rule ships with the database since migration 044), so the K1 package is loaded as in master-data.integration.test.mjs.
+  const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: { authorization: `Bearer ${identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
+  assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 });
 
 after(async () => {
@@ -196,7 +203,7 @@ test('UNAUTHENTICATED_SESSION_ISSUANCE_DENIED — there is no primitive left to 
   );
   assert.equal(outcome, 'no such function', `the generic issuer must not exist at all; got: ${outcome}`);
 
-  const used = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${chosen}` } });
+  const used = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${chosen}` } });
   assert.equal(used.response.status, 401, 'a forged session token authenticated');
 });
 
@@ -246,7 +253,7 @@ test('APPLICATION_ROLE_ADMIN_CREATION_DENIED — the application role cannot min
   );
 
   if (outcome === 'administrator created') {
-    const escalated = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${chosen}` } });
+    const escalated = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${chosen}` } });
     await database.admin.query(`DELETE FROM identities WHERE display_name='seized'`);
     assert.fail(`the application role created a tenant_admin and it authenticated with status ${escalated.response.status}`);
   }
@@ -292,14 +299,14 @@ test('the application role cannot read a stored credential verifier', async () =
 // tests above cannot be satisfied by simply revoking everything.
 
 test('the supported paths still work after every refusal above', async () => {
-  const operator = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
+  const operator = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
   assert.equal(operator.response.status, 200, 'an operator token must still authenticate');
 
-  const listed = await jsonRequest('/v1/catalog/packaging', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
+  const listed = await jsonRequest('/v2/catalog/packaging', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
   assert.equal(listed.response.status, 200, 'ordinary business reads must still work');
   assert.ok(listed.body.items.length > 0);
 
-  const signedIn = await jsonRequest('/v1/login', {
+  const signedIn = await jsonRequest('/v2/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: `demo@${process.env.OPENPPWR_DEMO_EMAIL_DOMAIN || 'dummymail.example'}`, password: process.env.OPENPPWR_DEMO_PASSWORD || 'demo' }),
@@ -307,7 +314,7 @@ test('the supported paths still work after every refusal above', async () => {
   // Demonstration users exist only where provisioning ran; where they do, sign-in must still issue a session
   // through the authenticated path.
   if (signedIn.response.status === 200) {
-    const used = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
+    const used = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${signedIn.body.token}` } });
     assert.equal(used.response.status, 200, 'the authenticated session path must survive the redesign');
   }
 });
@@ -390,7 +397,7 @@ test('AUTH_ROLE_CANNOT_INSERT_A_SESSION_DIRECTLY — the expiry ceiling is not o
   });
   assert.equal(outcome, 'denied by privilege', `a session-issuing function that validates nothing the caller can also write directly is not a boundary; got: ${outcome}`);
 
-  const used = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${chosen}` } });
+  const used = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${chosen}` } });
   assert.equal(used.response.status, 401, 'a directly inserted session authenticated');
 });
 
@@ -534,7 +541,7 @@ test('CROSS_IDENTITY_TOKEN_REVOCATION_DENIED — naming an administrator is not 
   });
   assert.equal(byIdAlone, 'denied by privilege', 'an identity id was accepted as authority');
 
-  const still = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
+  const still = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.compliance_manager.token}` } });
   assert.equal(still.response.status, 200, 'the target credential stopped working');
 });
 
@@ -608,7 +615,7 @@ test('RETENTION_STATE_NOT_WRITABLE_BY_REQUEST_ROLE — the fence is not reachabl
 test('SCAN_REQUEUE_REQUIRES_A_VERIFIED_ACTOR — direct function use cannot skip audit attribution', async () => {
   // The packaging import in `before()` creates no evidence or scan jobs by itself — a scan job exists only
   // once a requirement has a real upload against it, exactly as in production.
-  const listed = await jsonRequest('/v1/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
+  const listed = await jsonRequest('/v2/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } });
   assert.ok(listed.body.items?.length > 0, 'the import fixture produced no evidence requirements to upload against');
   const requirement = listed.body.items[0];
   const form = new FormData();
@@ -616,7 +623,7 @@ test('SCAN_REQUEUE_REQUIRES_A_VERIFIED_ACTOR — direct function use cannot skip
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([Buffer.from('%PDF-1.4 attack fixture')], { type: 'application/pdf' }), 'declaration.pdf');
-  const uploaded = await jsonRequest('/v1/evidence', {
+  const uploaded = await jsonRequest('/v2/evidence', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.evidence_contributor.token}` },
     body: form,
@@ -770,6 +777,8 @@ test('AUDIT_ACTION_REGISTRY_EQUALS_EMITTER_CENSUS — no historical literal gran
   const expected = [
     ['openppwr_app', 'assessment.completed'],
     ['openppwr_app', 'dossier.generated'],
+    // Migration 117. The refusal of a dossier whose frozen review differs from the rows it was made from; one action, one principal.
+    ['openppwr_app', 'dossier.refused'],
     ['openppwr_app', 'evidence.accepted'],
     ['openppwr_app', 'evidence.quarantined'],
     ['openppwr_app', 'evidence.rejected'],
@@ -804,6 +813,35 @@ test('AUDIT_ACTION_REGISTRY_EQUALS_EMITTER_CENSUS — no historical literal gran
     ['openppwr_supplier_access', 'supplier_access.blocked'],
     ['openppwr_supplier_access', 'supplier_access.created'],
     ['openppwr_supplier_access', 'supplier_access.renewed'],
+    // Migrations 098 to 103 (staff accounts, assessment and freeze runs, supplier surveys).
+    ['openppwr_staff_access', 'staff_identity.blocked'],
+    ['openppwr_staff_access', 'staff_identity.provisioned'],
+    ['openppwr_staff_access', 'staff_identity.renewed'],
+    ['openppwr_app', 'assessment_run.requested'],
+    ['openppwr_app', 'assessment_run.cancelled'],
+    // Migration 115: the verifier, not the assessor, writes what makes a result valid; the assessor keeps only the failure of a run.
+    ['openppwr_assessor', 'assessment_run.failed'],
+    ['openppwr_verifier', 'assessment_run.completed'],
+    ['openppwr_verifier', 'assessment_run.failed'],
+    ['openppwr_verifier', 'assessment_run.cancelled'],
+    ['openppwr_verifier', 'assessment_run.verification_failed'],
+    ['openppwr_verifier', 'assessment.completed'],
+    ['openppwr_verifier', 'gap.superseded_by_subject'],
+    ['openppwr_app', 'review_freeze_run.requested'],
+    ['openppwr_app', 'review_freeze_run.cancelled'],
+    ['openppwr_verifier', 'review_freeze_run.completed'],
+    ['openppwr_verifier', 'review_freeze_run.refused'],
+    ['openppwr_verifier', 'review_freeze_run.failed'],
+    ['openppwr_verifier', 'review_snapshot.frozen'],
+    ['openppwr_app', 'survey_template.created'],
+    ['openppwr_app', 'survey_template.published'],
+    ['openppwr_app', 'survey_template.retired'],
+    ['openppwr_app', 'survey_request.created'],
+    ['openppwr_app', 'survey_request.sent'],
+    ['openppwr_app', 'survey_request.cancelled'],
+    ['openppwr_app', 'survey_request.submitted'],
+    ['openppwr_app', 'survey_request.accepted'],
+    ['openppwr_app', 'survey_request.returned'],
     ['openppwr_worker', 'evidence.scan.clean'],
     ['openppwr_worker', 'evidence.scan.error'],
     ['openppwr_worker', 'evidence.scan.infected'],

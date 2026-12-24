@@ -38,6 +38,11 @@ test('a production process may not load the session-issuing or reset credential'
   );
 });
 
+test('a production process may load the staff access and the assessor credentials, and neither is a privileged variable', () => {
+  assert.deepEqual(forbiddenPrivilegedVariables({ OPENPPWR_STAFF_ACCESS_DATABASE_URL: url('openppwr_staff_access'), OPENPPWR_ASSESSOR_DATABASE_URL: url('openppwr_assessor') }, false), []);
+  assert.deepEqual(forbiddenPrivilegedVariables({ OPENPPWR_STAFF_ACCESS_DATABASE_URL: url('openppwr_staff_access'), [AUTH]: url('openppwr_auth') }, false), [AUTH], 'the control: the guard still sees a privileged variable next to them');
+});
+
 test('a production process may load the supplier access credential, and it is not a privileged variable', () => {
   assert.deepEqual(
     forbiddenPrivilegedVariables({ [SUPPLIER_ACCESS]: url('openppwr_supplier_access') }, false),

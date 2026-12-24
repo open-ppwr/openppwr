@@ -3,12 +3,12 @@
 // A document delivered straight to a packaging or to an economic operator.
 //
 // Evidence normally answers a requirement of a supplier. Some documents have no requirement behind them: the signed EU declaration
-// of an importer, an authorisation letter, a mandate. The API takes them on `POST /v1/packaging/:id/documents` and
-// `POST /v1/economic-operators/:id/documents` (migration 087) as a multipart upload with a document kind and an optional
+// of an importer, an authorisation letter, a mandate. The API takes them on `POST /v2/packaging/:id/documents` and
+// `POST /v2/economic-operators/:id/documents` (migration 087) as a multipart upload with a document kind and an optional
 // description. A register field that names an evidence file offers the result, so the person records the entry and cites the file
 // without leaving the register. Nothing here concludes anything about the document; the scan and the review decide what it is worth.
 
-export const DOCUMENT_UPLOAD_ROUTES = Object.freeze(['POST /v1/packaging/:id/documents', 'POST /v1/economic-operators/:id/documents']);
+export const DOCUMENT_UPLOAD_ROUTES = Object.freeze(['POST /v2/packaging/:id/documents', 'POST /v2/economic-operators/:id/documents']);
 // The API's own limits (`evidence-service.mjs`); it checks again and is the authority.
 export const DOCUMENT_KIND_PATTERN = /^[A-Z][A-Z0-9_]{2,63}$/u;
 export const DOCUMENT_DESCRIPTION_MAX = 200;
@@ -34,7 +34,7 @@ export function uploadSubject(register, { packagingId = '', operatorId = '' } = 
 }
 
 export function uploadPath(subject) {
-  return subject.kind === 'packaging' ? `/v1/packaging/${encodeURIComponent(subject.id)}/documents` : `/v1/economic-operators/${encodeURIComponent(subject.id)}/documents`;
+  return subject.kind === 'packaging' ? `/v2/packaging/${encodeURIComponent(subject.id)}/documents` : `/v2/economic-operators/${encodeURIComponent(subject.id)}/documents`;
 }
 
 const extensionOf = (name) => { const match = /\.[A-Za-z0-9]+$/u.exec(String(name ?? '')); return match ? match[0].toLowerCase() : ''; };

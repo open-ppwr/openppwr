@@ -1,15 +1,16 @@
 {
   "name": "@openppwr/database",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Attentus sp. z o.o. (https://attentus.pl)",
   "type": "module",
   "exports": "./src/index.mjs",
   "scripts": {
-    "build": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs",
-    "lint": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs",
-    "typecheck": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs",
-    "test:unit": "node --test test/index.test.mjs",
+    "build": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs && node --check src/upgrade-check.mjs",
+    "lint": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs && node --check src/upgrade-check.mjs",
+    "typecheck": "node --check src/index.mjs && node --check src/migrate.mjs && node --check src/prepare.mjs && node --check src/upgrade-check.mjs",
+    "test:unit": "node --test test/index.test.mjs test/upgrade-check.test.mjs",
     "test:integration": "node ../../scripts/testing/run-integration-tests.mjs database test/*.integration.test.mjs"
   },
   "dependencies": {

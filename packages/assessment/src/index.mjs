@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { subjectCountry } from './subjects.mjs';
+
+export * from './subjects.mjs';
 
 export const ASSESSMENT_OUTCOMES = Object.freeze(['PASS', 'FAIL', 'UNKNOWN', 'NOT_APPLICABLE']);
 
@@ -53,7 +56,7 @@ function compare(actual, operator, expected) {
 //
 // A malformed `markets` throws instead of being ignored. Ignoring it would fall back to `country` and could
 // report NOT_APPLICABLE for a packaging that is in scope in a market the caller listed wrongly.
-function marketsOf(input) {
+export function marketsOf(input) {
   const markets = input.markets;
   if (markets !== undefined && markets !== null
       && (!Array.isArray(markets) || markets.some((market) => typeof market !== 'string'))) {
@@ -65,19 +68,26 @@ function marketsOf(input) {
   return set;
 }
 
-function notApplicable(rule, input, date) {
+const isMissing = (value) => value === undefined || value === null || value === '';
+
+function notApplicable(rule, input, date, subject) {
   if (rule.status === 'withdrawn') return 'withdrawn';
   if (date < new Date(`${rule.effectiveFrom}T00:00:00.000Z`)) return 'before_effective_date';
   if (rule.effectiveTo && date > new Date(`${rule.effectiveTo}T23:59:59.999Z`)) return 'after_effective_date';
   // A rule applies when ANY market of the packaging is within its countries; it is out of scope only when none
   // is. Whether one verdict per packaging is enough when the markets differ is a separate, open decision.
+  // A subject with a country (a packaging on a market, an operator on a market) is judged for that country, and for no other: the
+  // rule is in scope when the country of the subject is among its countries, whatever other markets the packaging has.
   const countries = rule.applicability?.countries || [];
   if (countries.length) {
-    const markets = marketsOf(input);
+    const ofSubject = subjectCountry(subject);
+    const markets = ofSubject === null ? marketsOf(input) : new Set([ofSubject]);
     if (!countries.some((country) => markets.has(country))) return 'country_out_of_scope';
   }
+  // A packaging whose type is not recorded is not taken out of scope: nothing is known about it, so the rule is evaluated and
+  // answers UNKNOWN naming the input (see `evaluateAssessment`). Only a recorded type that is not listed is out of scope.
   const packagingTypes = rule.applicability?.packagingTypes || [];
-  if (packagingTypes.length && !packagingTypes.includes(input.packagingType)) return 'packaging_type_out_of_scope';
+  if (packagingTypes.length && !isMissing(input.packagingType) && !packagingTypes.includes(input.packagingType)) return 'packaging_type_out_of_scope';
   return null;
 }
 
@@ -85,13 +95,15 @@ function validEvidence(items, type) {
   return items.find((item) => item.type === type && item.status === 'accepted' && item.scanStatus === 'clean' && !item.expired);
 }
 
-export function evaluateAssessment({ assessmentId, rule: candidateRule, input = {}, evidence = [], at = new Date() }) {
+// `subject` is the object of the subject (its fields, see `subjects.mjs`) of a result that is not about a whole packaging; it decides the country
+// a rule's `applicability.countries` is compared with. Without it the result is about the packaging and its markets, as before.
+export function evaluateAssessment({ assessmentId, rule: candidateRule, input = {}, evidence = [], at = new Date(), subject = null }) {
   if (!assessmentId) throw new TypeError('assessmentId is required.');
   const rule = validateAssessmentRule(candidateRule);
   const date = new Date(at);
   if (Number.isNaN(date.valueOf())) throw new TypeError('Assessment date is invalid.');
 
-  const scopeReason = notApplicable(rule, input, date);
+  const scopeReason = notApplicable(rule, input, date, subject);
   if (scopeReason) {
     return {
       id: assessmentId,
@@ -107,7 +119,9 @@ export function evaluateAssessment({ assessmentId, rule: candidateRule, input = 
     };
   }
 
-  const missingInputs = rule.requiredInputs.filter((name) => input[name] === undefined || input[name] === null || input[name] === '');
+  const missingInputs = rule.requiredInputs.filter((name) => isMissing(input[name]));
+  // The rule is scoped by packaging type and the type is not recorded: the rule may apply, so it is answered, and the answer names the input.
+  if ((rule.applicability?.packagingTypes || []).length && isMissing(input.packagingType) && !missingInputs.includes('packagingType')) missingInputs.push('packagingType');
   const evidenceByType = new Map(rule.requiredEvidence.map((type) => [type, validEvidence(evidence, type)]));
   const missingEvidence = [...evidenceByType].filter(([, item]) => !item).map(([type]) => type);
   const evidenceIds = [...evidenceByType.values()].filter(Boolean).map((item) => item.id).sort();

@@ -1,9 +1,9 @@
 // The evidence collections were rendered whole.
 //
-// `GET /v1/evidence` and `GET /v1/evidence-requirements` returned every row with no `LIMIT` until
+// `GET /v2/evidence` and `GET /v2/evidence-requirements` returned every row with no `LIMIT` until
 // 2026-08-01, and the workbench asked for them with no parameters: a tenant with ten thousand evidence
 // files received ten thousand rows and rendered ten thousand table rows, and the requirement `<select>`
-// was filled from the same unbounded answer. `/v1/catalog/:resource` and `/v1/gaps` had been paginated
+// was filled from the same unbounded answer. `/v2/catalog/:resource` and `/v2/gaps` had been paginated
 // on both sides since the catalog defect; these two were missed.
 //
 // The selector is the reason this file exists separately from `paging.test.mjs`. A table may hold a page
@@ -23,7 +23,7 @@ const { RequirementsFooter, withCurrency } = await import('../src/App.jsx');
 const { SUPPORTED_LOCALES, translate } = await import('../src/i18n.js');
 
 const source = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-const apiSource = await readFile(new URL('../../api/src/app.mjs', import.meta.url), 'utf8');
+const apiSource = await readFile(new URL('../../api/src/api-version.mjs', import.meta.url), 'utf8');
 const render = (props) => renderToStaticMarkup(createElement(RequirementsFooter, { t: (key) => key, busy: false, onMore: () => {}, ...props }));
 
 test('the selector asks for the largest page the API will actually serve', () => {
@@ -31,14 +31,14 @@ test('the selector asks for the largest page the API will actually serve', () =>
   // 400 rather than clamping it — deliberately, so a caller who asked for 5 000 and received 500 cannot
   // read that as "there are only 500" — which means a client that guesses high does not get a big page,
   // it gets a refusal and an empty dropdown.
-  const declared = /export const PAGE_LIMIT_MAX = (\d+);/u.exec(apiSource);
-  assert.ok(declared, 'PAGE_LIMIT_MAX is no longer exported from the API; the selector page size now rests on nothing');
+  const declared = /export const V2_PAGE_LIMIT_MAX = (\d+);/u.exec(apiSource);
+  assert.ok(declared, 'V2_PAGE_LIMIT_MAX is no longer exported from the API; the selector page size now rests on nothing');
   assert.equal(SELECT_PAGE_SIZE, Number(declared[1]));
-  assert.equal(pagePath('/v1/evidence-requirements', { limit: SELECT_PAGE_SIZE }), '/v1/evidence-requirements?limit=500&offset=0');
+  assert.equal(pagePath('/v2/evidence-requirements', { limit: SELECT_PAGE_SIZE }), '/v2/evidence-requirements?limit=500');
   // The table keeps the ordinary page size: the trade-off that justifies a larger page for a chooser
   // does not apply to rows the reader can count.
   assert.equal(SELECT_PAGE_SIZE > PAGE_SIZE, true);
-  assert.equal(pagePath('/v1/evidence'), '/v1/evidence?limit=100&offset=0');
+  assert.equal(pagePath('/v2/evidence'), '/v2/evidence?limit=100');
 });
 
 test('a requirement list that stops short says so, and offers the rest', () => {
@@ -96,16 +96,16 @@ test('no paginated collection is still requested as a whole', () => {
   // The class, not the instance. Both defects here were one missing `pagePath(...)` at a call site, and
   // a route paginated on the server while the client asks for everything is a client that receives page
   // one and calls it the collection.
-  // A call with a path and no options object is a GET, which is what a listing is. `POST /v1/evidence`
+  // A call with a path and no options object is a GET, which is what a listing is. `POST /v2/evidence`
   // is the upload and passes a body, so it is not one of these and must not be counted as one.
-  const bare = [...source.matchAll(/api\('(\/v1\/[^']+)'\s*\)/gu)].map((match) => match[1]);
+  const bare = [...source.matchAll(/api\('(\/v2\/[^']+)'\s*\)/gu)].map((match) => match[1]);
   assert.ok(bare.length > 0, 'the call sites could not be read from App.jsx, so this proved nothing');
-  for (const path of ['/v1/evidence', '/v1/evidence-requirements', '/v1/gaps']) {
+  for (const path of ['/v2/evidence', '/v2/evidence-requirements', '/v2/gaps']) {
     assert.equal(bare.includes(path), false, `${path} is paginated by the server and requested unpaginated`);
   }
-  // And each of the four paginated collections reads `hasMore` rather than discarding it, which is what
-  // the gaps table did for as long as `/v1/gaps` had been reporting it.
-  for (const state of ['setCatalogMore', 'setGapsMore', 'setRequirementsMore', 'setEvidenceMore']) {
-    assert.match(source, new RegExp(`${state}\\(Boolean\\(result\\.hasMore\\)\\)`, 'u'), `${state} is not fed from the server's own answer`);
+  // And each of the four paginated collections keeps the cursor of the next page rather than discarding it, which is what
+  // the gaps table did for as long as the gaps list had been reporting it.
+  for (const state of ['setCatalogCursor', 'setGapsCursor', 'setRequirementsCursor', 'setEvidenceCursor']) {
+    assert.match(source, new RegExp(`${state}\\(nextCursorOf\\(result\\)\\)`, 'u'), `${state} is not fed from the server's own answer`);
   }
 });

@@ -16,8 +16,9 @@
 //   * the export itself is audited with its resource, format and row count, and with no data.
 
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
-import { csvCell } from '../../../packages/packaging-master/src/epr.mjs';
-import { bulkError } from './bulk-csv.mjs';
+import { csvCell, quoteCsvField } from '../../../packages/packaging-master/src/epr.mjs';
+import { bulkError, guardCell } from './bulk-csv.mjs';
+import { IMPORT_LIMITS } from './import-limits.mjs';
 import {
   MISSING_EVIDENCE_COLUMNS, MISSING_EVIDENCE_FROM, MISSING_EVIDENCE_WHERE,
 } from './supplier-access-service.mjs';
@@ -78,7 +79,7 @@ export const EXPORT_RESOURCES = Object.freeze({
               FROM assessments a
               JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
               LEFT JOIN packaging p ON p.tenant_id = a.tenant_id AND p.id = a.packaging_id
-             WHERE a.tenant_id = $1
+             WHERE a.tenant_id = $1 AND a.subject_kind = 'packaging' AND a.status IN ('completed', 'superseded')
                AND NOT EXISTS (SELECT 1 FROM assessments later WHERE later.tenant_id = a.tenant_id AND later.supersedes_id = a.id)
                ${own === null ? '' : `AND ${OWN_SINCE('a', 'evaluated_at')}`}`,
       params: own === null ? [] : [own],
@@ -100,7 +101,7 @@ export const EXPORT_RESOURCES = Object.freeze({
               LEFT JOIN packaging p ON p.tenant_id = g.tenant_id AND p.id = g.packaging_id
               LEFT JOIN assessments ca ON ca.tenant_id = g.tenant_id AND ca.id = g.current_assessment_id
               LEFT JOIN assessment_results r ON r.tenant_id = g.tenant_id AND r.assessment_id = g.current_assessment_id
-             WHERE g.tenant_id = $1 ${own === null ? '' : `AND ${OWN_SINCE('ca', 'evaluated_at')}`}`,
+             WHERE g.tenant_id = $1 AND g.subject_kind = 'packaging' ${own === null ? '' : `AND ${OWN_SINCE('ca', 'evaluated_at')}`}`,
       params: own === null ? [] : [own],
     }),
   }),
@@ -204,11 +205,18 @@ export const exportResource = (key) => (Object.hasOwn(EXPORT_RESOURCES, key) ? E
 
 const isoOrText = (value) => (value instanceof Date ? value.toISOString() : value);
 
-function csvLine(columns, row) {
+// The cell of an exchange file: quoted as RFC 4180 asks and guarded with the invertible guard of `bulk-csv.mjs`, so that the import
+// reads back exactly the text that was written. (`csvCell` of the other exports adds an apostrophe the import cannot take off.)
+export function exchangeCell(value) {
+  if (value === null || value === undefined) return '';
+  return quoteCsvField(guardCell(String(value)));
+}
+
+function csvLine(columns, row, cell = null) {
   return `${columns.map((column) => {
     let value = isoOrText(row[column.key]);
     if (column.json) value = value === null || value === undefined ? null : JSON.stringify(value);
-    return csvCell(value, { numeric: column.numeric === true });
+    return cell === null ? csvCell(value, { numeric: column.numeric === true }) : cell(value);
   }).join(',')}\r\n`;
 }
 
@@ -240,10 +248,20 @@ function pageSql(innerSql, count) {
  * @param {(headers: {contentType: string, filename: string}) => void} [options.begin]  called once, after the checks and before the first write
  * @returns {Promise<{rows: number}>}
  */
-export async function streamBulkExport(pool, identity, resourceKey, { format, limit = null, offset = 0, supplierId = null, write, begin = () => {}, now = new Date(), writeTimeoutMs = EXPORT_WRITE_TIMEOUT_MS, maxConcurrent = EXPORT_MAX_CONCURRENT, maxPerTenant = EXPORT_MAX_PER_TENANT, maxPerAccount = identity.role === 'supplier_user' ? EXPORT_MAX_PER_SUPPLIER_ACCOUNT : EXPORT_MAX_PER_ACCOUNT, totalTimeoutMs = EXPORT_TOTAL_TIMEOUT_MS }) {
-  const resource = exportResource(resourceKey);
+export async function streamBulkExport(pool, identity, resourceKey, options) {
+  return streamResource(pool, identity, resourceKey, exportResource(resourceKey), options);
+}
+
+// The exchange export of `GET /v2/exports/:kind` for a CSV kind: the columns of the import, one row per current record, in a file
+// the import reads back (`import-kinds.mjs`). `resource` is built by `exchangeResource` below.
+export async function streamExchangeExport(pool, identity, resourceKey, resource, options) {
+  if (identity.role === 'supplier_user') throw bulkError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+  return streamResource(pool, identity, resourceKey, resource, { ...options, format: 'csv' });
+}
+
+async function streamResource(pool, identity, resourceKey, resource, { format, limit = null, offset = 0, supplierId = null, write, begin = () => {}, now = new Date(), writeTimeoutMs = EXPORT_WRITE_TIMEOUT_MS, maxConcurrent = EXPORT_MAX_CONCURRENT, maxPerTenant = EXPORT_MAX_PER_TENANT, maxPerAccount = identity.role === 'supplier_user' ? EXPORT_MAX_PER_SUPPLIER_ACCOUNT : EXPORT_MAX_PER_ACCOUNT, totalTimeoutMs = EXPORT_TOTAL_TIMEOUT_MS }) {
   // A supplier account reaches only the resources scoped to it; every other one answers as an unknown resource does.
-  if (resource === null || (identity.role === 'supplier_user' && (!resource.scoped || !identity.supplierId))) throw bulkError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+  if (resource === null || resource === undefined || (identity.role === 'supplier_user' && (!resource.scoped || !identity.supplierId))) throw bulkError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
   if (!['csv', 'json'].includes(format)) throw bulkError('BULK_FORMAT_INVALID', 'Field "format" must be csv or json.', 400);
 
   const own = identity.role === 'supplier_user' ? identity.supplierId : null;
@@ -262,8 +280,9 @@ export async function streamBulkExport(pool, identity, resourceKey, { format, li
       const counted = (await client.query(paging.count, baseParameters)).rows[0].total;
       const available = Math.max(0, counted - offset);
       const toSend = limit === null ? available : Math.min(limit, available);
-      if (limit === null && counted > EXPORT_MAX_ROWS) {
-        throw bulkError('BULK_EXPORT_TOO_LARGE', `The export has ${counted} rows, more than ${EXPORT_MAX_ROWS}; request it in pages with "limit" and "offset".`, 413);
+      const ceiling = resource.exchange === true ? IMPORT_LIMITS.maxRows : EXPORT_MAX_ROWS;
+      if (limit === null && counted > ceiling) {
+        throw bulkError('BULK_EXPORT_TOO_LARGE', `The export has ${counted} rows, more than ${ceiling}; request it in pages with "limit" and "offset".`, 413);
       }
       await appendAudit(client, {
         action: 'bulk_export.generated', entityType: 'bulk_export', entityId: identity.actorId,
@@ -277,7 +296,7 @@ export async function streamBulkExport(pool, identity, resourceKey, { format, li
     // always just in time, loses its place when the time is up.
     const put = (text) => withWriteTimeout(write(text), Math.max(1, Math.min(writeTimeoutMs, deadline - Date.now())));
     const stamp = now.toISOString().slice(0, 10);
-    begin({ contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8', filename: `openppwr-${resourceKey}-${stamp}.${format}` });
+    begin({ contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8', filename: `openppwr-${resourceKey.replace(/[^A-Za-z0-9-]+/gu, '-')}-${stamp}.${format}` });
     if (format === 'csv') {
       await put(`${resource.columns.map((column) => csvCell(column.header)).join(',')}\r\n`);
     } else {
@@ -294,7 +313,7 @@ export async function streamBulkExport(pool, identity, resourceKey, { format, li
         : await client.query(paging.next, [...baseParameters, last, size])).rows);
       if (rows.length === 0) break;
       const pieces = rows.map((row, index) => (format === 'csv'
-        ? csvLine(resource.columns, row)
+        ? csvLine(resource.columns, row, resource.exchange === true ? exchangeCell : null)
         : `${sent + index === 0 ? '' : ','}${jsonItem(resource.columns, row)}`));
       await put(pieces.join(''));
       sent += rows.length;
@@ -341,4 +360,129 @@ function withWriteTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(bulkError('BULK_EXPORT_CLIENT_TOO_SLOW', 'The client did not read the export in time.', 408)), ms); });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The exchange export (`GET /v2/exports/:kind`): what the unified import takes, written in the form it takes it.
+
+// The table of each CSV kind. `current` is true where rows replace one another (`supersedes_id`): only the row no later row
+// replaces is written, and its own `supersedes_id` is left empty, so that the import records it as a first statement.
+const EXCHANGE_TABLES = Object.freeze({
+  'market-quantities': { table: 'packaging_market_quantities', current: true },
+  'register:packaging-operators': { table: 'packaging_operators', current: false },
+  'register:packaging-identification': { table: 'packaging_identification', current: false },
+  'register:operator-verifications': { table: 'operator_verifications', current: true },
+  'register:chain-of-custody': { table: 'packaging_chain_of_custody', current: false },
+  'register:packaging-markets': { table: 'packaging_markets', current: true },
+  'register:art91-formats': { table: 'art91_format_declarations', current: true },
+  'register:industrial-compostability': { table: 'industrial_compostability_statements', current: true },
+  'register:home-composting': { table: 'home_composting_statements', current: true },
+  'register:home-composting-requirements': { table: 'home_composting_requirement_facts', current: true },
+  'register:plant-production': { table: 'packaging_plant_production', current: true },
+  'register:transport-annual-units': { table: 'transport_packaging_annual_units', current: true },
+});
+
+export const EXCHANGE_CSV_KINDS = Object.freeze(Object.keys(EXCHANGE_TABLES));
+
+/** @param {{kind: string, spec: {columns: {name: string}[]}}} entry  an entry of `IMPORT_KINDS` of the CSV family */
+export function exchangeResource(entry) {
+  const source = EXCHANGE_TABLES[entry.kind];
+  if (!source) return null;
+  const names = entry.spec.columns.map((column) => column.name);
+  const select = names.map((name) => (name === 'supersedes_id' ? 'NULL::text AS supersedes_id' : `t.${name}::text AS ${name}`)).join(', ');
+  return Object.freeze({
+    scoped: false,
+    exchange: true,
+    columns: Object.freeze(names.map((name) => col(name))),
+    inner: () => ({
+      sql: `SELECT ${select}, t.id::text AS _k FROM ${source.table} t WHERE t.tenant_id = $1${source.current
+        ? ` AND NOT EXISTS (SELECT 1 FROM ${source.table} later WHERE later.tenant_id = t.tenant_id AND later.supersedes_id = t.id)`
+        : ''}`,
+      params: [],
+    }),
+  });
+}
+
+const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== null && value !== undefined));
+const asNumber = (value) => (value === null || value === undefined ? null : Number(value));
+
+/**
+ * The catalogue as the document the import contract reads (`schemaVersion` 1.2): suppliers, materials, components and packaging
+ * with the standing bill of materials and the composition. Each packaging carries a read-only `legacy` block with the fields
+ * version 2 removed (`packagingType`, `country`, `recycledContentPct`, `recycledContentBasis`) as they are stored; the import
+ * ignores the block. Refused (413) when a list is longer than the import takes, because the file could not be imported back.
+ */
+export async function exportMasterData(pool, identity, { now = new Date() } = {}) {
+  if (identity.role === 'supplier_user') throw bulkError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
+  const tooLarge = (message) => bulkError('BULK_EXPORT_TOO_LARGE', message, 413);
+  const document = await withTenantTransaction(pool, identity, async (client) => {
+    const counts = (await client.query(
+      `SELECT (SELECT count(*) FROM suppliers) AS suppliers, (SELECT count(*) FROM materials) AS materials,
+              (SELECT count(*) FROM components) AS components, (SELECT count(*) FROM packaging) AS packaging`,
+    )).rows[0];
+    for (const [name, value] of Object.entries(counts)) {
+      if (Number(value) > IMPORT_LIMITS.maxRows) throw tooLarge(`The catalogue has ${value} ${name}, more than the ${IMPORT_LIMITS.maxRows} the import takes.`);
+    }
+    const tenant = identity.tenantId;
+    const [suppliers, materials, components, packaging, boms, lines, composition] = await Promise.all([
+      client.query('SELECT id, name FROM suppliers WHERE tenant_id = $1 ORDER BY id', [tenant]),
+      client.query('SELECT id, name, family, recycled_content_pct::text AS pct, polymer_code, is_plastic FROM materials WHERE tenant_id = $1 ORDER BY id', [tenant]),
+      client.query('SELECT id, name, material_id, supplier_id, mass_g::text AS mass_g, recycled_content_pct::text AS pct FROM components WHERE tenant_id = $1 ORDER BY id', [tenant]),
+      client.query(
+        `SELECT id, name, supplier_id, packaging_level, reusable, mass_g::text AS mass_g, volume_cm3::text AS volume_cm3, content_volume_cm3::text AS content_volume_cm3,
+                length_mm::text AS length_mm, width_mm::text AS width_mm, height_mm::text AS height_mm, food_contact, contact_sensitivity,
+                packaging_type, country, recycled_content_pct::text AS pct, recycled_content_basis
+           FROM packaging WHERE tenant_id = $1 ORDER BY id`, [tenant]),
+      client.query(
+        `SELECT b.id, b.packaging_id, b.version FROM boms b
+          WHERE b.tenant_id = $1 AND b.status = 'approved'
+            AND b.version = (SELECT max(v.version) FROM boms v WHERE v.tenant_id = b.tenant_id AND v.packaging_id = b.packaging_id AND v.status = 'approved')
+          ORDER BY b.packaging_id`, [tenant]),
+      client.query(
+        `SELECT bl.bom_id, bl.component_id, bl.quantity::text AS quantity, bl.quantity_unit FROM bom_lines bl
+           JOIN boms b ON b.tenant_id = bl.tenant_id AND b.id = bl.bom_id
+          WHERE bl.tenant_id = $1 AND b.status = 'approved'
+            AND b.version = (SELECT max(v.version) FROM boms v WHERE v.tenant_id = b.tenant_id AND v.packaging_id = b.packaging_id AND v.status = 'approved')
+          ORDER BY bl.bom_id, bl.component_id`, [tenant]),
+      client.query('SELECT parent_packaging_id, child_packaging_id, quantity FROM packaging_composition WHERE tenant_id = $1 ORDER BY parent_packaging_id, child_packaging_id', [tenant]),
+    ]);
+    if (lines.rows.length > IMPORT_LIMITS.maxRows) throw tooLarge(`The bills of materials have ${lines.rows.length} lines, more than the ${IMPORT_LIMITS.maxRows} the import takes.`);
+    const linesOf = new Map();
+    for (const line of lines.rows) {
+      if (!linesOf.has(line.bom_id)) linesOf.set(line.bom_id, []);
+      linesOf.get(line.bom_id).push(clean({ componentId: line.component_id, quantity: asNumber(line.quantity), unit: line.quantity_unit }));
+    }
+    const bomOf = new Map(boms.rows.map((bom) => [bom.packaging_id, { id: bom.id, version: bom.version, lines: linesOf.get(bom.id) ?? [] }]));
+    const edgesOf = new Map();
+    for (const edge of composition.rows) {
+      if (!edgesOf.has(edge.parent_packaging_id)) edgesOf.set(edge.parent_packaging_id, []);
+      edgesOf.get(edge.parent_packaging_id).push({ packagingId: edge.child_packaging_id, quantity: Number(edge.quantity) });
+    }
+    return {
+      schemaVersion: '1.2',
+      suppliers: suppliers.rows.map((row) => ({ id: row.id, name: row.name })),
+      materials: materials.rows.map((row) => clean({ id: row.id, name: row.name, family: row.family, recycledContentPct: asNumber(row.pct), polymerCode: row.polymer_code, isPlastic: row.is_plastic })),
+      components: components.rows.map((row) => clean({ id: row.id, name: row.name, materialId: row.material_id, supplierId: row.supplier_id, massG: asNumber(row.mass_g), recycledContentPct: asNumber(row.pct) })),
+      packaging: packaging.rows.map((row) => {
+        const item = clean({
+          id: row.id, name: row.name, supplierId: row.supplier_id, packagingLevel: row.packaging_level, reusable: row.reusable,
+          massG: asNumber(row.mass_g), volumeCm3: asNumber(row.volume_cm3), contentVolumeCm3: asNumber(row.content_volume_cm3),
+          lengthMm: asNumber(row.length_mm), widthMm: asNumber(row.width_mm), heightMm: asNumber(row.height_mm),
+          foodContact: row.food_contact, contactSensitivity: row.contact_sensitivity,
+        });
+        if (bomOf.has(row.id)) item.bom = bomOf.get(row.id);
+        if (edgesOf.has(row.id)) item.composition = edgesOf.get(row.id);
+        // Read-only: what version 1 stored, shown as it is. The import ignores this block.
+        item.legacy = { packagingType: row.packaging_type ?? null, country: row.country ?? null, recycledContentPct: asNumber(row.pct), recycledContentBasis: row.recycled_content_basis ?? null };
+        return item;
+      }),
+    };
+  });
+  const lineCount = document.packaging.reduce((sum, row) => sum + (row.bom?.lines.length ?? 0) + (row.composition?.length ?? 0), 0);
+  if (lineCount > IMPORT_LIMITS.maxRows) throw tooLarge(`The records carry ${lineCount} nested lines, more than the ${IMPORT_LIMITS.maxRows} the import takes.`);
+  await withTenantTransaction(pool, identity, (client) => appendAudit(client, {
+    action: 'bulk_export.generated', entityType: 'bulk_export', entityId: identity.actorId,
+    payload: { resource: 'exchange-master-data', format: 'json', rows: document.packaging.length, paged: false },
+  }));
+  return { document, filename: `openppwr-exchange-master-data-${now.toISOString().slice(0, 10)}.json` };
 }

@@ -106,7 +106,7 @@ export const PLANT_REGISTERS = Object.freeze({ manufacturingPlants, plantProduct
 // ---------------------------------------------------------------------------------------------------------------------
 // The average per plant and year.
 
-async function loadBomLines(client, tenantId, packagingIds) {
+export async function loadBomLines(client, tenantId, packagingIds) {
   const result = await client.query(
     `SELECT b.packaging_id, l.component_id, c.supplier_id AS component_supplier_id, l.quantity_base, l.quantity_kind, c.mass_g,
             c.recycled_content_pct AS component_recycled_pct, m.is_plastic, m.polymer_code, m.recycled_content_pct AS material_recycled_pct
@@ -166,23 +166,29 @@ export async function loadPlantYearAverage(client, tenantId, plantCode, year) {
   const production = (await standingRows(client, tenantId, 'packaging_plant_production', 't.plant_code = $2 AND t.calendar_year = $3', [plantCode, year]))
     .map((row) => ({ packagingId: row.packagingId, plantCode: row.plantCode, calendarYear: row.calendarYear, unitsProduced: row.unitsProduced }));
   const ids = [...new Set(production.map((row) => row.packagingId))];
-  const profiles = new Map();
-  if (ids.length > 0) {
-    const packagings = (await client.query('SELECT id, mass_g, single_use_beverage_bottle, contact_sensitivity FROM packaging WHERE tenant_id = $1 AND id = ANY($2::text[])', [tenantId, ids])).rows;
-    const categories = (await client.query('SELECT packaging_id, annex_ii_category FROM packaging_epr_categories_current WHERE tenant_id = $1 AND packaging_id = ANY($2::text[])', [tenantId, ids])).rows;
-    const lines = await loadBomLines(client, tenantId, ids);
-    for (const packaging of packagings) {
-      const own = categories.filter((row) => row.packaging_id === packaging.id);
-      profiles.set(packaging.id, buildPackagingProfile({
-        lines: lines.get(packaging.id) ?? [],
-        declaredMassG: packaging.mass_g === null ? null : Number(packaging.mass_g),
-        singleUseBeverageBottle: packaging.single_use_beverage_bottle ?? null,
-        contactSensitivity: packaging.contact_sensitivity ?? null,
-        annexIICategory: own.length === 1 ? Number(own[0].annex_ii_category) : null,
-      }));
-    }
-  }
+  const profiles = await loadPackagingProfiles(client, tenantId, ids);
   return computePlantYearAverage({ plantCode, calendarYear: year, production, profiles });
+}
+
+// The profile of each packaging in `ids` (see `buildPackagingProfile`), from the packaging record, the approved bill of materials and the
+// Annex II category. Shared by the average of one plant and by the inputs of the plant and year subjects.
+export async function loadPackagingProfiles(client, tenantId, ids) {
+  const profiles = new Map();
+  if (ids.length === 0) return profiles;
+  const packagings = (await client.query('SELECT id, mass_g, single_use_beverage_bottle, contact_sensitivity FROM packaging WHERE tenant_id = $1 AND id = ANY($2::text[])', [tenantId, ids])).rows;
+  const categories = (await client.query('SELECT packaging_id, annex_ii_category FROM packaging_epr_categories_current WHERE tenant_id = $1 AND packaging_id = ANY($2::text[])', [tenantId, ids])).rows;
+  const lines = await loadBomLines(client, tenantId, ids);
+  for (const packaging of packagings) {
+    const own = categories.filter((row) => row.packaging_id === packaging.id);
+    profiles.set(packaging.id, buildPackagingProfile({
+      lines: lines.get(packaging.id) ?? [],
+      declaredMassG: packaging.mass_g === null ? null : Number(packaging.mass_g),
+      singleUseBeverageBottle: packaging.single_use_beverage_bottle ?? null,
+      contactSensitivity: packaging.contact_sensitivity ?? null,
+      annexIICategory: own.length === 1 ? Number(own[0].annex_ii_category) : null,
+    }));
+  }
+  return profiles;
 }
 
 // The facts of the components of one packaging (Article 6(9), 7(3)), as the documentation and the assessment read them.
@@ -209,16 +215,16 @@ export function isComponentIdentifier(value) {
 
 export function registerRecycledContentPlantsRoutes(app, deps) {
   const { pool, rateLimit, asyncRoute, requirePermission, requirePkgId, requireUuid, withTenantTransaction } = deps;
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/economic-operators/:id/manufacturing-plants', register: manufacturingPlants, scopeOf: (request) => requireUuid(request.params.id) });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/packaging/:id/plant-production', register: plantProduction, scopeOf: (request) => requirePkgId(request.params.id) });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/economic-operators/:id/manufacturing-plants', register: manufacturingPlants, scopeOf: (request) => requireUuid(request.params.id) });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/packaging/:id/plant-production', register: plantProduction, scopeOf: (request) => requirePkgId(request.params.id) });
   const componentOf = (request) => {
     const id = request.params.id;
     if (!isComponentIdentifier(id)) throw Object.assign(new Error('Resource not found.'), { code: 'RESOURCE_NOT_FOUND', status: 404 });
     return id;
   };
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/components/:id/kind-statements', register: componentKinds, scopeOf: componentOf });
-  registerAppendOnlyRoutes(app, deps, { path: '/v1/components/:id/recycled-origin', register: recycledOrigins, scopeOf: componentOf });
-  app.get('/v1/manufacturing-plants/:plantCode/recycled-content-average', rateLimit('read'), asyncRoute(async (request, response) => {
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/components/:id/kind-statements', register: componentKinds, scopeOf: componentOf });
+  registerAppendOnlyRoutes(app, deps, { path: '/v2/components/:id/recycled-origin', register: recycledOrigins, scopeOf: componentOf });
+  app.get('/v2/manufacturing-plants/:plantCode/recycled-content-average', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const plantCode = String(request.params.plantCode);
     if (!PLANT_CODE_PATTERN.test(plantCode)) throw notFound();
@@ -232,7 +238,7 @@ export function registerRecycledContentPlantsRoutes(app, deps) {
       return loadPlantYearAverage(client, request.identity.tenantId, plantCode, year);
     }));
   }));
-  app.get('/v1/packaging/:id/component-facts', rateLimit('read'), asyncRoute(async (request, response) => {
+  app.get('/v2/packaging/:id/component-facts', rateLimit('read'), asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const packagingId = requirePkgId(request.params.id);
     readAssessmentDate(request.query);

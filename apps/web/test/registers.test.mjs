@@ -73,18 +73,23 @@ function moduleRoutes() {
 
 // ---- 1. routes ----------------------------------------------------------------------------------------
 // PUT and DELETE on a register answer 405 on purpose; they are refusals, not screens.
-const REGISTER_ROUTE = /app\.(get|post|patch)\('(\/v1\/(?:economic-operators|reuse-systems|packaging\/:id\/(?:deemed-manufacturer-facts|reuse-declarations|reuse-conditions|epr-references|substances-assessments|format-classifications|format-derogations|beverage-bottle-fact|operators|chain-of-custody|substance-facts|heavy-metal-results|pfas-results|environmental-claims|claims-reviews|corrective-measures|authority-requests|operator-verifications|change-log|markets|identification|technical-documentation|declaration-of-conformity|documents))[^']*)'/gu;
-// PUT and DELETE of an append-only register answer 405 and are not screens.
-const apiRoutes = () => new Set([
-  ...[...appSource.matchAll(REGISTER_ROUTE)].map((match) => `${match[1].toUpperCase()} ${match[2]}`),
-  ...[...moduleRoutes()].filter((route) => /^(GET|POST|PATCH) /u.test(route)),
-]);
+// The routes of the contract (docs/api/openapi-v2.json) in the families the register screens use, written the way the screens write them
+// (`:id`, not `{id}`). PUT and DELETE of an append-only register answer 405 and are not screens.
+const contract = JSON.parse(read('docs/api/openapi-v2.json'));
+const REGISTER_FAMILY = /^\/v2\/(?:economic-operators|reuse-systems|national-producer-registers|epr-simplified-thresholds|packaging\/\{id\}\/|components\/\{id\}\/)/u;
+const apiRoutes = () => new Set(Object.entries(contract.paths)
+  .filter(([path]) => REGISTER_FAMILY.test(path))
+  .flatMap(([path, item]) => Object.keys(item).filter((method) => /^(get|post|patch)$/u.test(method)).map((method) => `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/gu, ':$1')}`)));
+
+// Every route of the contract, for the check that a screen calls nothing the contract does not have.
+const contractRoutes = () => new Set(Object.entries(contract.paths).flatMap(([path, item]) => Object.keys(item).filter((method) => /^(get|post|patch|put|delete)$/u.test(method)).map((method) => `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/gu, ':$1')}`)));
 
 test('every register route the API serves has a screen, and every route a screen uses exists', () => {
   const api = apiRoutes();
   const screens = declaredRoutes();
   const withoutScreen = [...api].filter((route) => !screens.has(route));
-  const withoutRoute = [...screens].filter((route) => !api.has(route) && route !== 'GET /v1/packaging/:id/declaration-of-conformity');
+  const served = contractRoutes();
+  const withoutRoute = [...screens].filter((route) => !served.has(route));
   assert.deepEqual(withoutScreen, [], 'API routes with no screen');
   assert.deepEqual(withoutRoute, [], 'screen routes that the API does not serve');
   const writes = [...api].filter((route) => !route.startsWith('GET '));
@@ -93,9 +98,9 @@ test('every register route the API serves has a screen, and every route a screen
 
 test('control: a route added to the API without a screen is caught', () => {
   const api = apiRoutes();
-  api.add('POST /v1/packaging/:id/change-log-extra');
+  api.add('POST /v2/packaging/:id/change-log-extra');
   const screens = declaredRoutes();
-  assert.ok([...api].filter((route) => !screens.has(route)).includes('POST /v1/packaging/:id/change-log-extra'));
+  assert.ok([...api].filter((route) => !screens.has(route)).includes('POST /v2/packaging/:id/change-log-extra'));
 });
 
 // ---- 2. fields ----------------------------------------------------------------------------------------
@@ -260,11 +265,13 @@ test('every enum offered by a form is a value the API source knows', () => {
 
 // ---- 3. permissions -------------------------------------------------------------------------------------------------
 test('the permission a form needs is the permission the route checks', () => {
-  const blocks = [...appSource.matchAll(/app\.(post|patch)\('(\/v1\/(?:economic-operators|packaging\/:id\/[a-z-]+)[^']*)'[\s\S]*?(?=\n\s*app\.(?:get|post|patch|put|delete)\(|\n\s*\/\/ |$)/gu)];
+  // The permission the contract names for a route (`x-openppwr-permission`), keyed the way the screens write the route.
   const checked = new Map();
-  for (const block of blocks) {
-    const permission = /requirePermission\(request\.identity, '([a-z:]+)'\)/u.exec(block[0]);
-    if (permission) checked.set(`${block[1].toUpperCase()} ${block[2]}`, permission[1]);
+  for (const [path, item] of Object.entries(contract.paths)) {
+    for (const method of ['post', 'patch']) {
+      const permission = item[method]?.['x-openppwr-permission'];
+      if (typeof permission === 'string') checked.set(`${method.toUpperCase()} ${path.replace(/\{(\w+)\}/gu, ':$1')}`, permission);
+    }
   }
   let compared = 0;
   const forms = [];
@@ -481,19 +488,20 @@ test('German register texts use Erzeuger, Importeur and Vertreiber, and Herstell
 });
 
 // Review finding S-3: a chooser reads every page, stops at a safety limit, and says so.
-test('choosers read pages until hasMore is false; the safety stop reports truncation; a stale load is discarded', async () => {
+test('choosers read pages until the answer carries no cursor; the safety stop reports truncation; a stale load is discarded', async () => {
   const { loadAllPages } = await import('../src/registers-logic.js');
   const server = (total, pageSize) => {
     const calls = [];
     const api = async (path) => {
-      const offset = Number(/offset=(\d+)/.exec(path)[1]);
+      const cursor = /cursor=(\d+)/.exec(path);
+      const offset = cursor ? Number(cursor[1]) : 0;
       calls.push(offset);
       const items = Array.from({ length: Math.min(pageSize, total - offset) }, (_, index) => ({ id: offset + index }));
-      return { items, hasMore: offset + items.length < total };
+      return { items, limit: pageSize, nextCursor: offset + items.length < total ? String(offset + items.length) : null };
     };
     return { api, calls };
   };
-  const pathFor = (offset) => `/x?limit=500&offset=${offset}`;
+  const pathFor = (cursor) => `/x?limit=500${cursor ? `&cursor=${cursor}` : ''}`;
 
   const two = server(750, 500);
   const result = await loadAllPages(two.api, pathFor);

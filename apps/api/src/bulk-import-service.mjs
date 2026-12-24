@@ -28,7 +28,7 @@ const BEGIN_COMMIT_ROLLBACK = /^\s*(BEGIN|COMMIT|ROLLBACK)\s*;?\s*$/iu;
 const STATEMENT_TIMEOUT = /set_config\('statement_timeout'/iu;
 const KEY_PATTERN = /^[\x21-\x7e]{1,128}$/u;
 
-function singleTransactionPool(client) {
+export function singleTransactionPool(client) {
   const wrapper = {
     query: (sql, parameters) => (typeof sql === 'string' && (BEGIN_COMMIT_ROLLBACK.test(sql) || STATEMENT_TIMEOUT.test(sql))
       ? Promise.resolve({ rows: [], rowCount: 0 })
@@ -82,6 +82,49 @@ async function findMissingReferences(client, tenantId, spec, rows) {
 }
 
 /**
+ * Records the rows of a file already read, one savepoint per row, inside the transaction `client` is in. Every failing row is
+ * reported and not only the first. Nothing is committed here and nothing is audited as an import: the caller decides whether the
+ * transaction ends in a commit (an import), a rollback (a dry run or a rejected file), and writes the run.
+ * @returns {Promise<{errors: object[], created: {row: number, id: string}[]}>}
+ */
+export async function recordBulkRows(client, identity, spec, read, { now = new Date() } = {}) {
+  const errors = read.errors.map((error) => ({ ...error }));
+  const missing = await findMissingReferences(client, identity.tenantId, spec, read.rows);
+  const inner = singleTransactionPool(client);
+  const created = [];
+  for (const [index, row] of read.rows.entries()) {
+    const absent = spec.columns.filter((item) => missing.has(`${row.line}:${item.name}`));
+    if (absent.length > 0) {
+      for (const item of absent) {
+        errors.push(rowError(row.line, item.name, item.name === 'packaging_id' ? 'BULK_PACKAGING_NOT_FOUND' : 'BULK_REFERENCE_NOT_FOUND', `Column "${item.name}" names a record that does not exist in this tenant.`, item.field));
+      }
+      continue;
+    }
+    const { packagingId, ...body } = row.body;
+    const savepoint = `bulk_import_row_${index}`;
+    await client.query(`SAVEPOINT ${savepoint}`);
+    try {
+      const stored = await spec.record(inner, identity, packagingId, body, { now });
+      created.push({ row: row.line, id: stored.id });
+      await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+    } catch (error) {
+      await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+      if (error?.code === '23P01') {
+        errors.push(rowError(row.line, null, 'BULK_ROW_CONFLICT', 'The row overlaps a record that already stands.'));
+      } else if (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/u.test(error.code) && Number.isInteger(Number(error.status))) {
+        const { field, column } = columnOfError(spec, error.message);
+        errors.push(rowError(row.line, column, error.code, error.message, field));
+      } else {
+        throw error;
+      }
+    }
+  }
+  errors.sort((left, right) => left.row - right.row);
+
+  return { errors, created };
+}
+
+/**
  * @returns {Promise<object>} on success `{ status, imported, records, replayed, dryRun }`; on a rejected file an error
  *   with code `BULK_IMPORT_REJECTED`, `rowErrors`, `rowErrorsTotal` and `rowsChecked`. A dry run never throws for row
  *   problems: it answers with `valid: false` and the same report.
@@ -115,39 +158,7 @@ export async function importBulkCsv(pool, identity, registerKey, text, { dryRun 
         }
       }
 
-      const errors = read.errors.map((error) => ({ ...error }));
-      const missing = await findMissingReferences(client, identity.tenantId, spec, read.rows);
-      const inner = singleTransactionPool(client);
-      const created = [];
-      for (const [index, row] of read.rows.entries()) {
-        const absent = spec.columns.filter((item) => missing.has(`${row.line}:${item.name}`));
-        if (absent.length > 0) {
-          for (const item of absent) {
-            errors.push(rowError(row.line, item.name, item.name === 'packaging_id' ? 'BULK_PACKAGING_NOT_FOUND' : 'BULK_REFERENCE_NOT_FOUND', `Column "${item.name}" names a record that does not exist in this tenant.`, item.field));
-          }
-          continue;
-        }
-        const { packagingId, ...body } = row.body;
-        const savepoint = `bulk_import_row_${index}`;
-        await client.query(`SAVEPOINT ${savepoint}`);
-        try {
-          const stored = await spec.record(inner, identity, packagingId, body, { now });
-          created.push({ row: row.line, id: stored.id });
-          await client.query(`RELEASE SAVEPOINT ${savepoint}`);
-        } catch (error) {
-          await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
-          if (error?.code === '23P01') {
-            errors.push(rowError(row.line, null, 'BULK_ROW_CONFLICT', 'The row overlaps a record that already stands.'));
-          } else if (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/u.test(error.code) && Number.isInteger(Number(error.status))) {
-            const { field, column } = columnOfError(spec, error.message);
-            errors.push(rowError(row.line, column, error.code, error.message, field));
-          } else {
-            throw error;
-          }
-        }
-      }
-      errors.sort((left, right) => left.row - right.row);
-
+      const { errors, created } = await recordBulkRows(client, identity, spec, read, { now });
       if (errors.length > 0) throw new Unwound({ kind: 'rejected', ...report(errors, read.rowsChecked) });
       if (dryRun) throw new Unwound({ kind: 'dry_run', rowsChecked: read.rowsChecked, imported: created.length });
 

@@ -57,8 +57,8 @@ more useful than implying otherwise:
 
 ## Supported versions
 
-Security-update scope is stated in [`SECURITY.md`](SECURITY.md) and that table is the authority. Only the
-current minor line receives attention; older lines are superseded rather than maintained in parallel.
+Security-update scope is stated in [`SECURITY.md`](SECURITY.md) and that table is the authority. From the release of `2.0.0`
+only `2.x` receives fixes, security fixes included; `1.x` receives none.
 
 Upgrade compatibility is asserted for the immediately preceding version only. There is no test matrix over
 older versions, and no gate prevents a migration that would break one. Upgrade in sequence.

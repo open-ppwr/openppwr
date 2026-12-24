@@ -12,8 +12,8 @@ export const FOUR_RULES = Object.freeze({
   final: Object.freeze({ PASS: 86, FAIL: 0, UNKNOWN: 0, NOT_APPLICABLE: 42 }),
   // Gaps of the first assessment: packaging reference and rule, and the way a visitor closes it on the screen.
   gaps: Object.freeze([
-    Object.freeze({ id: 'ACME-PKG-002', rule: 'DEMO-RECYCLED-CONSISTENCY', way: 'remediate', value: 'recycled content 40' }),
-    Object.freeze({ id: 'ACME-PKG-006', rule: 'DEMO-RECYCLED-CONSISTENCY', way: 'remediate', value: 'recycled content 40' }),
+    Object.freeze({ id: 'ACME-PKG-002', rule: 'DEMO-RECYCLED-SHARE', way: 'materials', value: 'the two materials of the bill of materials' }),
+    Object.freeze({ id: 'ACME-PKG-006', rule: 'DEMO-RECYCLED-SHARE', way: 'materials', value: 'the two materials of the bill of materials' }),
     Object.freeze({ id: 'ACME-PKG-007', rule: 'DEMO-MASS-BALANCE', way: 'masterData', value: 'mass 50 g' }),
     Object.freeze({ id: 'ACME-PKG-009', rule: 'DEMO-MASS-BALANCE', way: 'masterData', value: 'mass 14.5 g' }),
     Object.freeze({ id: 'ACME-PKG-015', rule: 'DEMO-EMPTY-SPACE', way: 'masterData', value: 'content volume 1190 cm3' }),

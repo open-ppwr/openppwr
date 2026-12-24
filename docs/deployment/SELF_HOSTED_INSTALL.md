@@ -15,7 +15,7 @@ Prerequisites are PostgreSQL 18 with separate migration and runtime credentials,
 
 This page said "PostgreSQL 16+" until 2026-08-02, and nothing had ever run this software on 16 or 17. Every verification runs 18: the Compose stack pins `postgres:18.4-alpine` by digest, and the test harness starts an embedded 18.4 cluster. A minimum-version check in `packages/database/src/migrate.mjs` was the obvious alternative and was rejected, because it would have made "16+" an enforced promise on the strength of no measurement at all — a refusal at 15 implies an assurance at 16, and there is none to give. Pinning the check to 18 exactly was rejected for the mirror-image reason: it would refuse deployments nobody has shown to be broken. So the version is stated as the one that is verified, and it is not enforced. An incompatibility with another major version surfaces at migration time, which the release contract records under [promises without enforcement](../release/COMMUNITY_1_0_RELEASE_CONTRACT.md#promises-without-enforcement).
 
-The API image listens on port 3000 and writes evidence/dossier files below `/var/lib/openppwr`. The web process listens internally on 8080 and proxies `/v1` to the API; only web is loopback-published by Compose. Supply `OPENPPWR_BOOTSTRAP_TOKEN` from a secret manager, complete bootstrap once, then rotate or remove the bootstrap capability according to the production runbook. Do not expose login or evidence routes over HTTP.
+The API image listens on port 3000 and writes evidence/dossier files below `/var/lib/openppwr`. The web process listens internally on 8080 and proxies `/v2` to the API; only web is loopback-published by Compose. Supply `OPENPPWR_BOOTSTRAP_TOKEN` from a secret manager, complete bootstrap once, then rotate or remove the bootstrap capability according to the production runbook. Do not expose login or evidence routes over HTTP.
 
 The current image target is `linux/amd64` only. `arm64` is not claimed until tested.
 
@@ -120,7 +120,7 @@ sudo openppwr-installer bootstrap <slug> '<organization name>'
 This creates the deployment's one tenant, installs the worker's bearer token into the environment file, and
 marks the evidence volume. Do all three or the deployment is quietly broken -- the worker cannot
 authenticate without the token, and without the volume marker its retention sweep refuses to treat a
-missing file as a deleted one. Calling `POST /v1/bootstrap` by hand does the first and neither of the
+missing file as a deleted one. Calling `POST /v2/bootstrap` by hand does the first and neither of the
 others.
 
 **Bootstrap happens once per deployment and cannot be repeated.** Once a tenant exists the API answers
@@ -184,12 +184,12 @@ docker inspect --format '{{json .State.Health}}' openppwr-worker
 
 Source installations may start with `npm run start --workspace=@openppwr/worker`. Clamd communication uses INSTREAM protocol over private network. Clean and infected responses complete jobs; integrity mismatch, timeout, unavailable, oversized and malformed responses fail closed. Evidence content, filenames and scanner signatures are not logged. Worker exposes `/health`, `/health/live` and `/health/ready` on the configured health port; `/health` is the target the shared image health check uses, so it remains valid when the command is overridden. `/health/live` answers only whether the process is up, `/health/ready` whether it has authenticated and its poll loop is current, and `/health` reports operational detail including a degraded state. `SIGINT` and `SIGTERM` stop polling, close health listener and close database pool after current bounded scan finishes.
 
-No schema migration is needed for this worker. Deploy it as a separate process sharing the private evidence volume. Rollback by stopping it and restoring the previous worker executable/image; pending and failed jobs remain durable in PostgreSQL. When using the shared API image, override its command with `apps/worker/src/server.mjs`; the shared `/health` check works for both API and worker roles. Dead jobs are requeued only through authenticated tenant-admin route `POST /v1/scan-jobs/{jobId}/requeue`, which resets attempts and writes an audit event. Manual database requeue is prohibited.
+No schema migration is needed for this worker. Deploy it as a separate process sharing the private evidence volume. Rollback by stopping it and restoring the previous worker executable/image; pending and failed jobs remain durable in PostgreSQL. When using the shared API image, override its command with `apps/worker/src/server.mjs`; the shared `/health` check works for both API and worker roles. Dead jobs are requeued only through authenticated tenant-admin route `POST /v2/scan-jobs/{id}/requeue`, which resets attempts and writes an audit event. Manual database requeue is prohibited.
 
 ## Scheduled audit verification
 
 The audit record is a hash chain: every event carries the hash of the one before it, so altering or removing
-an event breaks the linkage and `GET /v1/audit/verify` recomputes the whole chain and says so. The route is
+an event breaks the linkage and `GET /v2/audit/verify` recomputes the whole chain and says so. The route is
 **on demand**. Nothing in a Community deployment runs it, which means tampering is detectable but not
 detected — it waits until somebody asks. Continuous verification with alerting is not part of Community and
 this document does not pretend otherwise.
@@ -242,15 +242,15 @@ which Community does not ship.
 ## Known limitations
 
 - **Individual credential rotation needs its own database principal.** `POST
-  /v1/identities/{id}/rotate-credential` replaces one identity's bearer token, returns the replacement
+  /v2/identities/{id}/rotate-credential` replaces one identity's bearer token, returns the replacement
   once, ends that identity's sessions and records the change in the audit chain — resetting the tenant is
   not the recovery path and never needs to be. The route runs on `openppwr_rotation`, so it exists only
   where `OPENPPWR_ROTATION_DATABASE_PASSWORD` is set; leave it unset and the route answers `404` and the
   only remaining path is the migration credential on the host. See the incident-response section of
   `OPERATIONAL_RUNBOOK.md`.
 - **Supplier accounts need their own database principal.** A tenant administrator creates, blocks and renews the
-  accounts of one supplier through `POST /v1/suppliers/{supplierId}/accounts`, `POST
-  /v1/supplier-accounts/{id}/block` and `POST /v1/supplier-accounts/{id}/renew`. The three database functions behind
+  accounts of one supplier through `POST /v2/suppliers/{supplierId}/accounts`, `POST
+  /v2/supplier-accounts/{id}/block` and `POST /v2/supplier-accounts/{id}/renew`. The three database functions behind
   them (migration 075) run on `openppwr_supplier_access`, a principal of its own: `openppwr_rotation` keeps
   exactly one function, and a role that collects capabilities is the session-issuing role under another name. The
   routes exist only where `OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD` is set (the installer writes it; `prepare.mjs`
@@ -259,6 +259,36 @@ which Community does not ship.
   authority by itself: each resolves the acting tenant administrator from the credential presented, writes the
   literal role `supplier_user`, and returns the new credential once. The password must differ from every other
   database password in the environment file.
+- **Named staff accounts need their own database principal.** A tenant administrator gives each person a named account in
+  one of the six staff roles (`tenant_admin`, `compliance_manager`, `packaging_editor`, `evidence_contributor`,
+  `evidence_reviewer`, `read_only_auditor`) through `GET /v2/accounts`, `POST /v2/accounts`, `POST
+  /v2/accounts/{id}/block` and `POST /v2/accounts/{id}/renew`, so that the audit chain records who acted and one lost
+  credential can be withdrawn without cutting everybody else off. The three database functions behind them (migration
+  098) run on `openppwr_staff_access`, a principal of its own, for the reason given for supplier accounts above. The
+  routes exist only where `OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD` is set (the installer writes it at `configure`
+  and adds it at `upgrade` when it is missing; `prepare.mjs` retires the role when it is unset), the API verifies at
+  startup that `OPENPPWR_STAFF_ACCESS_DATABASE_URL` connects as that role, and without it all four routes answer `404`.
+  The credential of a named account is a bearer credential, shown once, valid for 1 to 365 days (90 by default); it
+  is pasted into the "advanced" field of the sign-in panel and works without any demonstration account. There is no
+  password sign-in for these accounts. The functions refuse to block the last usable tenant administrator, and a tenant
+  holds at most 500 active staff accounts: a security ceiling that bounds what one leaked administrator credential can
+  create, not a limit of the edition. The password must differ from every other database password in the environment
+  file.
+- **The background assessor needs its own database principal and a service.** From 2.0.0 an assessment and a review freeze are queued runs
+  (`POST /v2/assessment-runs`, `POST /v2/review-freeze-runs`) that the `assessor` service works through, in chunks of 25 packagings. The service
+  runs the image of the API with the command `apps/api/src/assessor.mjs`, connects as `openppwr_assessor` (migration 099) with
+  `OPENPPWR_ASSESSOR_DATABASE_PASSWORD`, joins the database network only, publishes no port and mounts no evidence volume; the compose file
+  of the release sets a read-only root file system, no capabilities, `no-new-privileges`, user `65532`, 1 GB of memory and 1.5 CPUs. The
+  installer writes the password at `configure`, adds it at `upgrade` when it is missing and starts and stops the service with the others.
+  When the password is unset the role is retired and a requested run stays queued. The password must differ from every other database
+  password in the environment file. A manual deployment must add the service from `deploy/community/docker-compose.yml`.
+- **The verifier is a second service on a second principal.** The `verifier` service (command `apps/api/src/verifier.mjs`) recomputes every chunk the
+  assessor proposed, from the data in the database, and only then confirms the result; taking over the assessor alone cannot produce a valid
+  false result (the residual risk of the verifier, AR-AI-19, is described in `docs/release/KNOWN_LIMITATIONS.md`). It connects as `openppwr_verifier` (migration 115) with `OPENPPWR_VERIFIER_DATABASE_PASSWORD`, joins the database network only,
+  publishes no port, mounts no volume and shares no secret with the assessor; the posture of the container is the assessor's. The installer
+  writes the password at `configure`, adds it at `upgrade` when it is missing, starts and stops the service with the others and checks its health
+  in `verify`; `rollback` to a release without the service removes the container. When the password is unset the role is retired and no proposed
+  result is confirmed. The password must differ from every other database password in the environment file.
 - **`arm64` is untested and unsupported.** The build target is `linux/amd64` only; no `arm64` image has
   been built or validated.
 - **Upgrading across a version gap that introduces a new required secret or compose service** is now

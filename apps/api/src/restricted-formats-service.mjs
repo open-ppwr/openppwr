@@ -146,4 +146,3 @@ export const formatDerogations = defineRegister({
   },
 });
 
-export const FORMAT_REGISTERS = Object.freeze({ formatClassifications, formatDerogations });

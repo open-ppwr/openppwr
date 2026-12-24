@@ -30,7 +30,11 @@ import { unreachablePackages } from './unreachable-packages.mjs';
 const INSTALLER = 'scripts/installer/openppwr-installer';
 const COMPOSE = 'deploy/community/docker-compose.yml';
 const ENV_EXAMPLE = 'deploy/community/openppwr.env.example';
-const API = 'apps/api/src/app.mjs';
+// The route contract: generated from the code that registers the routes, and checked against it by
+// `npm run contract:check`, so reading it is reading the routes. The unauthenticated /health routes are not
+// part of /v2 and are read from the API source.
+const API = 'docs/api/openapi-v2.json';
+const API_SOURCE = 'apps/api/src/app.mjs';
 const MIGRATIONS = 'packages/database/migrations';
 const LOCALES = ['en', 'pl', 'de'];
 // Every release's own notes, resolved from the directory rather than typed. Hardcoding the current
@@ -46,7 +50,8 @@ const RELEASE_NOTE_FILES = readdirSync('docs/release')
 const findings = [];
 const installer = readFileSync(INSTALLER, 'utf8');
 const compose = readFileSync(COMPOSE, 'utf8');
-const apiSource = readFileSync(API, 'utf8');
+const apiContract = JSON.parse(readFileSync(API, 'utf8'));
+const apiSource = readFileSync(API_SOURCE, 'utf8');
 
 // ---- reading a page -----------------------------------------------------------------------------------
 //
@@ -255,7 +260,7 @@ const latestMigration = migrationNumbers.at(-1);
 let statedMigrations = 0;
 for (const entry of pages) {
   if (!relevant(entry)) continue;
-  const stated = [...entry.text.matchAll(/migrat(?:ion|ie|ionsstand)?\s+(\d{3})/giu)].map((match) => match[1]);
+  const stated = [...entry.text.matchAll(/(?:migrat(?:ion|ie|ionsstand)?|migracj[aię])\s+(\d{3})/giu)].map((match) => match[1]);
   if (stated.length === 0) continue;
   statedMigrations += stated.length;
   for (const number of stated) {
@@ -324,6 +329,11 @@ const UNREACHABLE_CLAIM = /([A-Za-zÀ-ɏ]+)\s+(?:packages|pakiety|Pakete)\b[^:.]
 for (const entry of pages) {
   if (entry.slug !== 'known-limitations' || !relevant(entry)) continue;
   const claim = UNREACHABLE_CLAIM.exec(entry.text);
+  // When no package is unreachable the page names none; a sentence that still counts some is stale.
+  if (unreachable.length === 0) {
+    if (claim) findings.push(`${entry.where}: still claims packages unreachable at runtime; the import graph says none`);
+    continue;
+  }
   if (!claim) {
     findings.push(`${entry.where}: no longer states which packages ship without being reachable at runtime`);
     continue;
@@ -402,8 +412,8 @@ for (const entry of configurationPages) {
 // rotation cannot do, in a sentence that names rotation's own route, is describing a bound rather than
 // denying the capability.
 
-const registeredRoutes = [...apiSource.matchAll(/app\.(get|post|put|patch|delete)\('([^']+)'/gu)]
-  .map((match) => match[2]);
+const healthRoutes = [...apiSource.matchAll(/app\.get\('(\/health[^']*)'/gu)].map((match) => match[1]);
+const registeredRoutes = [...Object.keys(apiContract.paths), ...healthRoutes];
 const normalise = (path) => path.replace(/\{[^}]+\}|:[a-zA-Z]+/gu, '*').replace(/[.,;)]+$/u, '');
 const registered = new Set(registeredRoutes.map(normalise));
 if (registered.size < 20) findings.push(`${API}: only ${registered.size} routes could be read; the route comparison cannot be trusted`);
@@ -411,17 +421,20 @@ if (registered.size < 20) findings.push(`${API}: only ${registered.size} routes 
 const apiReferencePages = pages.filter((entry) => entry.slug === 'api-reference' && relevant(entry));
 for (const entry of apiReferencePages) {
   // `/v1` alone is the version prefix the page explains in prose, not a route. A route has a path after it.
-  const mentioned = new Set([...entry.text.matchAll(/\/health(?:\/[a-z]+)?|\/v1\/[\w./{}:-]+/gu)].map((match) => normalise(match[0])));
+  // A prefix such as /v2/packaging/{id}/... introduces a family of routes; it is not itself a route.
+  const mentioned = new Set([...entry.text.matchAll(/\/health(?:\/[a-z]+)?|\/v2\/[\w./{}:-]*[\w}]/gu)].map((match) => normalise(match[0])));
   for (const route of registered) {
     if (!mentioned.has(route)) findings.push(`${entry.where}: ${API} registers ${route} and the API reference does not name it`);
   }
   for (const route of mentioned) {
+    // A family prefix (/v2/packaging/{id}/...) is a prefix of registered routes, not a route of its own.
+    if ([...registered].some((known) => known.startsWith(`${route}/`))) continue;
     if (!registered.has(route)) findings.push(`${entry.where}: names ${route}, which ${API} does not register`);
   }
 }
 
 // The capability, its route, and the ways this repository has denied it in the three languages it ships.
-const ROTATION_ROUTE = '/v1/identities/*/rotate-credential';
+const ROTATION_ROUTE = '/v2/identities/*/rotate-credential';
 const DENIALS = [
   /credentials?\s+(?:can\s?not|cannot|can't)\s+be\s+rotated/iu,
   /(?:can\s?not|cannot|can't)\s+be\s+rotated\s+(?:in\s+place|without)/iu,

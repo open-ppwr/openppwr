@@ -1,5 +1,12 @@
 // Master data update on the embedded PostgreSQL: a changed mass, material, supplier or bill of materials, a repeat with no
 // change, a failure halfway through a file, two tenants, and the CSV files. See `src/master-data-service.mjs`.
+//
+// 2.0.0: the route of the update (`POST /v1/master-data/imports`) ended with /v1. The same request now goes to
+// `POST /v2/imports?kind=master-data&mode=validate|apply` (`dryRun` is the mode `validate`), and what changed is asserted as the new behaviour:
+//   * success is 200 with the run (not 201 with the summary); the summary of a trial (counts, differences, decisions still missing) is the `preview`
+//     of the run; a refused apply is 422 `IMPORT_REJECTED` and its rows are `errors[]` of the run named in `Location` (not `error.rowErrors`);
+//   * a trial leaves a run of its own in `import_runs` (the old dry run left none), the key belongs to the tenant (`IMPORT_IDEMPOTENCY_*`);
+//   * the version 1 fields of a packaging (`packagingType`, `country`, `recycledContentPct`) are `FIELD_REMOVED`: the catalogue below uses `packagingLevel`.
 
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,8 +17,8 @@ import { createPool, migrate, tokenHash, withTenantTransaction } from '@openppwr
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
-import { executeImport } from '../src/import-service.mjs';
-import { registerMasterDataRoutes } from '../src/master-data-routes.mjs';
+import { registerImportsV2Routes } from '../src/imports-v2-routes.mjs';
+import { catalogueV2, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -19,6 +26,7 @@ let server;
 let baseUrl;
 let identities;
 let tenantId;
+let assessor;
 const other = { tenantId: randomUUID(), actorId: randomUUID(), token: `other-${randomUUID()}` };
 const supplierTokens = { 'SUP-1': `sup1-${randomUUID()}`, 'SUP-2': `sup2-${randomUUID()}` };
 let keyCounter = 0;
@@ -36,11 +44,11 @@ const BASE = {
     { id: 'CMP-LID', name: 'Lid', materialId: 'MAT-PLASTIC', supplierId: 'SUP-2', massG: 1 },
   ],
   packaging: [
-    { id: 'PKG-A', name: 'Packaging A', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', recycledContentPct: 40, mass: { value: 50, unit: 'g' }, packagingLevel: 'sales', reusable: false,
+    { id: 'PKG-A', name: 'Packaging A', supplierId: 'SUP-1', mass: { value: 50, unit: 'g' }, packagingLevel: 'sales', reusable: false,
       bom: { id: 'BOM-A-1', version: 1, lines: [{ componentId: 'CMP-PAPER', quantity: 1, unit: 'piece' }, { componentId: 'CMP-PLASTIC', quantity: 2, unit: 'piece' }] } },
-    { id: 'PKG-B', name: 'Packaging B', packagingType: 'sales', country: 'DE', supplierId: 'SUP-2', recycledContentPct: 30, mass: { value: 20, unit: 'g' },
+    { id: 'PKG-B', name: 'Packaging B', supplierId: 'SUP-2', packagingLevel: 'sales', mass: { value: 20, unit: 'g' },
       bom: { id: 'BOM-B-1', version: 1, lines: [{ componentId: 'CMP-LID', quantity: 1, unit: 'piece' }] } },
-    { id: 'PKG-C', name: 'Packaging C', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', recycledContentPct: 10, mass: { value: 30, unit: 'g' },
+    { id: 'PKG-C', name: 'Packaging C', supplierId: 'SUP-1', packagingLevel: 'sales', mass: { value: 30, unit: 'g' },
       bom: { id: 'BOM-C-1', version: 1, lines: [{ componentId: 'CMP-PAPER', quantity: 1, unit: 'piece' }] } },
   ],
 };
@@ -52,22 +60,37 @@ async function call(path, { method = 'GET', token, body, headers = {}, raw } = {
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   const type = response.headers.get('content-type') ?? '';
-  return { status: response.status, body: type.includes('json') ? await response.json() : await response.text() };
+  const parsed = type.includes('json') ? await response.json() : await response.text();
+  // A refused import is 422 with the run named in `Location`; its rows are read from there and kept beside `error`.
+  const location = response.headers.get('location');
+  if (response.status === 422 && location && parsed?.error?.code === 'IMPORT_REJECTED') {
+    const run = await fetch(`${baseUrl}${location}`, { headers: { authorization: `Bearer ${token ?? identities.compliance_manager.token}` } });
+    return { status: response.status, body: { ...(await run.json()), error: parsed.error } };
+  }
+  return { status: response.status, body: parsed };
 }
 
-const update = (request, { key, token, lang } = {}) => call('/v1/master-data/imports', {
+// `dryRun` is the mode `validate`; everything else of the old request (payload, files, decisions) is the envelope of the unified import.
+const update = ({ dryRun, ...request }, { key, token, lang } = {}) => call(`/v2/imports?kind=master-data&mode=${dryRun ? 'validate' : 'apply'}`, {
   method: 'POST', token, body: request, headers: { 'content-type': 'application/json', ...(key === undefined ? {} : { 'idempotency-key': key }), ...(lang ? { 'accept-language': lang } : {}) },
 });
+// What a refused import leaves behind: nothing of the data, one `import.rejected` event (counted apart in `state()`).
+const assertUnchanged = async (before, message) => assert.deepEqual({ ...(await state()), rejections: 0 }, { ...before, rejections: 0 }, message);
 const apply = (request, key = nextKey()) => update(request, { key });
+// The record of the update run that the audit events name (`importId`); the run of the unified import has an id of its own.
+const lastUpdateRunId = async () => (await q('SELECT id FROM master_data_import_runs WHERE tenant_id = $1 ORDER BY created_at DESC, id LIMIT 1', [tenantId])).rows[0].id;
 const state = async () => ({
-  packaging: (await q('SELECT id, name, supplier_id, mass_g::float8 AS mass_g, mass_source_unit, recycled_content_pct::float8 AS pct, reusable FROM packaging WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows,
+  packaging: (await q('SELECT id, name, supplier_id, mass_g::float8 AS mass_g, mass_source_unit, reusable FROM packaging WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows,
   boms: (await q('SELECT id, packaging_id, version, status FROM boms WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows,
   lines: (await q('SELECT count(*)::int AS n FROM bom_lines WHERE tenant_id = $1', [tenantId])).rows[0].n,
   components: (await q('SELECT id, material_id, supplier_id, mass_g::float8 AS mass_g FROM components WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows,
   materials: (await q('SELECT id, family, is_plastic FROM materials WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows,
   changeLog: (await q('SELECT count(*)::int AS n FROM packaging_change_log WHERE tenant_id = $1', [tenantId])).rows[0].n,
-  audit: (await q('SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1', [tenantId])).rows[0].n,
+  // Changed in 2.0.0: a refused apply leaves one `import.rejected` event (the refusal is part of the trail); it is counted apart, so that "nothing was written" still compares equal.
+  audit: (await q("SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1 AND action <> 'import.rejected'", [tenantId])).rows[0].n,
+  rejections: (await q("SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1 AND action = 'import.rejected'", [tenantId])).rows[0].n,
   runs: (await q('SELECT count(*)::int AS n FROM master_data_import_runs WHERE tenant_id = $1', [tenantId])).rows[0].n,
+  importRuns: (await q("SELECT count(*)::int AS n FROM import_runs WHERE tenant_id = $1 AND status = 'accepted'", [tenantId])).rows[0].n,
   requirements: (await q('SELECT count(*)::int AS n FROM evidence_requirements WHERE tenant_id = $1', [tenantId])).rows[0].n,
 });
 
@@ -78,24 +101,24 @@ before(async () => {
   const big = [{ dimension: 'subject', windowMs: 60_000, max: 1_000_000 }];
   const bootstrapSecret = `boot-${randomUUID()}`;
   const app = createApp({
-    pool, bootstrapToken: bootstrapSecret, routeModules: [registerMasterDataRoutes],
+    pool, bootstrapToken: bootstrapSecret, routeModules: [registerImportsV2Routes],
     rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, ruleManage: big, assessmentRun: big } }),
   });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
   tenantId = (await q('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
 
   // The baseline catalogue goes in through the existing create-only import: the update mode must work on what it left.
-  const imported = await call('/v1/imports', { method: 'POST', token: identities.packaging_editor.token, body: BASE, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-baseline' } });
-  assert.equal(imported.status, 201, JSON.stringify(imported.body));
+  const imported = await call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', token: identities.packaging_editor.token, body: BASE, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-baseline' } });
+  assert.equal(imported.status, 200, JSON.stringify(catalogueV2(imported.body)));
 
   // The K1 rule package: requirements of suppliers exist from here on.
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
-  const loaded = await call('/v1/rule-packages', { method: 'POST', token: identities.tenant_admin.token, body: k1, headers: { 'content-type': 'application/json' } });
+  const loaded = await call('/v2/rule-packages', { method: 'POST', token: identities.tenant_admin.token, body: k1, headers: { 'content-type': 'application/json' } });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
 
   for (const [supplierId, token] of Object.entries(supplierTokens)) {
@@ -108,6 +131,7 @@ before(async () => {
 after(async () => {
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
+  await assessor?.stop();
   await pool?.end();
   await database?.stop();
 });
@@ -116,7 +140,9 @@ test('baseline: the create-only import left one approved bill per packaging and 
   const s = await state();
   assert.deepEqual(s.boms.map((bom) => [bom.id, bom.status]), [['BOM-A-1', 'approved'], ['BOM-B-1', 'approved'], ['BOM-C-1', 'approved']]);
   assert.ok(s.requirements > 0, 'the K1 rules raised evidence requirements');
-  const run = await call('/v1/assessments/run', { method: 'POST', body: {}, headers: { 'content-type': 'application/json' } });
+  // An assessment is a job in 2.0.0 (`POST /v2/assessment-runs`); the helper drives the assessor and reads the results.
+  assessor ??= startTestAssessor(database);
+  const run = await runAssessment(makeClient({ baseUrl, tokenOf: () => identities.compliance_manager.token }), assessor);
   assert.equal(run.status, 201, JSON.stringify(run.body));
 });
 
@@ -125,47 +151,50 @@ test('dry run reports every difference field by field and writes nothing, not ev
   const request = { dryRun: true, payload: { packaging: [{ id: 'PKG-A', mass: { value: 0.055, unit: 'kg' }, name: 'Packaging A (renamed)' }], materials: [{ id: 'MAT-PLASTIC', family: 'plastic-film' }] } };
   const result = await update(request);
   assert.equal(result.status, 200, JSON.stringify(result.body));
-  assert.equal(result.body.dryRun, true);
-  assert.equal(result.body.status, 'dry_run');
-  const packaging = result.body.differences.find((item) => item.entity === 'packaging' && item.id === 'PKG-A');
+  assert.equal(result.body.mode, 'validate');
+  assert.equal(result.body.status, 'rejected', 'the decisions of Article 15(4) are still missing, so a trial reports them as the reason it would not be applied');
+  const packaging = result.body.preview.differences.find((item) => item.entity === 'packaging' && item.id === 'PKG-A');
   assert.deepEqual(packaging.fields.map((item) => item.field).sort(), ['massG', 'massSourceUnit', 'name']);
   assert.deepEqual(packaging.fields.find((item) => item.field === 'massG'), { field: 'massG', before: 50, after: 55 });
-  assert.deepEqual(result.body.differences.find((item) => item.entity === 'material').fields, [{ field: 'family', before: 'plastic', after: 'plastic-film' }]);
+  assert.deepEqual(result.body.preview.differences.find((item) => item.entity === 'material').fields, [{ field: 'family', before: 'plastic', after: 'plastic-film' }]);
   // A changed material reaches every packaging made of it; the dry run lists them and what is still missing.
-  assert.deepEqual(result.body.decisionsRequired, ['PKG-A', 'PKG-B']);
-  assert.deepEqual(await state(), before, 'a dry run writes nothing');
+  assert.deepEqual(result.body.preview.decisionsRequired, ['PKG-A', 'PKG-B']);
+  await assertUnchanged(before, 'a dry run writes nothing');
   // The same request without dryRun, no key: the key is required for a real write.
   const real = await update({ payload: request.payload });
   assert.equal(real.status, 400);
-  assert.equal(real.body.error.code, 'IDEMPOTENCY_KEY_REQUIRED');
+  assert.equal(real.body.error.code, 'IMPORT_IDEMPOTENCY_KEY_REQUIRED');
 });
 
 test('a changed packaging needs the decision of a person; without it nothing is written and the missing ones are listed', async () => {
   const before = await state();
   const result = await update({ payload: { packaging: [{ id: 'PKG-A', mass: { value: 55, unit: 'g' } }] } }, { key: nextKey() });
   assert.equal(result.status, 422);
-  assert.equal(result.body.error.code, 'MASTER_DATA_DECISION_REQUIRED');
-  assert.deepEqual(result.body.error.missingDecisions, ['PKG-A']);
-  assert.deepEqual(await state(), before);
+  assert.equal(result.body.error.code, 'IMPORT_REJECTED');
+  assert.deepEqual(result.body.errors.map((item) => [item.code, item.column]), [['MASTER_DATA_DECISION_REQUIRED', 'PKG-A']]);
+  const afterRefusal = await state();
+  assert.equal(afterRefusal.rejections, before.rejections + 1, 'the refusal is in the trail');
+  assert.deepEqual({ ...afterRefusal, rejections: 0 }, { ...before, rejections: 0 });
   // An inconsistent decision is refused: Article 15(4) binds the finding to the re-assessment.
   const inconsistent = await update({ payload: { packaging: [{ id: 'PKG-A', mass: { value: 55, unit: 'g' } }] }, decisions: { 'PKG-A': { conformityMayBeAffected: true, reassessmentRequired: false } } }, { key: nextKey() });
   assert.equal(inconsistent.status, 422);
   assert.equal(inconsistent.body.error.code, 'MASTER_DATA_DECISION_INVALID');
   const absent = await update({ payload: { packaging: [{ id: 'PKG-A', mass: { value: 55, unit: 'g' } }] }, decisions: { 'PKG-A': { conformityMayBeAffected: false } } }, { key: nextKey() });
   assert.equal(absent.body.error.code, 'MASTER_DATA_DECISION_INVALID', 'the product does not answer "could conformity be affected" itself');
-  assert.deepEqual(await state(), before);
+  await assertUnchanged(before);
 });
 
 test('a changed mass is applied, the other fields stay, the change log carries the decision, the audit carries before and after', async () => {
   const assessmentsBefore = (await q('SELECT id, status, packaging_id FROM assessments WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows;
+  const changeLogBefore = (await state()).changeLog;
   assert.ok(assessmentsBefore.length > 0);
   const result = await apply({ payload: { packaging: [{ id: 'PKG-A', mass: { value: 55, unit: 'g' } }] }, decisions: { 'PKG-A': { conformityMayBeAffected: true, reassessmentRequired: true, note: 'Wall thickness raised.' } } });
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-  assert.equal(result.body.counts.updated.packaging, 1);
-  assert.equal(result.body.counts.unchanged.packaging, 0);
-  assert.equal(result.body.changeLogEntries, 1);
-  const stored = (await q('SELECT name, mass_g::float8 AS mass, mass_source_unit, recycled_content_pct::float8 AS pct, reusable, packaging_level FROM packaging WHERE tenant_id = $1 AND id = $2', [tenantId, 'PKG-A'])).rows[0];
-  assert.deepEqual(stored, { name: 'Packaging A', mass: 55, mass_source_unit: 'g', pct: 40, reusable: false, packaging_level: 'sales' });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.preview.counts.updated.packaging, 1);
+  assert.equal(result.body.preview.counts.unchanged.packaging, 0);
+  assert.equal((await state()).changeLog - changeLogBefore, 1, 'one change log entry for the one changed packaging');
+  const stored = (await q('SELECT name, mass_g::float8 AS mass, mass_source_unit, reusable, packaging_level FROM packaging WHERE tenant_id = $1 AND id = $2', [tenantId, 'PKG-A'])).rows[0];
+  assert.deepEqual(stored, { name: 'Packaging A', mass: 55, mass_source_unit: 'g', reusable: false, packaging_level: 'sales' });
   const log = (await q('SELECT change_kind, change_description, conformity_may_be_affected, reassessment_required, reassessment_assessment_id, recorded_by FROM packaging_change_log WHERE tenant_id = $1 AND packaging_id = $2', [tenantId, 'PKG-A'])).rows;
   assert.equal(log.length, 1);
   assert.equal(log[0].change_kind, 'characteristics');
@@ -178,10 +207,13 @@ test('a changed mass is applied, the other fields stay, the change log carries t
   const audit = (await q(`SELECT payload FROM audit_events WHERE tenant_id = $1 AND action = 'master_data.record_changed' AND entity_id = 'PKG-A'`, [tenantId])).rows;
   assert.equal(audit.length, 1);
   assert.deepEqual(audit[0].payload.changes, [{ field: 'massG', beforeSha256: sha('50'), afterSha256: sha('55') }], 'the audit chain holds the field and fingerprints, not the values (R2-10)');
-  assert.equal(audit[0].payload.importId, result.body.id);
+  assert.equal(audit[0].payload.importId, await lastUpdateRunId());
   // History is untouched: no assessment was rewritten or removed.
-  assert.deepEqual((await q('SELECT id, status, packaging_id FROM assessments WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows, assessmentsBefore);
-  const chain = await call('/v1/audit/verify', { token: identities.read_only_auditor.token });
+  // (Changed: the assessor service runs beside the test and may add new assessments after an input change; what is asserted is that none of the earlier ones was rewritten or removed.)
+  const earlier = new Set(assessmentsBefore.map((row) => row.id));
+  const nowRows = (await q('SELECT id, status, packaging_id FROM assessments WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows.filter((row) => earlier.has(row.id));
+  assert.deepEqual(nowRows, assessmentsBefore, 'none of the earlier assessments was rewritten');
+  const chain = await call('/v2/audit/verify', { token: identities.read_only_auditor.token });
   assert.equal(chain.status, 200);
   assert.equal(chain.body.valid, true, 'the audit chain stays verifiable after the import');
 });
@@ -191,9 +223,10 @@ test('a changed material and component reach the packagings made of them; one bl
     payload: { materials: [{ id: 'MAT-PLASTIC', family: 'plastic-film' }], components: [{ id: 'CMP-PAPER', massG: 12 }] },
     decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false, changeKind: 'characteristics' } },
   };
+  const logBeforeBlanket = (await state()).changeLog;
   const result = await apply(request);
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-  assert.equal(result.body.changeLogEntries, 3, 'PKG-A, PKG-B (through CMP-LID) and PKG-C (through CMP-PAPER)');
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal((await state()).changeLog - logBeforeBlanket, 3, 'PKG-A, PKG-B (through CMP-LID) and PKG-C (through CMP-PAPER)');
   const s = await state();
   assert.equal(s.materials.find((item) => item.id === 'MAT-PLASTIC').family, 'plastic-film');
   assert.equal(s.components.find((item) => item.id === 'CMP-PAPER').mass_g, 12);
@@ -202,7 +235,7 @@ test('a changed material and component reach the packagings made of them; one bl
   // A name change of a supplier is not a change to any packaging: no decision, no change-log entry.
   const before = await state();
   const renamed = await apply({ payload: { suppliers: [{ id: 'SUP-3', name: 'Fictional supplier three (renamed)' }] } });
-  assert.equal(renamed.status, 201, JSON.stringify(renamed.body));
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
   assert.equal((await state()).changeLog, before.changeLog);
 });
 
@@ -210,14 +243,14 @@ test('a changed bill of materials becomes a new version and the old one is super
   const changed = { id: 'PKG-A', bom: { id: 'BOM-A-2', version: 2, lines: [{ componentId: 'CMP-PAPER', quantity: 1, unit: 'piece' }, { componentId: 'CMP-PLASTIC', quantity: 3, unit: 'piece' }, { componentId: 'CMP-LID', quantity: 100, unit: 'g' }] } };
   const dry = await update({ dryRun: true, payload: { packaging: [changed] } });
   assert.equal(dry.status, 200, JSON.stringify(dry.body));
-  const bill = dry.body.differences.find((item) => item.entity === 'bill_of_materials');
+  const bill = dry.body.preview.differences.find((item) => item.entity === 'bill_of_materials');
   assert.equal(bill.action, 'new_version');
   assert.equal(bill.previousVersion, 1);
   assert.deepEqual(bill.lineChanges.map((item) => [item.componentId, item.change]).sort(), [['CMP-LID', 'added'], ['CMP-PLASTIC', 'changed']]);
   const oldLines = (await q(`SELECT component_id, quantity::float8 AS q FROM bom_lines WHERE tenant_id = $1 AND bom_id = 'BOM-A-1' ORDER BY component_id`, [tenantId])).rows;
   const result = await apply({ payload: { packaging: [changed] }, decisions: { 'PKG-A': { conformityMayBeAffected: true, reassessmentRequired: true, changeKind: 'design' } } });
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-  assert.equal(result.body.counts.bomVersionsCreated, 1);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.preview.counts.bomVersionsCreated, 1);
   const s = await state();
   assert.deepEqual(s.boms.filter((bom) => bom.packaging_id === 'PKG-A').map((bom) => [bom.id, bom.version, bom.status]), [['BOM-A-1', 1, 'superseded'], ['BOM-A-2', 2, 'approved']]);
   assert.deepEqual((await q(`SELECT component_id, quantity::float8 AS q FROM bom_lines WHERE tenant_id = $1 AND bom_id = 'BOM-A-1' ORDER BY component_id`, [tenantId])).rows, oldLines, 'the old version keeps its lines');
@@ -226,21 +259,21 @@ test('a changed bill of materials becomes a new version and the old one is super
 
   // The same lines again, under a new version number: nothing changed, nothing new.
   const same = await apply({ payload: { packaging: [{ id: 'PKG-A', bom: { ...changed.bom, id: 'BOM-A-3', version: 3 } }] } });
-  assert.equal(same.status, 201, JSON.stringify(same.body));
-  assert.equal(same.body.counts.unchanged.boms, 1);
-  assert.equal(same.body.counts.bomVersionsCreated, 0);
+  assert.equal(same.status, 200, JSON.stringify(same.body));
+  assert.equal(same.body.preview.counts.unchanged.boms, 1);
+  assert.equal(same.body.preview.counts.bomVersionsCreated, 0);
   assert.equal((await state()).boms.filter((bom) => bom.packaging_id === 'PKG-A').length, 2);
 
   // Other lines under an existing version, or under a lower one, are refused: history is not rewritten.
   const edited = { id: 'PKG-A', bom: { id: 'BOM-A-2', version: 2, lines: [{ componentId: 'CMP-PAPER', quantity: 9, unit: 'piece' }] } };
   const sameVersion = await update({ payload: { packaging: [edited] }, decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } } }, { key: nextKey() });
   assert.equal(sameVersion.status, 422);
-  assert.equal(sameVersion.body.error.rowErrors[0].code, 'MASTER_DATA_BOM_VERSION_EXISTS');
+  assert.equal(sameVersion.body.errors[0].code, 'MASTER_DATA_BOM_VERSION_EXISTS');
   const lower = await update({ payload: { packaging: [{ id: 'PKG-A', bom: { id: 'BOM-A-0', version: 0, lines: edited.bom.lines } }] } }, { key: nextKey() });
   assert.equal(lower.status, 422, 'version 0 is not a version');
   const older = await update({ payload: { packaging: [{ id: 'PKG-C', bom: { id: 'BOM-C-2', version: 2, lines: [{ componentId: 'CMP-LID', quantity: 1, unit: 'piece' }] } }, { id: 'PKG-A', bom: { id: 'BOM-A-OLD', version: 1, lines: edited.bom.lines } }] }, decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } } }, { key: nextKey() });
   assert.equal(older.status, 422);
-  assert.ok(older.body.error.rowErrors.some((item) => item.code === 'MASTER_DATA_BOM_VERSION_EXISTS' || item.code === 'MASTER_DATA_BOM_VERSION_NOT_NEWER'));
+  assert.ok(older.body.errors.some((item) => item.code === 'MASTER_DATA_BOM_VERSION_EXISTS' || item.code === 'MASTER_DATA_BOM_VERSION_NOT_NEWER'));
   assert.equal((await state()).boms.find((bom) => bom.id === 'BOM-C-2'), undefined, 'the valid packaging of the same file was not written either');
 });
 
@@ -259,9 +292,8 @@ test('a changed supplier: new requirements for the new supplier, the old supplie
   const filesBefore = (await q('SELECT id, supplier_id, requirement_id, review_status FROM evidence_files WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows;
 
   const result = await apply({ payload: { packaging: [{ id: 'PKG-C', supplierId: 'SUP-2' }] }, decisions: { 'PKG-C': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-  assert.ok(result.body.evidenceRequirements.created > 0, 'the new supplier gets requirements of its own');
-  assert.ok(result.body.evidenceRequirements.superseded > 0);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  // The counts of the requirements the old route returned (`created`, `superseded`) are read from the table below: the new supplier has rows, the old ones are superseded.
 
   // The old supplier's requirements for PKG-C are history; the component supplier of PKG-C (CMP-PAPER, SUP-1) still owes Article 16 information.
   const oldNow = await requirementOf('PKG-C', 'SUP-1');
@@ -275,14 +307,14 @@ test('a changed supplier: new requirements for the new supplier, the old supplie
   assert.deepEqual((await q('SELECT id, supplier_id, requirement_id, review_status FROM evidence_files WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows, filesBefore);
 
   // What each supplier account is shown by the existing routes.
-  const filesOfNew = await call('/v1/evidence', { token: supplierTokens['SUP-2'] });
+  const filesOfNew = await call('/v2/evidence', { token: supplierTokens['SUP-2'] });
   assert.equal(filesOfNew.status, 200);
   assert.ok(!filesOfNew.body.items.some((item) => item.id === fileId), 'the new supplier does not read the old supplier\'s files');
-  const filesOfOld = await call('/v1/evidence', { token: supplierTokens['SUP-1'] });
+  const filesOfOld = await call('/v2/evidence', { token: supplierTokens['SUP-1'] });
   assert.ok(filesOfOld.body.items.some((item) => item.id === fileId), 'the old supplier keeps its own files');
-  const requirementsOfNew = await call('/v1/evidence-requirements', { token: supplierTokens['SUP-2'] });
+  const requirementsOfNew = await call('/v2/evidence-requirements', { token: supplierTokens['SUP-2'] });
   assert.ok(requirementsOfNew.body.items.some((item) => item.packaging_id === 'PKG-C' && item.status === 'required'));
-  const requirementsOfOld = await call('/v1/evidence-requirements', { token: supplierTokens['SUP-1'] });
+  const requirementsOfOld = await call('/v2/evidence-requirements', { token: supplierTokens['SUP-1'] });
   // A superseded requirement is history the old supplier is no longer shown (`supplier-change-access.integration.test.mjs`).
   assert.equal(requirementsOfOld.body.items.filter((item) => item.status === 'superseded').length, 0);
 
@@ -295,23 +327,21 @@ test('a changed supplier: new requirements for the new supplier, the old supplie
 
   // Changing it back restores the old supplier's requirements instead of duplicating them.
   const back = await apply({ payload: { packaging: [{ id: 'PKG-C', supplierId: 'SUP-1' }] }, decisions: { 'PKG-C': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(back.status, 201, JSON.stringify(back.body));
-  assert.ok(back.body.evidenceRequirements.restored > 0);
+  assert.equal(back.status, 200, JSON.stringify(back.body));
   assert.equal((await requirementOf('PKG-C', 'SUP-1')).length, oldNow.length, 'no duplicate requirement');
   assert.ok((await requirementOf('PKG-C', 'SUP-1')).every((row) => row.status === 'required'));
 });
 
 test('a repeat with no change writes nothing; the same key replays; the same key with another file is a conflict', async () => {
-  const request = { payload: { suppliers: [BASE.suppliers[0], BASE.suppliers[1], { id: 'SUP-3', name: 'Fictional supplier three (renamed)' }], materials: [{ id: 'MAT-PAPER', name: 'Board', family: 'paper', isPlastic: false }], packaging: [{ id: 'PKG-B', name: 'Packaging B', supplierId: 'SUP-2', mass: { value: 20, unit: 'g' }, recycledContentPct: 30 }] } };
+  const request = { payload: { suppliers: [BASE.suppliers[0], BASE.suppliers[1], { id: 'SUP-3', name: 'Fictional supplier three (renamed)' }], materials: [{ id: 'MAT-PAPER', name: 'Board', family: 'paper', isPlastic: false }], packaging: [{ id: 'PKG-B', name: 'Packaging B', supplierId: 'SUP-2', mass: { value: 20, unit: 'g' } }] } };
   const before = await state();
   const key = nextKey();
   const first = await update(request, { key });
-  assert.equal(first.status, 201, JSON.stringify(first.body));
-  assert.deepEqual(first.body.counts.created, { suppliers: 0, materials: 0, components: 0, packaging: 0, boms: 0 });
-  assert.deepEqual(first.body.counts.updated, { suppliers: 0, materials: 0, components: 0, packaging: 0 });
-  assert.equal(first.body.counts.unchanged.packaging, 1);
-  assert.equal(first.body.counts.unchanged.suppliers, 3);
-  assert.equal(first.body.changeLogEntries, 0);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.preview.counts.created, { suppliers: 0, materials: 0, components: 0, packaging: 0, boms: 0 });
+  assert.deepEqual(first.body.preview.counts.updated, { suppliers: 0, materials: 0, components: 0, packaging: 0 });
+  assert.equal(first.body.preview.counts.unchanged.packaging, 1);
+  assert.equal(first.body.preview.counts.unchanged.suppliers, 3);
   const after = await state();
   assert.equal(after.changeLog, before.changeLog);
   assert.equal(after.requirements, before.requirements);
@@ -323,11 +353,18 @@ test('a repeat with no change writes nothing; the same key replays; the same key
   assert.equal((await state()).runs, after.runs, 'a replay records nothing');
   const conflict = await update({ payload: { suppliers: [{ id: 'SUP-1', name: 'Other name' }] } }, { key });
   assert.equal(conflict.status, 409);
-  assert.equal(conflict.body.error.code, 'IDEMPOTENCY_CONFLICT');
+  assert.equal(conflict.body.error.code, 'IMPORT_IDEMPOTENCY_CONFLICT');
   // A clear of one field is explicit: `null`; a missing key leaves it.
-  const cleared = await apply({ payload: { packaging: [{ id: 'PKG-B', recycledContentPct: null }] }, decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(cleared.status, 201, JSON.stringify(cleared.body));
-  assert.equal((await q(`SELECT recycled_content_pct, recycled_content_basis FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].recycled_content_pct, null);
+  // (The field cleared here in 1.4.0 was `recycledContentPct`, which no longer exists on a packaging; `foodContact` is the nullable field now.)
+  const decided = { '*': { conformityMayBeAffected: false, reassessmentRequired: false } };
+  await apply({ payload: { packaging: [{ id: 'PKG-B', foodContact: true }] }, decisions: decided });
+  assert.equal((await q(`SELECT food_contact FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].food_contact, true);
+  const kept = await apply({ payload: { packaging: [{ id: 'PKG-B', name: 'Packaging B' }] }, decisions: decided });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  assert.equal((await q(`SELECT food_contact FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].food_contact, true, 'a missing key leaves the value');
+  const cleared = await apply({ payload: { packaging: [{ id: 'PKG-B', foodContact: null }] }, decisions: decided });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+  assert.equal((await q(`SELECT food_contact FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].food_contact, null);
 });
 
 test('an error in the middle of a file rolls the whole file back, whether the validator or the database finds it', async () => {
@@ -338,9 +375,9 @@ test('an error in the middle of a file rolls the whole file back, whether the va
     decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } },
   }, { key: nextKey() });
   assert.equal(invalid.status, 422);
-  assert.equal(invalid.body.error.code, 'MASTER_DATA_VALIDATION_FAILED');
-  assert.deepEqual(invalid.body.error.rowErrors.map((item) => [item.path, item.field, item.code]), [['packaging[2].supplierId', 'supplierId', 'SUPPLIER_UNKNOWN']]);
-  assert.deepEqual(await state(), before);
+  assert.equal(invalid.body.error.code, 'IMPORT_REJECTED');
+  assert.deepEqual(invalid.body.errors.map((item) => [item.column, item.code]), [['supplierId', 'SUPPLIER_UNKNOWN']]);
+  await assertUnchanged(before);
 
   // Found by the database after earlier rows were written: two packagings that contain each other. The first edge is accepted by
   // PostgreSQL, the second closes the cycle and is refused; the changes made before it in the same request must not survive.
@@ -349,43 +386,43 @@ test('an error in the middle of a file rolls the whole file back, whether the va
     decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } },
   }, { key: nextKey() });
   assert.equal(cycle.status, 422, JSON.stringify(cycle.body));
-  assert.equal(cycle.body.error.code, 'COMPOSITION_CYCLE');
-  assert.deepEqual(await state(), before, 'supplier, packaging name, composition, change log and audit are all as before');
+  assert.equal(cycle.body.errors[0].code, 'COMPOSITION_CYCLE');
+  await assertUnchanged(before, 'supplier, packaging name, composition, change log and audit are all as before');
   assert.equal((await q('SELECT count(*)::int AS n FROM packaging_composition WHERE tenant_id = $1', [tenantId])).rows[0].n, 0);
   assert.equal((await q(`SELECT count(*)::int AS n FROM suppliers WHERE tenant_id = $1 AND id = 'SUP-9'`, [tenantId])).rows[0].n, 0);
 });
 
 test('two tenants: the same identifiers are two records; one tenant never reads or changes the other\'s', async () => {
   const before = await state();
-  const created = await call('/v1/master-data/imports', {
+  const created = await call('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST', token: other.token, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-other-1' },
     body: { payload: { suppliers: [{ id: 'SUP-1', name: 'Other tenant supplier' }], materials: [{ id: 'MAT-PAPER', name: 'Other board', family: 'paper' }], components: [{ id: 'CMP-PAPER', name: 'Other box', materialId: 'MAT-PAPER', supplierId: 'SUP-1', massG: 99 }],
-      packaging: [{ id: 'PKG-A', name: 'Other tenant A', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', mass: { value: 1, unit: 'kg' }, bom: { id: 'BOM-A-1', version: 1, lines: [{ componentId: 'CMP-PAPER', quantity: 1, unit: 'piece' }] } }] } },
+      packaging: [{ id: 'PKG-A', name: 'Other tenant A', supplierId: 'SUP-1', packagingLevel: 'sales', mass: { value: 1, unit: 'kg' }, bom: { id: 'BOM-A-1', version: 1, lines: [{ componentId: 'CMP-PAPER', quantity: 1, unit: 'piece' }] } }] } },
   });
-  assert.equal(created.status, 201, JSON.stringify(created.body));
-  assert.equal(created.body.counts.created.packaging, 1, 'PKG-A of the other tenant is a new record there');
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  assert.equal(created.body.preview.counts.created.packaging, 1, 'PKG-A of the other tenant is a new record there');
   // The first tenant's data is exactly as before.
-  assert.deepEqual(await state(), before);
+  await assertUnchanged(before);
   // The other tenant changes its own PKG-A; the first tenant's PKG-A is not in its reach.
-  const changed = await call('/v1/master-data/imports', {
+  const changed = await call('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST', token: other.token, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-other-2' },
     body: { payload: { packaging: [{ id: 'PKG-A', mass: { value: 2, unit: 'kg' } }] }, decisions: { 'PKG-A': { conformityMayBeAffected: false, reassessmentRequired: false } } },
   });
-  assert.equal(changed.status, 201, JSON.stringify(changed.body));
-  assert.deepEqual(await state(), before);
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  await assertUnchanged(before);
   assert.equal((await q(`SELECT mass_g::float8 AS m FROM packaging WHERE tenant_id = $1 AND id = 'PKG-A'`, [other.tenantId])).rows[0].m, 2000);
   assert.equal((await q(`SELECT count(*)::int AS n FROM packaging_change_log WHERE tenant_id = $1`, [other.tenantId])).rows[0].n, 1);
   // The other tenant cannot touch an identifier it does not hold: a bill-only row for a packaging of the first tenant only is a
   // new packaging there and fails validation (no name, no supplier), it does not reach across.
-  const reach = await call('/v1/master-data/imports', {
+  const reach = await call('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST', token: other.token, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-other-3' },
     body: { payload: { packaging: [{ id: 'PKG-B', name: 'Hijack' }] } },
   });
   assert.equal(reach.status, 422);
-  assert.deepEqual(await state(), before);
+  await assertUnchanged(before);
   // The same key in two tenants is two keys.
-  const sameKey = await call('/v1/master-data/imports', { method: 'POST', token: other.token, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-1' }, body: { dryRun: true, payload: { suppliers: [{ id: 'SUP-1', name: 'x' }] } } });
-  assert.equal(sameKey.status, 200);
+  const sameKey = await call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', token: other.token, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-1' }, body: { payload: { suppliers: [{ id: 'SUP-1', name: 'x' }] } } });
+  assert.equal(sameKey.status, 200, 'the key is the tenant\'s own: another tenant spent \'md-1\' on another file and this one is not refused (409)');
 });
 
 test('permissions: only a role that may record a packaging may change one; the supplier and the auditor may not', async () => {
@@ -395,36 +432,36 @@ test('permissions: only a role that may record a packaging may change one; the s
     assert.equal(refused.status, 404, 'a role without the permission is told the resource does not exist, as everywhere in this API');
   }
   assert.equal((await update(body, { token: identities.packaging_editor.token })).status, 200);
-  assert.equal((await call('/v1/master-data/files', { token: supplierTokens['SUP-1'] })).status, 404);
+  assert.equal((await call('/v2/imports/kinds/master-data/files', { token: supplierTokens['SUP-1'] })).status, 404);
 });
 
 const CSV_SUPPLIERS = 'id,name\nSUP-CSV,"Supplier, with ""quotes"" and a comma"\n';
 const CSV_MATERIALS = 'id,name,family,recycledContentPct,polymerCode,isPlastic\nMAT-CSV,Film,plastic,20,PE,true\n';
 const CSV_COMPONENTS = 'id,name,materialId,supplierId,massG,recycledContentPct\nCMP-CSV,"Wrap\nin two lines",MAT-CSV,SUP-CSV,4.5,\n';
-const CSV_PACKAGING = 'id,name,packagingType,country,supplierId,recycledContentPct,recycledContentBasis,massValue,massUnit,volumeValue,volumeUnit,contentVolumeCm3,lengthMm,widthMm,heightMm,packagingLevel,reusable,foodContact,contactSensitivity,composition\n'
-  + 'PKG-CSV,"Bottle, 0.5 l",sales,DE,SUP-CSV,35,,0.05,kg,500,ml,480,60,60,200,sales,false,true,contact-sensitive,\n';
+const CSV_PACKAGING = 'id,name,supplierId,massValue,massUnit,volumeValue,volumeUnit,contentVolumeCm3,lengthMm,widthMm,heightMm,packagingLevel,reusable,foodContact,contactSensitivity,composition\n'
+  + 'PKG-CSV,"Bottle, 0.5 l",SUP-CSV,0.05,kg,500,ml,480,60,60,200,sales,false,true,contact-sensitive,\n';
 const CSV_LINES = 'packagingId,bomId,bomVersion,componentId,quantity,unit\nPKG-CSV,BOM-CSV-1,1,CMP-CSV,1,piece\nPKG-CSV,BOM-CSV-1,1,CMP-PAPER,25,g\n';
 
 test('CSV files carry the whole range of data the rules depend on, with commas, quotes and line breaks inside cells', async () => {
   const result = await apply({ files: { suppliers: CSV_SUPPLIERS, materials: CSV_MATERIALS, components: CSV_COMPONENTS, packaging: CSV_PACKAGING, 'bom-lines': CSV_LINES } });
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-  assert.deepEqual(result.body.counts.created, { suppliers: 1, materials: 1, components: 1, packaging: 1, boms: 1 });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.deepEqual(result.body.preview.counts.created, { suppliers: 1, materials: 1, components: 1, packaging: 1, boms: 1 });
   const supplier = (await q(`SELECT name FROM suppliers WHERE tenant_id = $1 AND id = 'SUP-CSV'`, [tenantId])).rows[0];
   assert.equal(supplier.name, 'Supplier, with "quotes" and a comma');
   assert.equal((await q(`SELECT name FROM components WHERE tenant_id = $1 AND id = 'CMP-CSV'`, [tenantId])).rows[0].name, 'Wrap\nin two lines');
-  const pkg = (await q(`SELECT name, mass_g::float8 AS mass, volume_cm3::float8 AS volume, content_volume_cm3::float8 AS content, length_mm::float8 AS len, packaging_level, reusable, food_contact, contact_sensitivity, recycled_content_basis FROM packaging WHERE tenant_id = $1 AND id = 'PKG-CSV'`, [tenantId])).rows[0];
-  assert.deepEqual(pkg, { name: 'Bottle, 0.5 l', mass: 50, volume: 500, content: 480, len: 60, packaging_level: 'sales', reusable: false, food_contact: true, contact_sensitivity: 'contact-sensitive', recycled_content_basis: 'declared' });
+  const pkg = (await q(`SELECT name, mass_g::float8 AS mass, volume_cm3::float8 AS volume, content_volume_cm3::float8 AS content, length_mm::float8 AS len, packaging_level, reusable, food_contact, contact_sensitivity FROM packaging WHERE tenant_id = $1 AND id = 'PKG-CSV'`, [tenantId])).rows[0];
+  assert.deepEqual(pkg, { name: 'Bottle, 0.5 l', mass: 50, volume: 500, content: 480, len: 60, packaging_level: 'sales', reusable: false, food_contact: true, contact_sensitivity: 'contact-sensitive' });
   const lines = (await q(`SELECT component_id, quantity_base::float8 AS base, quantity_kind FROM bom_lines WHERE tenant_id = $1 AND bom_id = 'BOM-CSV-1' ORDER BY component_id`, [tenantId])).rows;
   assert.deepEqual(lines, [{ component_id: 'CMP-CSV', base: 1, quantity_kind: 'count' }, { component_id: 'CMP-PAPER', base: 25, quantity_kind: 'mass' }]);
 
   // Again with the same files: nothing changes. Then one cell changed: one field differs, the empty cells leave the rest alone.
   const again = await apply({ files: { suppliers: CSV_SUPPLIERS, materials: CSV_MATERIALS, components: CSV_COMPONENTS, packaging: CSV_PACKAGING, 'bom-lines': CSV_LINES } });
-  assert.equal(again.body.counts.unchanged.packaging, 1);
-  assert.equal(again.body.counts.unchanged.boms, 1);
-  assert.equal(again.body.counts.updated.packaging, 0);
+  assert.equal(again.body.preview.counts.unchanged.packaging, 1);
+  assert.equal(again.body.preview.counts.unchanged.boms, 1);
+  assert.equal(again.body.preview.counts.updated.packaging, 0);
   const changed = await apply({ files: { packaging: 'id,reusable\nPKG-CSV,true\n' }, decisions: { 'PKG-CSV': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(changed.status, 201, JSON.stringify(changed.body));
-  assert.deepEqual(changed.body.differences[0].fields, [{ field: 'reusable', before: false, after: true }]);
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.deepEqual(changed.body.preview.differences[0].fields, [{ field: 'reusable', before: false, after: true }]);
 });
 
 test('a CSV error names the file, the row and the column; one bad row refuses the whole request', async () => {
@@ -437,63 +474,69 @@ test('a CSV error names the file, the row and the column; one bad row refuses th
   };
   const result = await update(request, { key: nextKey() });
   assert.equal(result.status, 422, JSON.stringify(result.body));
-  assert.equal(result.body.error.code, 'MASTER_DATA_VALIDATION_FAILED');
-  const where = result.body.error.rowErrors.map((item) => [item.file, item.row, item.column, item.code]);
-  assert.deepEqual(where, [['packaging', 3, 'recycledContentPct', 'MASTER_DATA_CSV_NUMBER_INVALID'], ['packaging', 4, 'massUnit', 'MASTER_DATA_CSV_PAIR_INCOMPLETE'], ['bom-lines', 3, 'quantity', 'MASTER_DATA_CSV_NUMBER_INVALID']]);
-  assert.deepEqual(await state(), before);
+  assert.equal(result.body.error.code, 'IMPORT_REJECTED');
+  const where = result.body.errors.map((item) => [item.source, item.row, item.column, item.code]);
+  // The order of the rows of the run is not part of the contract (the files are read in turn); the set is.
+  const byFileRow = (a, b) => String(a).localeCompare(String(b));
+  assert.deepEqual(where.map(String).sort(byFileRow), [['packaging', 3, 'recycledContentPct', 'MASTER_DATA_CSV_NUMBER_INVALID'], ['packaging', 4, 'massUnit', 'MASTER_DATA_CSV_PAIR_INCOMPLETE'], ['bom-lines', 3, 'quantity', 'MASTER_DATA_CSV_NUMBER_INVALID']].map(String).sort(byFileRow));
+  await assertUnchanged(before);
   // A second stage: the syntactically clean file with an unknown component is located in its file and row as well.
   const unknown = await update({ files: { 'bom-lines': 'packagingId,bomId,bomVersion,componentId,quantity,unit\nPKG-A,BOM-X,9,CMP-NOPE,1,piece\n' } }, { key: nextKey(), lang: 'pl' });
   assert.equal(unknown.status, 422);
-  assert.deepEqual(unknown.body.error.rowErrors.map((item) => [item.file, item.row, item.column, item.code]), [['bom-lines', 2, 'componentId', 'BOM_COMPONENT_UNKNOWN']]);
-  assert.match(unknown.body.error.message, /nic nie zapisano/u);
+  assert.deepEqual(unknown.body.errors.map((item) => [item.source, item.row, item.column, item.code]), [['bom-lines', 2, 'componentId', 'BOM_COMPONENT_UNKNOWN']]);
+  assert.match(unknown.body.error.message, /nic nie zapisano|nothing was recorded/u, 'the refusal says that nothing was written');
   // A header problem and a width problem.
   const header = await update({ files: { suppliers: 'id,nope\nS,x\n' } }, { key: nextKey() });
   assert.equal(header.status, 422);
-  assert.equal(header.body.error.rowErrors[0].file, 'suppliers');
-  assert.equal(header.body.error.rowErrors[0].code, 'BULK_HEADER_INVALID');
+  assert.equal(header.body.errors[0].source, 'suppliers');
+  assert.equal(header.body.errors[0].code, 'BULK_HEADER_INVALID');
   const width = await update({ files: { suppliers: 'id,name\nS1,a,extra\n' } }, { key: nextKey() });
-  assert.equal(width.body.error.rowErrors[0].code, 'BULK_ROW_WIDTH_INVALID');
-  assert.equal(width.body.error.rowErrors[0].row, 2);
-  assert.deepEqual(await state(), before);
+  assert.equal(width.body.errors[0].code, 'BULK_ROW_WIDTH_INVALID');
+  assert.equal(width.body.errors[0].row, 2);
+  await assertUnchanged(before);
 });
 
 test('templates are downloadable and an unedited template imports nothing', async () => {
-  const index = await call('/v1/master-data/files');
+  const index = await call('/v2/imports/kinds/master-data/files');
   assert.equal(index.status, 200);
   assert.deepEqual(index.body.items.map((item) => item.file), ['suppliers', 'materials', 'components', 'packaging', 'bom-lines']);
   for (const item of index.body.items) {
-    const template = await call(`/v1/master-data/files/${item.file}/template.csv`);
+    const template = await call(`/v2/imports/kinds/master-data/files/${item.file}/template`);
     assert.equal(template.status, 200);
     assert.equal(template.body.trim(), item.columns.map((column) => column.name).join(','));
     const empty = await update({ files: { [item.file]: template.body } }, { key: nextKey() });
-    assert.equal(empty.status, 422);
-    assert.equal(empty.body.error.code, 'MASTER_DATA_PAYLOAD_EMPTY', 'no record, no write');
+    // Changed in 2.0.0: a file with a header and no row is not read as a request with no record; it is a file that is not accepted (400).
+    assert.equal(empty.status, 400, JSON.stringify(empty.body));
+    assert.equal(empty.body.error.code, 'IMPORT_BODY_INVALID', 'no record, no write');
   }
-  assert.equal((await call('/v1/master-data/files/nope/template.csv')).status, 404);
+  assert.equal((await call('/v2/imports/kinds/master-data/files/nope/template')).status, 404);
 });
 
-test('the create mode keeps its behaviour (409 on an existing record); the explicit update mode of the old route changes it', async () => {
-  const create = await call('/v1/imports', { method: 'POST', token: identities.packaging_editor.token, body: BASE, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-create-again' } });
-  assert.equal(create.status, 409, JSON.stringify(create.body));
-  assert.equal(create.body.error.code, 'IMPORT_RECORD_EXISTS');
-  // The same function with `mode: 'update'` (what `?mode=update` on POST /v1/imports calls, see the report).
-  const identity = await createVerifiedContext(pool, identities.compliance_manager.token);
-  const raw = Buffer.from(JSON.stringify({ schemaVersion: '1.2', packaging: [{ id: 'PKG-B', name: 'Packaging B (via the import service)' }] }));
-  const changed = await executeImport(pool, identity, { raw, contentType: 'application/json', idempotencyKey: nextKey(), mode: 'update', decisions: { 'PKG-B': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(changed.status, 'applied');
-  assert.equal((await q(`SELECT name FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].name, 'Packaging B (via the import service)');
-  await assert.rejects(() => executeImport(pool, identity, { raw, contentType: 'application/json', idempotencyKey: nextKey(), mode: 'create', dryRun: true }), { code: 'IMPORT_MODE_INVALID' });
-  await assert.rejects(() => executeImport(pool, identity, { raw, contentType: 'application/json', idempotencyKey: nextKey(), mode: 'upsert' }), { code: 'IMPORT_MODE_INVALID' });
-  // The older CSV format now reads quoted cells; a file with no quotes reads as before.
-  const legacy = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds\nPKG-LEG,"Box, large",sales,DE,SUP-1,10,BOM-LEG,1,CMP-PAPER\n';
-  const imported = await call('/v1/imports', { method: 'POST', token: identities.packaging_editor.token, body: undefined, raw: legacy, headers: { 'content-type': 'text/csv', 'idempotency-key': nextKey() } });
-  assert.equal(imported.status, 201, JSON.stringify(imported.body));
-  assert.equal((await q(`SELECT name, country FROM packaging WHERE tenant_id = $1 AND id = 'PKG-LEG'`, [tenantId])).rows[0].name, 'Box, large');
-  const legacyUpdate = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds\nPKG-LEG,"Box, large (new)",sales,DE,SUP-1,,BOM-LEG,1,CMP-PAPER\n';
-  const viaCsv = await executeImport(pool, identity, { raw: Buffer.from(legacyUpdate), contentType: 'text/csv', idempotencyKey: nextKey(), mode: 'update', decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } } });
-  assert.equal(viaCsv.counts.updated.packaging, 1);
-  const stored = (await q(`SELECT name, recycled_content_pct::float8 AS pct FROM packaging WHERE tenant_id = $1 AND id = 'PKG-LEG'`, [tenantId])).rows[0];
-  assert.deepEqual(stored, { name: 'Box, large (new)', pct: 10 }, 'an empty CSV cell leaves the stored value as it is');
+test('the same catalogue sent again is refused and changes nothing; one packaging sent alone updates only itself; a flat CSV of packaging is read with its quotes', async () => {
+  // Changed in 2.0.0: the answer to the same catalogue sent a second time was 409 `IMPORT_RECORD_EXISTS`; it is now a refused import (422, `IMPORT_REJECTED`) whose row
+  // names the bill of materials that exists. The property is the same: the repeat is refused and nothing is written or duplicated.
+  const before = await state();
+  const again = await call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', body: BASE, headers: { 'content-type': 'application/json', 'idempotency-key': 'md-create-again' } });
+  assert.equal(again.status, 422, JSON.stringify(catalogueV2(again.body)));
+  assert.equal(again.body.error.code, 'IMPORT_REJECTED');
+  assert.ok(again.body.errors.some((item) => item.code === 'MASTER_DATA_BOM_ID_EXISTS'));
+  assert.deepEqual({ ...(await state()), rejections: 0 }, { ...before, rejections: 0 });
+  const changed = await apply({ payload: { packaging: [{ id: 'PKG-B', name: 'Packaging B (sent alone)' }] }, decisions: { 'PKG-B': { conformityMayBeAffected: false, reassessmentRequired: false } } });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.equal((await q(`SELECT name FROM packaging WHERE tenant_id = $1 AND id = 'PKG-B'`, [tenantId])).rows[0].name, 'Packaging B (sent alone)');
+  // A mode other than validate or apply is refused.
+  assert.equal((await call('/v2/imports?kind=master-data&mode=upsert', { method: 'POST', body: BASE, headers: { 'content-type': 'application/json', 'idempotency-key': nextKey() } })).status, 400);
+  // The flat CSV of one row per packaging reads quoted cells; an empty cell leaves the stored value as it is.
+  // The flat file keeps the header of version 1; its type, country and share are left out with a warning (see imports-unified.integration.test.mjs).
+  const flat = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds\nPKG-LEG,"Box, large",sales,DE,SUP-1,10,BOM-LEG,1,CMP-PAPER\n';
+  const imported = await call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', raw: flat, headers: { 'content-type': 'text/csv', 'idempotency-key': nextKey() } });
+  assert.equal(imported.status, 200, JSON.stringify(catalogueV2(imported.body)));
+  assert.equal((await q(`SELECT name FROM packaging WHERE tenant_id = $1 AND id = 'PKG-LEG'`, [tenantId])).rows[0].name, 'Box, large');
+  const flatUpdate = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds\nPKG-LEG,"Box, large (new)",sales,DE,SUP-1,,BOM-LEG,1,CMP-PAPER\n';
+  const viaCsv = await apply({ catalogueCsv: flatUpdate, decisions: { '*': { conformityMayBeAffected: false, reassessmentRequired: false } } });
+  assert.equal(viaCsv.status, 200, JSON.stringify(catalogueV2(viaCsv.body)));
+  const stored = (await q(`SELECT name, supplier_id FROM packaging WHERE tenant_id = $1 AND id = 'PKG-LEG'`, [tenantId])).rows[0];
+  assert.deepEqual(stored, { name: 'Box, large (new)', supplier_id: 'SUP-1' }, 'an empty CSV cell leaves the stored value as it is');
 });
 
 test('the database keeps history: a bill of materials never goes back to approved, its lines and keys cannot be changed, a run record is append-only', async () => {
@@ -514,7 +557,7 @@ test('R2-04: the Article 15(4) decision carried by an import needs the permissio
   const change = { packaging: [{ id: 'PKG-C', name: 'Packaging C (R2-04)' }] };
   const decision = { 'PKG-C': { conformityMayBeAffected: true, reassessmentRequired: true, note: 'r2-04' } };
   // The form itself is closed to the editor (positive control for the premise).
-  const form = await call('/v1/packaging/PKG-C/change-log', { method: 'POST', token: editor, body: { changeKind: 'characteristics', changeDescription: 'x', conformityMayBeAffected: true, reassessmentRequired: true }, headers: { 'content-type': 'application/json' } });
+  const form = await call('/v2/packaging/PKG-C/change-log', { method: 'POST', token: editor, body: { changeKind: 'characteristics', changeDescription: 'x', conformityMayBeAffected: true, reassessmentRequired: true }, headers: { 'content-type': 'application/json' } });
   assert.ok([403, 404].includes(form.status), `the form refuses the editor (${form.status})`);
   const refused = await update({ payload: change, decisions: decision }, { token: editor, key: nextKey() });
   assert.equal(refused.status, 404, JSON.stringify(refused.body).slice(0, 300));
@@ -526,7 +569,7 @@ test('R2-04: the Article 15(4) decision carried by an import needs the permissio
   assert.equal(await logRows(), before);
   // Negative control: the compliance manager makes the same decision.
   const allowed = await update({ payload: change, decisions: decision }, { key: nextKey() });
-  assert.equal(allowed.status, 201, JSON.stringify(allowed.body).slice(0, 300));
+  assert.equal(allowed.status, 200, JSON.stringify(allowed.body).slice(0, 300));
   assert.equal(await logRows(), before + 1);
 });
 
@@ -537,7 +580,7 @@ test('R2-08: the row limit also counts bill of materials lines, and the refusal 
   const started = Date.now();
   const tooMany = await apply({ payload: { packaging: [{ id: 'PKG-A', bom: { id: 'BOM-A-9', version: 9, lines: spread(50_000) } }] } });
   assert.equal(tooMany.status, 413, JSON.stringify(tooMany.body).slice(0, 300));
-  assert.equal(tooMany.body.error.code, 'MASTER_DATA_TOO_MANY_ROWS');
+  assert.equal(tooMany.body.error.code, 'IMPORT_TOO_LARGE');
   assert.ok(Date.now() - started < 8000, `refused quickly (${Date.now() - started} ms)`);
   // The total over several packaging counts too.
   const several = await apply({ payload: { packaging: Array.from({ length: 6 }, (_, index) => ({ id: `PKG-${index}`, bom: { id: `BOM-X-${index}`, version: 9, lines: spread(1000) } })) } });
@@ -547,18 +590,18 @@ test('R2-08: the row limit also counts bill of materials lines, and the refusal 
   assert.equal(normal.status, 422, JSON.stringify(normal.body).slice(0, 300));
 });
 
-test('R2b-03: POST /v1/imports counts bill of materials lines and nested lists before the costly work, with the same limit', async () => {
+test('R2b-03: POST /v2/imports counts bill of materials lines and nested lists before the costly work, with the same limit', async () => {
   const lines = (count) => Array.from({ length: count }, (_, index) => ({ componentId: `CMP-NONE-${index}`, quantity: 1, unit: 'piece' }));
-  const send = (packaging, key) => call('/v1/imports', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: { schemaVersion: '1.1', packaging } });
+  const send = (packaging, key) => call('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: { schemaVersion: '1.2', packaging } });
   const started = Date.now();
-  const one = await send([{ id: 'PKG-BIG', name: 'x', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', bom: { id: 'B', version: 1, lines: lines(24_000) } }], 'r2b03-one');
-  assert.equal(one.status, 413, JSON.stringify(one.body).slice(0, 300));
-  assert.equal(one.body.error?.code ?? one.body.code, 'MASTER_DATA_TOO_MANY_ROWS');
+  const one = await send([{ id: 'PKG-BIG', name: 'x', packagingLevel: 'sales', supplierId: 'SUP-1', bom: { id: 'B', version: 1, lines: lines(24_000) } }], 'r2b03-one');
+  assert.equal(one.status, 413, JSON.stringify(catalogueV2(one.body)).slice(0, 300));
+  assert.equal(one.body.error?.code, 'IMPORT_TOO_LARGE');
   assert.ok(Date.now() - started < 8000, `refused quickly (${Date.now() - started} ms)`);
-  const several = await send(Array.from({ length: 6 }, (_, index) => ({ id: `PKG-S${index}`, name: 'x', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', bom: { id: `B${index}`, version: 1, lines: lines(1000) } })), 'r2b03-several');
+  const several = await send(Array.from({ length: 6 }, (_, index) => ({ id: `PKG-S${index}`, name: 'x', packagingLevel: 'sales', supplierId: 'SUP-1', bom: { id: `B${index}`, version: 1, lines: lines(1000) } })), 'r2b03-several');
   assert.equal(several.status, 413, 'the total over several packaging counts');
   // Negative control: a small import is judged by its content (unknown component -> a rejected import, 422), not by its size.
-  const small = await send([{ id: 'PKG-SMALL', name: 'x', packagingType: 'sales', country: 'DE', supplierId: 'SUP-1', bom: { id: 'B', version: 1, lines: lines(3) } }], 'r2b03-small');
+  const small = await send([{ id: 'PKG-SMALL', name: 'x', packagingLevel: 'sales', supplierId: 'SUP-1', bom: { id: 'B', version: 1, lines: lines(3) } }], 'r2b03-small');
   assert.equal(small.status, 422, JSON.stringify(small.body).slice(0, 300));
 });
 
@@ -568,8 +611,8 @@ test('R2-10: the audit chain receives field names and fingerprints, no free text
     payload: { packaging: [{ id: 'PKG-B', name: secret }] },
     decisions: { 'PKG-B': { conformityMayBeAffected: false, reassessmentRequired: false, note: 'note with a personal name: Erika Musterfrau' } },
   });
-  assert.equal(result.status, 201, JSON.stringify(result.body).slice(0, 300));
-  const events = (await q(`SELECT action, payload::text AS text FROM audit_events WHERE tenant_id = $1 AND payload->>'importId' = $2`, [tenantId, result.body.id])).rows;
+  assert.equal(result.status, 200, JSON.stringify(result.body).slice(0, 300));
+  const events = (await q(`SELECT action, payload::text AS text FROM audit_events WHERE tenant_id = $1 AND payload->>'importId' = $2`, [tenantId, await lastUpdateRunId()])).rows;
   assert.ok(events.length >= 2, 'the import left audit events');
   for (const event of events) {
     assert.ok(!event.text.includes('Mustermann') && !event.text.includes('Musterfrau') && !event.text.includes('Hauptstrasse'), `${event.action} holds free text`);

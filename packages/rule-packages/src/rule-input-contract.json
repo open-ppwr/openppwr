@@ -1,0 +1,2139 @@
+{
+  "contractVersion": "1.2.0",
+  "schemaVersion": "rule-input-contract-1",
+  "versioning": "Adding an input raises the minor version. Removing an input or changing its type, unit or meaning raises the major version. Correcting wording that changes no meaning raises the patch version. An entry without `subjectKinds` is computed for a rule about a packaging (kinds packaging and packaging_market); an entry with it is computed only for the kinds listed.",
+  "unknownValue": "null",
+  "inputs": [
+    {
+      "name": "bom.plasticMassGrams",
+      "type": "number",
+      "unit": "g",
+      "definition": "Mass of the plastic components of the bill of materials, in grams.",
+      "nullWhen": "The bill of materials is empty or a mass cannot be computed.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "bom.recycledPlasticMassGrams",
+      "type": "number",
+      "unit": "g",
+      "definition": "Mass of the recycled plastic in the bill of materials, in grams.",
+      "nullWhen": "The bill of materials is empty or a mass cannot be computed.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "bom.totalMassGrams",
+      "type": "number",
+      "unit": "g",
+      "definition": "Mass of the packaging computed from its bill of materials, in grams.",
+      "nullWhen": "The bill of materials is empty or a line cannot be converted to grams.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "claims.environmental.reviewed",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the environmental claims of the packaging have been reviewed.",
+      "nullWhen": "No claim or review recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "composition.childCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Number of packaging records contained in this packaging (composition).",
+      "nullWhen": "never",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "composition.childVolumeCm3",
+      "type": "number",
+      "unit": "cm3",
+      "definition": "Volume of the contained packaging records together, in cubic centimetres.",
+      "nullWhen": "A contained record has no volume.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "contactSensitivity",
+      "type": "string",
+      "unit": null,
+      "definition": "Whether the packaging is recorded as contact sensitive (food contact classification used by Article 7(1)).",
+      "nullWhen": "Not recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "country",
+      "type": "string",
+      "unit": null,
+      "definition": "ISO 3166-1 alpha-2 code of the main country recorded on the packaging. Deprecated in 2.0.0 in favour of markets.",
+      "nullWhen": "No country recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "derived.art1512ArrangementCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of arrangements under which the packaging bears the brand owner's own name (Article 15(12)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.art1512SupplierDeemedManufacturer",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(12): the brand owner is a micro-enterprise by statement and the supplier has its seat in the Union.",
+      "nullWhen": "The statement or the seat is not recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.art1512SupplierHoldsManufacturerRole",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(12): the supplier is recorded as the manufacturer of the packaging.",
+      "nullWhen": "Operator roles are not recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.art91FormatApplies",
+      "type": "string",
+      "unit": null,
+      "definition": "Format of Article 9(1): the packaging is a tea, coffee or beverage bag or soft single-serve unit, or a sticky label on fruit and vegetables, or neither.",
+      "nullWhen": "No classification.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.article58OrderedMeasureCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of measures ordered by an authority under Article 58 (non-compliance).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.article58OrderedMeasuresInTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 58: every ordered measure was taken on or before the authority's deadline.",
+      "nullWhen": "No ordered measure, or a date is missing.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.article60OrderedMeasureCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of measures ordered by an authority under Article 60 (risk although compliant).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.article60OrderedMeasuresInTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 60: every ordered measure was taken on or before the authority's deadline.",
+      "nullWhen": "No ordered measure, or a date is missing.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.authorisedRepresentativeDesignated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether an authorised representative is designated for the manufacturer of this packaging. Drives applicability of Article 17.",
+      "nullWhen": "Operator roles are not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorisedRepresentativeMandateCurrent",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(1) and 17(2): a written mandate reference exists and the assessment date is within its validity.",
+      "nullWhen": "No mandate record.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorisedRepresentativeMandateScopeLawful",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2), last subparagraph: the mandate does not include the obligation of Article 15(1) or the drawing up of the Annex VII documentation.",
+      "nullWhen": "No mandate record, or the scope is not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorityRequestCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of reasoned requests of a national authority recorded for the packaging (manufacturer).",
+      "nullWhen": "never",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorityRequestsAnsweredByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(10): every recorded manufacturer request has a response dated on or before the next working day after its due date (a ten-day period read as ending on a working day). Used by the rule versions of 1.4.0; the input without the suffix keeps counting calendar days.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.authorityRequestsAnsweredInTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(10): every recorded request has a response dated on or before its due date. A request open and past due is false; one open and not yet due does not make it false.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorityResponsesComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(10): every response records that the information was complete.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.authorityResponsesCompleteByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(10): every response to a manufacturer request records that the information was complete, read with the next-working-day rule of the period. Used by the rule versions of 1.4.0.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.chainOfCustodyRecorded",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 22(1): every importer and distributor linked is the receiving party of a transfer dated on or before the assessment day.",
+      "nullWhen": "No transfer on or before the day.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.chainOfCustodyRetentionObserved",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 22(2): the retain-until date of each transfer is at least 5 years (single-use) or 10 years (reusable) after the transfer.",
+      "nullWhen": "No transfer, or reusability or retention not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.chainOfCustodyRetentionOfSupplierInformationObserved",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 22(2): the retain-until date of each transfer to an operator linked to the packaging is at least 5 years (single-use) or 10 years (reusable) after the transfer. Judges linked operators only; the released input chainOfCustodyRetentionObserved judges every transfer.",
+      "nullWhen": "No transfer to a linked operator, or reusability or retention not recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.compostabilityDocumentationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 9(4): technical information on compostability with every element recorded.",
+      "nullWhen": "No documentation.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.contactSensitiveActDocumentationStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on documentation under the Union act for contact-sensitive packaging (Article 16(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.contactSensitivePackaging",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the packaging is contact sensitive for Article 16(2), from the food-contact and contact-sensitivity attributes.",
+      "nullWhen": "Not determinable.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.containmentRatio",
+      "type": "number",
+      "unit": "ratio",
+      "definition": "Occupied volume divided by packaging volume. A value above 1 means the contained items do not fit and is a data error, not an empty-space finding.",
+      "nullWhen": "Volume or occupied volume not recorded.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.correctiveMeasureAuthoritiesInformed",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(8), second sentence: each recorded measure has a notification to the authority of every Member State where the packaging was made available.",
+      "nullWhen": "No corrective measure recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.correctiveMeasureCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of corrective measures of the manufacturer recorded for the packaging.",
+      "nullWhen": "never (0 is a real count)",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.correctiveMeasureRecordedForFinding",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(8): every failing finding on Articles 5 to 12 has a corrective measure recorded dated on or after the day the finding was identified.",
+      "nullWhen": "No assessment has run, or no finding is failing.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.declarationDatedAfterLatestRequiredChange",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 39(2): the latest declaration is dated on or after the latest change recorded as requiring a re-assessment. False when it is dated before.",
+      "nullWhen": "No change requires a re-assessment, or a date is missing.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.declarationLanguagesCoverMarketsStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the declaration languages covering the Member States of placing (Article 39(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.deemedManufacturerFactCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of current deemed-manufacturer facts for the packaging.",
+      "nullWhen": "never",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.deemedManufacturerObligationsAssigned",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 21: the manufacturer role is assigned to the reseller or, for a micro-enterprise with a Union supplier, to the supplier.",
+      "nullWhen": "The trigger does not hold, or the micro-enterprise status or supplier country is not established.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.deemedManufacturerTrigger",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 21: an importer or distributor is recorded as placing the packaging under its own name or trademark, or as having modified it in a way that could affect compliance. Drives applicability.",
+      "nullWhen": "An importer or distributor is linked and nothing states the trigger either way.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.depositLabelPlacedStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the deposit label having been placed (Article 12(1)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.depositSystemArt501Stated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the deposit system being one under Article 50(1): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.depositSystemPackagingStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the packaging being part of a deposit system (Article 12(1)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorAuthorityRequestCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of requests of an authority recorded for the distributor.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorAuthorityResponsesComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 19(6): every request addressed to the distributor has a complete response. No period is set, so no late or partial answer is a failure; the value is true or null.",
+      "nullWhen": "A request is unanswered or incomplete.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorCorrectiveMeasureAuthoritiesInformed",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 19(5): notice to the authority of every Member State of the market for each distributor measure.",
+      "nullWhen": "No distributor measure recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorCorrectiveMeasureCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of corrective measures recorded for the distributor.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorCorrectiveMeasureDaysSinceIdentified",
+      "type": "integer",
+      "unit": "days",
+      "definition": "Article 19(5): days since the oldest open non-conformity of the distributor was identified. Informational; no check reads it.",
+      "nullWhen": "No open non-conformity.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorCorrectiveMeasureTaken",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 19(5): a measure of the distributor is recorded with its date of being taken.",
+      "nullWhen": "No distributor measure recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorDesignated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether a distributor is recorded. Drives applicability of the Article 19 rules.",
+      "nullWhen": "Operator roles are not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.distributorDoubtsConformityStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on a doubt of the distributor about conformity before making available (Article 19(3)); true only when stated true: the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.distributorVerificationsRecorded",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 19(2)(a) to (c): the producer is recorded as registered, the packaging is labelled under Article 12, and the manufacturer and importer met their duties.",
+      "nullWhen": "No verification record for the distributor.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.distributorWithheldUntilConformityStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the distributor withholding the packaging until it is conformant (Article 19(3)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.documentationRetentionObserved",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(3): the technical documentation and the EU declaration are still retained on the assessment date. Period: 5 years for single-use and 10 years for reusable packaging, from the date of placing on the market.",
+      "nullWhen": "No documentation record, no date of placing on the market, or reusability not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.emptySpaceMinimumNecessaryStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the empty space being the minimum necessary (Article 24(4)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.emptySpaceRatio",
+      "type": "number",
+      "unit": "ratio",
+      "definition": "Empty space as a fraction of the packaging volume: (volume minus occupied volume) divided by volume. The regulatory quantity of Article 24.",
+      "nullWhen": "Volume or occupied volume not recorded.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.endUserInformationUpToDateStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on end-user information being up to date and provided by the listed means (Article 55(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.environmentalClaimCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims counted for Article 14.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.environmentalClaimsDeclaredNotBeyondMinimumCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims recorded as not going beyond the minimum requirements.",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.environmentalClaimsDocumentationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 14: the minimum, method, scope and a usable file are recorded for each claim in the documentation.",
+      "nullWhen": "No claim recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.environmentalClaimsDocumentationMissing",
+      "type": "array",
+      "unit": null,
+      "definition": "The elements of the environmental-claims documentation that are missing.",
+      "nullWhen": "No claim recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.environmentalClaimsMissingScopeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims without a stated scope (Article 14).",
+      "nullWhen": "never",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.environmentalClaimsNotBeyondMinimumCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims not shown to go beyond the minimum requirements (Article 14).",
+      "nullWhen": "never",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.environmentalClaimsRecordedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims recorded in the documentation.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.environmentalClaimsStandingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of environmental claims that stand (not withdrawn).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprAnnualReportsLateOrMissingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of annual reports missing or submitted after the reporting day (Article 44(7)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprApplicationCountryCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of application for registration with the information of Annex IX Part A (Article 44(5)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprApplicationInformationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(5): each item of Annex IX Part A is recorded for the application.",
+      "nullWhen": "No application recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprAuthorisationChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of changes of the authorisation recorded.",
+      "nullWhen": "never (0 when none)",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprAuthorisationChangesNotified",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 47(4): each change of the authorisation is notified.",
+      "nullWhen": "No change recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprAuthorisationDutyCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of the market where the producer duty is recorded as fulfilled individually or through an organisation.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprAuthorisationNotAppliedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of individually fulfilling producer and Member State pairs with no application for authorisation (Article 47(1)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprAvailabilityUnderRegisterCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States whose register works with the first day of making available recorded (Article 44(4)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprEndUserInformationDutyCountryCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States where the end-user information duty applies (Article 55).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprEndUserInformationNotProvidedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States with the end-user information duty and no information recorded (Article 55).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprFirstMarketCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of first making available recorded for the producer (Article 44).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprFirstMarketRegistrationMissingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of first making available with no registration recorded (Article 44).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprMadeAvailableWhileUnregisteredCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States where the packaging was made available before the day of registration (Article 44(4)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRegisterOperatingFirstMarketCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of first making available whose register works (Article 44(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRegisterOperatingRegistrationNumberMissingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44: 0 when every recorded registration in a Member State whose register works carries its registration number; never positive, because a missing number is a gap to fill and not a finding.",
+      "nullWhen": "A registration number is missing, or the register of a market is not known.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRegisteredChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of changes of the registration data that a person stated (Article 44(12)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRegisteredChangesNotified",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(12): notification to the authority dated on or after each stated change.",
+      "nullWhen": "No change recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRegistrationChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of changes of the registration data recorded (Article 44(12)).",
+      "nullWhen": "never (0 when none)",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprRegistrationChangesNotified",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(12): each change of the registration data is notified to the authority on or after the change.",
+      "nullWhen": "No change recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprRegistrationNotAppliedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States with no statement that the producer applied or is registered (Article 44(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprReportingYearsDueCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of reporting years whose day of 1 June has passed, per Member State whose register works (Article 44(7)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.eprRepresentativeMandateMissingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States requiring an EPR representative with no mandate recorded (Article 45(3)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.eprRepresentativeRequiredCountryCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States where an authorised representative for EPR is required (Article 45(3)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.euDeclarationSigned",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 39 and Annex VIII: a declaration exists for the current documentation version and carries a signature with a date and a signatory.",
+      "nullWhen": "No declaration record.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.exemptionArt12Applies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that Article 12 does not apply to this packaging.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt15DocumentationApplies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that the Article 15 documentation duties do not apply.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt15MeasuresApplies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that the Article 15 corrective-measure duties do not apply.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt15SupplierApplies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that the Article 15 supplier duties do not apply.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt24EmptySpaceApplies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that the Article 24 empty-space limit does not apply.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt29Applies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that Article 29 does not apply.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt6Applies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that Article 6 does not apply to this packaging.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.exemptionArt7Applies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "An exemption fact records that Article 7 does not apply to this packaging; false takes the recycled-content rules out of scope.",
+      "nullWhen": "No exemption fact.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.failingFindingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 15(8): count of rules on Articles 5 to 12 whose latest recorded result is failing. 0 means the duty did not arise, not that the packaging conforms.",
+      "nullWhen": "No earlier assessment of a rule on Articles 5 to 12 exists.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.fluorineProofProvidedStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the fluorine proof having been provided on request (Article 5(5)(c)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.fluorineProofRequestedStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on a request for the fluorine proof (Article 5(5)(c)); true only when stated true: the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.heavyMetalsLimitEnforceable",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 5(4): the limit is enforceable for this packaging. True or null by design, never false: false would turn a crystal-glass derogation into a failure.",
+      "nullWhen": "The crystal-glass derogation applies or its facts are missing.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.heavyMetalsLimitSatisfied",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 5(4): results for the four metals of every component exist and the limit is met, taking a derogation into account.",
+      "nullWhen": "A result is missing and no derogation settles it.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.heavyMetalsSumExceedsLimit",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the recorded sum of the four metals exceeds the limit of Article 5(4), known even when other results are missing.",
+      "nullWhen": "Not determinable.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.heavyMetalsSumMgPerKg",
+      "type": "number",
+      "unit": "mg/kg",
+      "definition": "Article 5(4): sum of lead, cadmium, mercury and hexavalent chromium over every component, in milligrams per kilogram.",
+      "nullWhen": "A component has no result for one of the four metals.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.homeCompostingIncompatibleMarketCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of markets that require home composting for which the compatibility statement, standard and file are missing.",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.homeCompostingRequiredMarketCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of markets of the packaging whose Member State requires home composting (Article 9(1)).",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.identificationElementDeclared",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(5): an identification element (type, batch or serial number) is declared for the packaging.",
+      "nullWhen": "No identification record.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.importerAuthorityRequestCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of requests of an authority recorded for the importer.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerAuthorityRequestsAnsweredByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(8): every recorded importer request has a response dated on or before the next working day after its due date (a ten-day period read as ending on a working day). Used by the rule versions of 1.4.0; the input without the suffix keeps counting calendar days.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.importerAuthorityRequestsAnsweredInTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(8): every request addressed to the importer is answered on or before its due date.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerAuthorityResponsesComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(8): every response of the importer records that the information was complete.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerAuthorityResponsesCompleteByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(8): every response to a importer request records that the information was complete, read with the next-working-day rule of the period. Used by the rule versions of 1.4.0.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.importerCorrectiveMeasureAuthoritiesInformed",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(6): notice to the authority of every Member State of the market for each importer measure.",
+      "nullWhen": "No importer measure recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerCorrectiveMeasureCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of corrective measures recorded for the importer.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerCorrectiveMeasureDaysSinceIdentified",
+      "type": "integer",
+      "unit": "days",
+      "definition": "Articles 18(6): days since the oldest open non-conformity of the importer was identified. Informational; no check reads it.",
+      "nullWhen": "No open non-conformity.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerCorrectiveMeasureTaken",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(6): a measure of the importer is recorded with its date of being taken.",
+      "nullWhen": "No importer measure recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerDesignated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether an importer is recorded for this packaging. Drives applicability of the Article 18 rules. Read as null when a doubt of conformity is recorded but no importer is linked.",
+      "nullWhen": "Operator roles are not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.importerDetailsComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(3): name, registered trade name or trademark and a postal address are recorded for the importer, with the medium that carries them.",
+      "nullWhen": "The importer has no details recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.importerDoubtsConformityStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on a doubt of the importer about conformity before placing on the market (Article 18(2)); true only when stated true: the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerInformationLegibleStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the importer information being clear, legible and not confusable (Article 18(4)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerRetentionActiveCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of importers for which the keeping period of Article 18(7) has not ended.",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.importerRetentionImporterCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of importers linked to the packaging.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerRetentionObserved",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(7): for each importer a copy of the declaration is held and access to the documentation is ensured for the whole period.",
+      "nullWhen": "No importer or no retention record.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.importerVerificationsRecorded",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 18(2)(a) to (d): all four verifications are recorded as carried out before the packaging was placed on the market.",
+      "nullWhen": "No verification record for the importer.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.importerWithheldUntilConformityStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the importer withholding the packaging until it is conformant (Article 18(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.industrialCompostingCompatibilityStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 9(1): statement of compatibility with industrial composting, name of the standard and a file are recorded.",
+      "nullWhen": "No statement.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.innovativeNotificationCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of current notifications of innovative packaging (0 or 1) (Article 6(10)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.innovativeNotifiedBeforePlacing",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 6(10): the notification is dated before the day of placing on the market.",
+      "nullWhen": "No notification, or either date is not stated.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.innovativeTimelineIncluded",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 6(10): the notification states that it includes a timeline.",
+      "nullWhen": "No notification or no statement.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.innovativeWithinFiveYearPeriod",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 6(10): the assessment day is on or before 31 December of the fifth year after the placing year.",
+      "nullWhen": "No placing date is stated.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.manufacturerActsContraryStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the manufacturer acting contrary to its obligations (trigger of Article 17(2)(e)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.manufacturerDetailsComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(6): name, registered trade name or trademark and postal address are recorded for the manufacturer.",
+      "nullWhen": "No manufacturer linked.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.manufacturerInformationLegibleStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the manufacturer information being clear, legible and not confusable (Article 15(7)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.marksNotMisleadingStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the marks on the packaging having been reviewed as not misleading (Article 12(8)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.massBalanceVarianceGrams",
+      "type": "number",
+      "unit": "g",
+      "definition": "Signed difference between the mass computed from the bill of materials and the declared mass, in grams.",
+      "nullWhen": "The declared or the computed mass is not available.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.massBalanceVarianceRatio",
+      "type": "number",
+      "unit": "ratio",
+      "definition": "Absolute difference between computed and declared mass divided by the declared mass (a fraction, not percent).",
+      "nullWhen": "The balance is indeterminate (never 0 for an unweighed packaging).",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.metalsPfasInTechnicalDocumentationStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on metals and PFAS compliance being part of the technical documentation (Article 5(6)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationApparentFeatureUnexceptedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of features that add apparent volume without an exception recorded (Article 10(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationAssessmentComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 10(1): a minimisation assessment is recorded for every criterion of Annex IV.",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationDocumentationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 10(4): method, design requirements per criterion and test results are recorded.",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationDocumentationMissing",
+      "type": "array",
+      "unit": null,
+      "definition": "The elements of the minimisation documentation that are missing.",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationDocumentationWithoutShortfall",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Minimisation documentation complete and no criterion recorded as not investigated or resting on material substitution alone (Article 10(4), Annex IV Part B).",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.minimisationMaterialSubstitutionOnlyCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Annex IV Part B criteria whose reduction rests on material substitution alone.",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.minimisationMissingElements",
+      "type": "array",
+      "unit": null,
+      "definition": "The elements of the minimisation assessment that are missing.",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.minimisationReductionNotInvestigatedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Annex IV Part B criteria whose reduction opportunities were not investigated.",
+      "nullWhen": "never",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.occupiedVolumeCm3",
+      "type": "number",
+      "unit": "cm3",
+      "definition": "Volume occupied by the content and contained packaging, in cubic centimetres.",
+      "nullWhen": "Not computable from the recorded volumes.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.pfasSingleMaxPpb",
+      "type": "number",
+      "unit": "ppb",
+      "definition": "Article 5(5)(a): highest single PFAS result of targeted analysis over every sample, in parts per billion.",
+      "nullWhen": "No result recorded, or a sample is missing.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.pfasTargetedSumPpb",
+      "type": "number",
+      "unit": "ppb",
+      "definition": "Article 5(5)(b): sum of PFAS by targeted analysis for every sample, in parts per billion.",
+      "nullWhen": "No result recorded, or a sample is missing.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.pfasTotalPpm",
+      "type": "number",
+      "unit": "ppm",
+      "definition": "Article 5(5)(c): total PFAS including polymeric PFAS by organic-fluorine analysis, in parts per million.",
+      "nullWhen": "No result recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.prohibitedFormatUnexemptedMarketCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 25(1) with Annex V: number of Member States where the packaging is made available in a restricted format with no derogation shown to be in force. 0 means none.",
+      "nullWhen": "No classification of the format, or the markets are not known.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.prohibitedFormatUnexemptedMarkets",
+      "type": "array",
+      "unit": null,
+      "definition": "The Member States counted by prohibitedFormatUnexemptedMarketCount, named. An empty list when none.",
+      "nullWhen": "No classification of the format.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.reassessmentLinkedAfterChange",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(4): every counted entry links to an assessment run of the same packaging whose evaluation day is on or after the change.",
+      "nullWhen": "No entry requires a re-assessment, or a linked run has no known date and no other entry is definitely false.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.reassessmentRequiredChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 15(4): count of current change-log entries with reassessment_required true. 0 does not prove that nothing changed: the log holds only what the operator recorded.",
+      "nullWhen": "never",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.recipientSupplierCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of operators that supplied the packaging onward.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.recipientsCompleteStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 22(1)(b): each supplying operator states that its recorded recipients are all of them.",
+      "nullWhen": "No supplying operator or no statement.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.recycledContentActDateReached71",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Implementing act of Article 7(8) in force and the date of Article 7(1) reached.",
+      "nullWhen": "The act is not recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.recycledContentActDateReached72",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Implementing act of Article 7(8) in force and the date of Article 7(11) reached.",
+      "nullWhen": "The act is not recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.recycledContentCategory",
+      "type": "string",
+      "unit": null,
+      "definition": "Article 7(1) category of the packaging: contact_sensitive_pet, contact_sensitive_other_plastic, single_use_plastic_beverage_bottle, other_plastic, excluded_no_plastic_part, or an excluded category.",
+      "nullWhen": "The category cannot be determined from the bill of materials and the recorded attributes.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.recycledContentDemonstratedStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on recycled content being demonstrated in the technical information (Article 7(6)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.recycledContentDutyApplies",
+      "type": "boolean",
+      "unit": null,
+      "definition": "True when the recycled-content category is one of the four to which Article 7(1) applies.",
+      "nullWhen": "The category is not determined.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.recycledContentPlantYearAverageLowest",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Lowest average recycled content over the manufacturing plants and years that made the packaging (Article 7(1) date reached).",
+      "nullWhen": "A plant, a number of pieces or a computable mass is missing.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.recycledContentPlantYearAverageLowest72",
+      "type": "number",
+      "unit": "percent",
+      "definition": "As recycledContentPlantYearAverageLowest, for the date of Article 7(11).",
+      "nullWhen": "A plant, a number of pieces or a computable mass is missing.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.recycledShareDeclaredMinusComputed",
+      "type": "number",
+      "unit": "percentage points",
+      "definition": "Declared recycled content minus the share computed from the bill of materials; the sign says which way the declaration leans.",
+      "nullWhen": "The declared or the computed share is missing.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.recycledShareDeviation",
+      "type": "number",
+      "unit": "percentage points",
+      "definition": "Absolute value of the difference between declared and computed recycled share.",
+      "nullWhen": "The declared or the computed share is missing.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.recycledSharePlasticFromBom",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Recycled share of the plastic part, computed from the bill of materials, leaving out plastic parts below 5 percent of the unit weight (Article 7(5)(b)).",
+      "nullWhen": "No computable plastic mass.",
+      "introducedIn": "1.1.0"
+    },
+    {
+      "name": "derived.representativeAuthorityRequestCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of requests of an authority recorded for the authorised representative.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeAuthorityRequestsAnsweredByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2)(d): every recorded representative request has a response dated on or before the next working day after its due date (a ten-day period read as ending on a working day). Used by the rule versions of 1.4.0; the input without the suffix keeps counting calendar days.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.representativeAuthorityRequestsAnsweredInTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2)(d): every recorded request addressed to the representative has a response on or before its due date.",
+      "nullWhen": "No request recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeAuthorityResponsesComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2)(d): every response of the representative records that the information was complete.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeAuthorityResponsesCompleteByNextWorkingDay",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2)(d): every response to a representative request records that the information was complete, read with the next-working-day rule of the period. Used by the rule versions of 1.4.0.",
+      "nullWhen": "No response recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.representativeCooperatesStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the cooperation of the representative on non-compliance (Article 17(2)(b)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeKeepsDocumentationStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the representative keeping the documentation at the disposal of authorities (Article 17(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeProvidesInformationStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the representative providing information on a reasoned request (Article 17(2)(c)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.representativeTerminatesMandateStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the representative terminating the mandate when the manufacturer acts contrary to its obligations (Article 17(2)(e)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reusableConditionsComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 11(1)(a) to (i): all nine conditions recorded as met on or before the day. False when one is stated not met or missing.",
+      "nullWhen": "No condition recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.reuseConditionsDocumentationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 11(3): a statement and a file for each condition of Article 11(1) points (a) to (i) in the documentation.",
+      "nullWhen": "No documentation.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseConditionsDocumentationMissing",
+      "type": "array",
+      "unit": null,
+      "definition": "The conditions of Article 11(1) for which the documentation has no statement or file.",
+      "nullWhen": "No documentation.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemClosedLoopReturnUnmetCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of closed-loop requirements on return to collection points with no statement (Article 27(4)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemConfirmationsOutstandingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of participants whose written confirmation was requested and is outstanding (Article 26(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemDescriptionComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 26(2): the description of the reuse system states the basis of each Annex VI point and the incentive per Member State.",
+      "nullWhen": "No description.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemDescriptionMissing",
+      "type": "array",
+      "unit": null,
+      "definition": "The elements of the reuse-system description that are missing.",
+      "nullWhen": "No description.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemLoopType",
+      "type": "string",
+      "unit": null,
+      "definition": "Loop type of the reuse system recorded for the packaging (for example closed_loop).",
+      "nullWhen": "No reuse system recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemMarketsWithoutIncentive",
+      "type": "array",
+      "unit": null,
+      "definition": "The Member States of the market with no collection incentive recorded (Article 26(1)).",
+      "nullWhen": "No reuse system.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemMarketsWithoutIncentiveCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Member States of the market with no collection incentive recorded (Article 26(1)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemPartAUnmetCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Annex VI Part A requirements with no statement.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseSystemPartBUnmetCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Annex VI Part B requirements with no statement.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseTargetPara2NotMetCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of own-site reuse targets not met (Article 29(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseTargetPara2RowCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of transport packaging classifications for the own-site reuse target (Article 29(2)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseTargetPara3NotMetCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of B2B reuse targets within one Member State not met (Article 29(3)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.reuseTargetPara3RowCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of transport packaging classifications for the B2B reuse target in one Member State (Article 29(3)).",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.shownAtTradeFairStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on the packaging being shown at a trade fair or similar event (Article 4(4)); true only when stated true: the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.substancesAssessmentContentComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 5(1): the latest assessment of substances of concern names its substances and its measures.",
+      "nullWhen": "No assessment recorded.",
+      "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.substancesAssessmentRecorded",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 5(1): the latest substances-of-concern assessment on or before the day has an accepted, clean, unexpired file of the required type, and an outcome with substances names substances and measures.",
+      "nullWhen": "No assessment, or its file is pending review or scan.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.supplierInformationProvided",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 16(1): for every supplier of a component, evidence of type SUPPLIER_ART16_INFORMATION is accepted and not expired on the assessment date.",
+      "nullWhen": "The packaging has no components, or a component has no supplier.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.technicalDocumentationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Annex VII: every element the annex lists is recorded for the current version of the documentation.",
+      "nullWhen": "No documentation record.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.technicalDocumentationCompleteWithExclusions",
+      "type": "boolean",
+      "unit": null,
+      "definition": "As technicalDocumentationComplete, an element the manufacturer states does not apply (with a reason) counted as not missing. True or null, never false: an element with no record may simply not apply.",
+      "nullWhen": "No documentation, or an element is missing and not excluded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.technicalDocumentationExcludedElementCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of Annex VII elements the manufacturer states do not apply, each with a reason.",
+      "nullWhen": "never",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.testMethodsReliableStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on test methods being reliable and reproducible (Article 35): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.testsByAccreditedBodyStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on tests having been carried out by an accredited body (Article 36(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.totalFluorinePpm",
+      "type": "number",
+      "unit": "ppm",
+      "definition": "Total fluorine of the packaging in parts per million; the trigger of the Article 5(5)(c) proof.",
+      "nullWhen": "No result recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.tradeFairSignAndNotForSaleStated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "The statement of the operator on a visible sign and the packaging not being for sale until conformity (Article 4(4)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
+      "nullWhen": "No such statement is recorded.",
+      "introducedIn": "1.3.0"
+    },
+    {
+      "name": "markets",
+      "type": "array",
+      "unit": null,
+      "definition": "Sorted list of ISO 3166-1 alpha-2 codes of the Member States where the packaging is made available on the assessment day: the main country and every market not withdrawn.",
+      "nullWhen": "never (an empty list when none)",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "massGrams",
+      "type": "number",
+      "unit": "g",
+      "definition": "Declared mass of the packaging unit in grams.",
+      "nullWhen": "No mass declared.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "packagingId",
+      "type": "string",
+      "unit": null,
+      "definition": "Identifier of the packaging record being assessed.",
+      "nullWhen": "never",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "packagingLevel",
+      "type": "string",
+      "unit": null,
+      "definition": "Packaging level recorded on the packaging (sales, grouped, transport).",
+      "nullWhen": "No level recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "packagingType",
+      "type": "string",
+      "unit": null,
+      "definition": "Packaging type recorded on the packaging (sales, grouped, transport, ...). Deprecated in 2.0.0 in favour of packagingLevel; writing it is removed in 2.0.0.",
+      "nullWhen": "No type recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "recycledContentBasis",
+      "type": "string",
+      "unit": null,
+      "definition": "Basis on which the recycled-content figure was declared.",
+      "nullWhen": "No basis recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "recycledContentPct",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Recycled content of the packaging as declared on the record, in percent of mass (0 to 100).",
+      "nullWhen": "No declaration recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "reusable",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the packaging is recorded as reusable.",
+      "nullWhen": "Reusability not recorded.",
+      "introducedIn": "1.0.0"
+    },
+    {
+      "name": "subject.authorisedRepresentativeDesignated",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether an authorised representative is designated for the manufacturer: linked to a packaging the manufacturer holds, or named by a written mandate in force on the assessment date. Drives applicability of Article 17. False when none is.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator"
+      ]
+    },
+    {
+      "name": "subject.authorisedRepresentativeMandateCurrent",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(1) and (2): a written mandate reference exists between the manufacturer and its representative and the assessment date is within its validity.",
+      "nullWhen": "No representative is designated, or a representative is designated and no mandate is recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator"
+      ]
+    },
+    {
+      "name": "subject.authorisedRepresentativeMandateScopeLawful",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 17(2), last subparagraph: the mandate does not include the obligation of Article 15(1) or the drawing up of the Annex VII documentation, as the person who recorded it stated.",
+      "nullWhen": "No representative or mandate is recorded, or the statement about the reserved tasks is missing.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator"
+      ]
+    },
+    {
+      "name": "subject.countryIsMemberState",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the country of the market is one of the 27 Member States of the Union, from the list the product holds. A market outside the Union is not judged by a rule about Member States.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "packaging_market"
+      ]
+    },
+    {
+      "name": "subject.eprAnnualReportDue",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(7): the producer owes the annual report of the calendar year in the Member State: its register works, the producer is registered, the year is a full year of registration whose 1 June has passed and a packaging of the producer was on the market in it. False when one of these is recorded as not so.",
+      "nullWhen": "The national register fact, the registration state or its date, or the role of a market is not recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market_year"
+      ]
+    },
+    {
+      "name": "subject.eprAnnualReportSubmittedOnTime",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(7): the report of the calendar year is recorded as submitted on or before 1 June of the following year. False when the producer recorded that it was not submitted or was submitted later.",
+      "nullWhen": "No report is recorded for the year.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market_year"
+      ]
+    },
+    {
+      "name": "subject.eprApplicationInformationComplete",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(5), Annex IX Part A: every required item of the application is recorded for the producer in the Member State. Never false: an item that is not recorded is a gap to fill.",
+      "nullWhen": "An application exists and an item is missing, or no application, register fact or registration state is recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprApplicationPackagingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(5): count of packagings of the producer in the Member State whose producer has applied or is registered there, in a Member State whose register works.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprAuthorisationChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 47(4): count of changes of the authorisation of the producer in the Member State stated on or before the assessment date.",
+      "nullWhen": "Markets are not known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprAuthorisationChangesNotified",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 47(4): the authority was notified on or after the day of each stated change of the authorisation. False when the producer states that a notification was not and will not be made.",
+      "nullWhen": "No change recorded, or a change has no notification yet.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprAuthorisationDuty",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 47(1): the producer fulfils its extended producer responsibility individually in the Member State, so that the duty to apply for an authorisation is its own.",
+      "nullWhen": "The mode of fulfilment is not recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprAuthorisationNotAppliedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 47(1): 1 when the producer states that it has not applied for the authorisation in the Member State, 0 when an authorisation record shows otherwise. Needs a record.",
+      "nullWhen": "No authorisation record exists, the mode of fulfilment is not recorded, or Article 47 does not yet apply on the assessment date.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprAvailabilityUnderRegisterPackagingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(4): count of packagings of the producer first made available in the Member State on or after the day its register began to work, with no organisation entrusted under a valid agreement on that day.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprEndUserInformationDuty",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 55(1): the producer owes the information for end users in the Member State, because it has not entrusted an organisation under an agreement valid on the assessment date.",
+      "nullWhen": "The agreement of an entrusted organisation has no start date, or a market has no producer linked.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprEndUserInformationNotProvidedCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 55(1): count of items of information for end users that the producer recorded as not provided in the Member State and has not recorded as provided. Positive as soon as one is recorded.",
+      "nullWhen": "An item has no record, or whether point (f) applies (compostable packaging) is not recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprMadeAvailableWhileUnregisteredPackagingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(4): count of those packagings that were first made available before the producer was registered (an application is not a registration). Positive as soon as one is recorded.",
+      "nullWhen": "The registration state or its date, or the date of the first making available, is not recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRegisterOperatingPackagingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(2): count of packagings of the producer first made available in the Member State, whose national register works on the assessment date and whose producer has not entrusted an organisation under a valid agreement. A packaging counts once however many records name it.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRegistrationChangeCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(12): count of changes of the registration of the producer in the Member State, stated on or before the assessment date, for a producer that is registered there.",
+      "nullWhen": "never",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRegistrationChangesNotified",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 44(12): the authority was notified on or after the day of each stated change of the registration of the producer in the Member State.",
+      "nullWhen": "No change recorded, or a change has no notification yet.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRegistrationNotAppliedPackagingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(2): count of packagings of the producer in the Member State for which the producer states that it has not registered although the duty to apply has arisen. Positive as soon as one is recorded.",
+      "nullWhen": "No statement of the registration state, no date of the first making available, or no producer status is recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRegistrationNumberMissingCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 44(2): 0 when a registration number is recorded for the producer in the Member State (on the status or on any packaging reference); never positive, because a missing number is a gap to fill and not a finding.",
+      "nullWhen": "A number is not recorded, or the register of the Member State or the role of a market is not known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRepresentativeMandateCurrent",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 45(3): a written mandate of an authorised representative for the producer in the Member State is recorded and in force on the assessment date. Never false: a mandate that is not recorded is a gap to fill.",
+      "nullWhen": "No representative is required, or no current mandate is recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.eprRepresentativeRequired",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 45(3): the status of the producer in the Member State states that it needs an authorised representative for the extended producer responsibility there. False when the status states another basis.",
+      "nullWhen": "The status of the producer in the Member State is not recorded, or a market has no producer linked.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "operator_market"
+      ]
+    },
+    {
+      "name": "subject.homeCompostingIncompatible",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 9(1): the packaging is recorded as not compatible with the home-composting standards in the Member State of the market. False when it is recorded as compatible with the standard named and a file that counts as evidence, or when the State does not require it.",
+      "nullWhen": "The State requires it and no statement, no name of the standard or no usable file is recorded, or whether the State requires it is not recorded.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "packaging_market"
+      ]
+    },
+    {
+      "name": "subject.homeCompostingRequired",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 9(1): whether the Member State of the market requires compatibility with the home-composting standards, as the operator recorded it for that State. False when recorded as not required.",
+      "nullWhen": "No requirement fact is recorded for the State.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "packaging_market"
+      ]
+    },
+    {
+      "name": "subject.prohibitedFormatUnexempted",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 25(1) with Annex V, for the Member State of the market: true when the packaging is in a format Annex V restricts and no derogation that permits placing it on the market is shown to be in force in that State on the assessment date (Article 25(4), Annex V point 2); false when it is not in a restricted format, or such a derogation is shown in force in that State.",
+      "nullWhen": "The format classification is not recorded or does not decide, the derogation of the State cannot be shown (a start or end date is not recorded, or the micro-enterprise status is not stated for the day), or the country is not a Member State.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "packaging_market"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage71A",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(1), point (a): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage71B",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(1), point (b): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage71C",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(1), point (c): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage71D",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(1), point (d): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage72A",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(2), point (a): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage72B",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(2), point (b): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage72C",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(2), point (c): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentAverage72D",
+      "type": "number",
+      "unit": "percent",
+      "definition": "Article 7(2), point (d): the lowest, among the groups of this category the plant made in the year (packaging type and format of Table 1 of Annex II), of the recycled share of the plastic, weighted by the plastic mass of each packaging times the pieces made, cut off and not rounded at six decimals. A working calculation, not the method of the implementing act of Article 7(8). A packaging recorded as outside Article 7 and a plastic part below 5 % of the unit weight are left out.",
+      "nullWhen": "The plant made no packaging of the category in the year, a packaging of the plant in the year is undetermined, or no average could be computed.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentDutyReached71",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(1): whether the calendar year of the plant is within the period for which the minimum applies and the implementing act of Article 7(8) allows the figure to be read. True when the year starts on or after the later of 1 January 2030 and 3 years after the entry into force of the act; false when the year is before 1 January 2030 or ends before that date.",
+      "nullWhen": "No implementing act of Article 7(8) is recorded (the date is not known), or the date falls inside the year.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentDutyReached72",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(2): whether the calendar year of the plant is within the period for which the minimum applies and the implementing act of Article 7(8) allows the figure to be read. True when the year starts on or after the later of 1 January 2040 and the date from which Article 7(11) makes the act apply (the later of 1 January 2029 and 24 months after its entry into force); false when the year is before 1 January 2040 or ends before that date.",
+      "nullWhen": "No implementing act of Article 7(8) is recorded (the date is not known), or the date falls inside the year.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentPresentA",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(1) and 7(2), point (a): whether the plant made, in the year, packaging of the category \"contact-sensitive packaging made from PET as the major component, except single-use plastic beverage bottles\". False only when every packaging the plant made in the year is settled (category, plastic mass and recycled share established, or recorded as outside Article 7) and none is of this category.",
+      "nullWhen": "A packaging the plant made in the year has an undetermined category, mass or share and none of this category is known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentPresentB",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(1) and 7(2), point (b): whether the plant made, in the year, packaging of the category \"contact-sensitive packaging made from plastic materials other than PET, except single-use plastic beverage bottles\". False only when every packaging the plant made in the year is settled (category, plastic mass and recycled share established, or recorded as outside Article 7) and none is of this category.",
+      "nullWhen": "A packaging the plant made in the year has an undetermined category, mass or share and none of this category is known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentPresentC",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(1) and 7(2), point (c): whether the plant made, in the year, packaging of the category \"single-use plastic beverage bottles\". False only when every packaging the plant made in the year is settled (category, plastic mass and recycled share established, or recorded as outside Article 7) and none is of this category.",
+      "nullWhen": "A packaging the plant made in the year has an undetermined category, mass or share and none of this category is known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.recycledContentPresentD",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 7(1) and 7(2), point (d): whether the plant made, in the year, packaging of the category \"plastic packaging other than that of points (a), (b) and (c)\". False only when every packaging the plant made in the year is settled (category, plastic mass and recycled share established, or recorded as outside Article 7) and none is of this category.",
+      "nullWhen": "A packaging the plant made in the year has an undetermined category, mass or share and none of this category is known.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "plant_year"
+      ]
+    },
+    {
+      "name": "subject.reuseSystemIncentiveMissing",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 26(1): the operator states, for the Member State of the market, that the re-use system of the packaging has no incentive to ensure its collection and does not use an existing system there. False when an incentive or the use of an existing system is stated for the State.",
+      "nullWhen": "The packaging is not recorded as reusable, no re-use system is stated, or the system has no statement for the State.",
+      "introducedIn": "2.0.0",
+      "subjectKinds": [
+        "packaging_market"
+      ]
+    },
+    {
+      "name": "substances.foodContact",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Whether the packaging is recorded as food-contact packaging.",
+      "nullWhen": "Not recorded.",
+      "introducedIn": "1.2.0"
+    },
+    {
+      "name": "volumeCm3",
+      "type": "number",
+      "unit": "cm3",
+      "definition": "Declared volume of the packaging unit in cubic centimetres.",
+      "nullWhen": "No volume declared.",
+      "introducedIn": "1.0.0"
+    }
+  ]
+}

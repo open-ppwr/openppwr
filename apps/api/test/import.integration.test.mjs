@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeInvalidImport, createAcmeSupplementalCsv, createAcmeValidJsonImport } from '@openppwr/testing';
+import { createAcmeInvalidImportV2, createAcmeSupplementalCsv, createAcmeValidJsonImportV2 } from '@openppwr/testing';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { importCatalog, makeClient } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
 let baseUrl;
 let identities;
+let client;
 
 async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, options);
@@ -26,9 +28,10 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret });
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await request('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: JSON.stringify({}) });
+  const created = await request('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: JSON.stringify({}) });
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
 });
 
 after(async () => {
@@ -38,51 +41,50 @@ after(async () => {
   await database?.stop();
 });
 
-test('invalid import reports all eight rows and writes no domain data', async () => {
-  const result = await request('/v1/imports', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'invalid-acme-v1' },
-    body: JSON.stringify(createAcmeInvalidImport()),
-  });
+test('invalid import names every rejected row and writes no domain data', async () => {
+  // The route answers 422 and names the run; importCatalog reads that run (its status and rows) into `body`.
+  const result = await importCatalog(client, createAcmeInvalidImportV2(), { key: 'invalid-acme-v1', convert: false });
   assert.equal(result.response.status, 422);
+  assert.equal(result.body.error.code, 'IMPORT_REJECTED');
   assert.equal(result.body.status, 'rejected');
-  assert.equal(result.body.totalRows, 8);
-  assert.equal(result.body.rejectedRows, 8);
+  // Every rejected row is named with its code. Version 2 names the second of two rows with one id (the first is the original), so seven rows carry an error where version 1 counted eight.
+  assert.deepEqual(result.body.errors.map((item) => [item.row, item.code]), [[1, 'PACKAGING_ID_REQUIRED'], [3, 'PACKAGING_ID_DUPLICATE'], [4, 'BOM_QUANTITY_INVALID'], [5, 'BOM_UNIT_INVALID'], [6, 'BOM_COMPONENT_UNKNOWN'], [7, 'PACKAGING_LEVEL_INVALID'], [8, 'BOM_INVALID']]);
+  assert.equal(result.body.rowCounts.rejected, 7);
   const counts = await database.admin.query('SELECT (SELECT count(*)::int FROM packaging) packaging, (SELECT count(*)::int FROM materials) materials, (SELECT count(*)::int FROM components) components');
   assert.deepEqual(counts.rows[0], { packaging: 0, materials: 0, components: 0 });
 });
 
 test('valid JSON and CSV imports persist once with exact ACME totals', async () => {
   const headers = { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'valid-acme-v1' };
-  const payload = JSON.stringify(createAcmeValidJsonImport());
-  const accepted = await request('/v1/imports', { method: 'POST', headers, body: payload });
-  assert.equal(accepted.response.status, 201);
-  assert.equal(accepted.body.acceptedRows, 28);
-  const replay = await request('/v1/imports', { method: 'POST', headers, body: payload });
+  const payload = JSON.stringify(createAcmeValidJsonImportV2());
+  const accepted = await request('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers, body: payload });
+  assert.equal(accepted.response.status, 200);
+  assert.equal(accepted.body.rowCounts.accepted, 90, 'four suppliers, 18 materials, 40 components and 28 packaging records');
+  const replay = await request('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers, body: payload });
   assert.equal(replay.response.status, 200);
   assert.equal(replay.body.replayed, true);
-  const conflict = await request('/v1/imports', { method: 'POST', headers, body: `${payload} ` });
+  const conflict = await request('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers, body: `${payload} ` });
   assert.equal(conflict.response.status, 409);
-  const supplemental = await request('/v1/imports', {
+  const supplemental = await request('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'text/csv', 'idempotency-key': 'supplemental-acme-v1' },
     body: createAcmeSupplementalCsv(),
   });
-  assert.equal(supplemental.response.status, 201);
-  assert.equal(supplemental.body.acceptedRows, 4);
+  assert.equal(supplemental.response.status, 200);
+  assert.equal(supplemental.body.rowCounts.accepted, 4);
   const counts = await database.admin.query('SELECT (SELECT count(*)::int FROM packaging) packaging, (SELECT count(*)::int FROM materials) materials, (SELECT count(*)::int FROM components) components, (SELECT count(*)::int FROM suppliers) suppliers, (SELECT count(*)::int FROM boms) boms');
   assert.deepEqual(counts.rows[0], { packaging: 32, materials: 18, components: 40, suppliers: 4, boms: 32 });
-  const catalog = await request('/v1/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const catalog = await request('/v2/catalog/summary', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(catalog.response.status, 200);
   assert.deepEqual(catalog.body, { packaging: 32, materials: 18, components: 40, boms: 32, suppliers: 4 });
-  const packaging = await request('/v1/catalog/packaging', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const packaging = await request('/v2/catalog/packaging', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(packaging.response.status, 200);
   assert.equal(packaging.body.items.length, 32);
   // The shape the catalogue returns, asserted in full so that a column added to the query is a deliberate
   // change rather than a silent one. Migrations 041-043 added the mass, the volume, the level and the
   // provenance of a declared recycled share; a catalogue that did not show them would leave an operator
   // unable to see the data their assessments are now decided by.
-  assert.deepEqual(Object.keys(packaging.body.items[0]), ['id', 'name', 'packaging_type', 'packaging_level', 'country', 'supplier_id', 'mass_g', 'volume_cm3', 'recycled_content_pct', 'recycled_content_basis', 'status']);
+  assert.deepEqual(Object.keys(packaging.body.items[0]), ['id', 'name', 'packaging_type', 'packaging_level', 'country', 'supplier_id', 'mass_g', 'volume_cm3', 'recycled_content_pct', 'recycled_content_basis', 'status', 'legacy', 'markets', 'marketsTotal']);
   // Since generator 1.1.0 the ACME set states the mass of every record but ACME-PKG-007, and the volume of the grouped, transport
   // and e-commerce records but ACME-PKG-021; a figure it does not state reads as absent rather than as zero.
   const byId = Object.fromEntries(packaging.body.items.map((item) => [item.id, item]));
@@ -91,7 +93,7 @@ test('valid JSON and CSV imports persist once with exact ACME totals', async () 
   assert.equal(byId['ACME-PKG-007'].mass_g, null, 'the record that states no mass');
   assert.equal(Number(byId['ACME-PKG-013'].volume_cm3), 1600);
   assert.equal(byId['ACME-PKG-021'].volume_cm3, null, 'the record that states no volume');
-  const unknown = await request('/v1/catalog/not-a-resource', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const unknown = await request('/v2/catalog/not-a-resource', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(unknown.response.status, 404);
 });
 
@@ -103,32 +105,33 @@ test('valid JSON and CSV imports persist once with exact ACME totals', async () 
 //
 // This asserts the deliberate 409 and, just as importantly, that the failed import left nothing behind —
 // the whole import runs in one transaction, and a partial catalogue would be worse than a refusal.
-test('re-importing an existing packaging record is refused by name, not as a server error', async () => {
-  const payload = JSON.stringify(createAcmeValidJsonImport());
+test('re-importing an existing packaging record is not a server error and makes no second copy', async () => {
+  const payload = JSON.stringify(createAcmeValidJsonImportV2());
   const before = await database.admin.query('SELECT count(*)::int AS packaging FROM packaging');
-  const conflict = await request('/v1/imports', {
+  const conflict = await request('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': `reimport-${randomUUID()}` },
     body: payload,
   });
-  assert.equal(conflict.response.status, 409);
-  assert.equal(conflict.body.error.code, 'IMPORT_RECORD_EXISTS');
-  assert.notEqual(conflict.body.error.code, 'INTERNAL_ERROR');
+  // Version 2 changed what a second import of the same record means: the master data import updates it (SPEC 2.0.0), so it is no longer refused by name.
+  // What stays is the point of the test: no server error and no second copy.
+  assert.equal(conflict.response.status, 200);
+  assert.notEqual(conflict.body?.error?.code, 'INTERNAL_ERROR');
   const after = await database.admin.query('SELECT count(*)::int AS packaging FROM packaging');
-  assert.equal(after.rows[0].packaging, before.rows[0].packaging, 'a refused import must leave no partial catalogue');
+  assert.equal(after.rows[0].packaging, before.rows[0].packaging, 'a second import of the same records must not make a second copy');
 });
 
 test('catalog summary rejects an unverified identity', async () => {
-  const denied = await request('/v1/catalog/summary');
+  const denied = await request('/v2/catalog/summary');
   assert.equal(denied.response.status, 401);
   assert.equal(denied.body.error.code, 'AUTHENTICATION_REQUIRED');
 });
 
 test('read-only auditor cannot mutate packaging', async () => {
-  const denied = await request('/v1/imports', {
+  const denied = await request('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.read_only_auditor.token}`, 'content-type': 'application/json', 'idempotency-key': 'denied-import' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
+    body: JSON.stringify(createAcmeValidJsonImportV2()),
   });
   assert.equal(denied.response.status, 404);
   assert.equal(denied.body.error.code, 'RESOURCE_NOT_FOUND');
@@ -146,11 +149,7 @@ test('read-only auditor cannot mutate packaging', async () => {
 const csvUnitsLine = (componentId, quantity, unit) => ({ componentId, quantity, unit });
 
 function csvImport(body, key) {
-  return request('/v1/imports', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'text/csv', 'idempotency-key': key },
-    body,
-  });
+  return importCatalog(client, null, { csv: body, key });
 }
 
 async function storedBomLines(bomId) {
@@ -180,12 +179,8 @@ test('CSV quantities and units are stored as the equivalent JSON 1.1 import stor
       { id: 'CSVU-PKG-JSON-KG', name: 'JSON kilograms', packagingType: 'sales', country: 'PL', supplierId: 'CSVU-SUP', recycledContentPct: 40, mass: { value: 0.026, unit: 'kg' }, bom: { id: 'CSVU-BOM-JSON-KG', version: 1, lines: [csvUnitsLine('CSVU-CMP-A', 2, 'piece'), csvUnitsLine('CSVU-CMP-B', 0.006, 'kg')] } },
     ],
   };
-  const seeded = await request('/v1/imports', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': `csv-units-seed-${randomUUID()}` },
-    body: JSON.stringify(seed),
-  });
-  assert.equal(seeded.response.status, 201, JSON.stringify(seeded.body));
+  const seeded = await importCatalog(client, seed, { key: `csv-units-seed-${randomUUID()}` });
+  assert.equal(seeded.response.status, 200, JSON.stringify(seeded.body));
 
   const header = 'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds,massValue,massUnit,componentQuantities,componentUnits';
   const imported = await csvImport([
@@ -193,7 +188,7 @@ test('CSV quantities and units are stored as the equivalent JSON 1.1 import stor
     'CSVU-PKG-CSV-G,CSV grams,sales,PL,CSVU-SUP,40,CSVU-BOM-CSV-G,1,CSVU-CMP-A|CSVU-CMP-B,26,g,2|6,piece|g',
     'CSVU-PKG-CSV-KG,CSV kilograms,sales,PL,CSVU-SUP,40,CSVU-BOM-CSV-KG,1,CSVU-CMP-A|CSVU-CMP-B,0.026,kg,2|0.006,piece|kg',
   ].join('\n'), `csv-units-new-${randomUUID()}`);
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
   assert.equal(imported.body.acceptedRows, 2);
 
   for (const variant of ['G', 'KG']) {
@@ -214,7 +209,7 @@ test('CSV quantities and units are stored as the equivalent JSON 1.1 import stor
     'id,name,packagingType,country,supplierId,recycledContentPct,bomId,bomVersion,componentIds',
     'CSVU-PKG-LEGACY,Legacy,sales,PL,CSVU-SUP,40,CSVU-BOM-LEGACY,1,CSVU-CMP-A|CSVU-CMP-B',
   ].join('\n'), `csv-units-legacy-${randomUUID()}`);
-  assert.equal(legacy.response.status, 201, JSON.stringify(legacy.body));
+  assert.equal(legacy.response.status, 200, JSON.stringify(legacy.body));
   assert.deepEqual(await storedBomLines('CSVU-BOM-LEGACY'), [
     { component_id: 'CSVU-CMP-A', quantity: 1, quantity_unit: 'piece', quantity_base: 1, quantity_kind: 'count' },
     { component_id: 'CSVU-CMP-B', quantity: 1, quantity_unit: 'piece', quantity_base: 1, quantity_kind: 'count' },
@@ -240,9 +235,9 @@ test('CSV rows with a negative or non-numeric quantity, an unknown unit or a qua
   assert.equal(rejected.body.totalRows, 4);
   assert.equal(rejected.body.rejectedRows, 4);
   rows.forEach((row, index) => {
-    const entry = rejected.body.errors.find((item) => item.rowNumber === index + 1);
-    assert.ok(entry, `row ${index + 1} (${row.what}) must be in the rejected rows`);
-    assert.deepEqual(entry.errors.map((item) => item.code), [row.code], row.what);
+    const entries = rejected.body.errors.filter((item) => item.row === index + 1);
+    assert.ok(entries.length > 0, `row ${index + 1} (${row.what}) must be in the rejected rows`);
+    assert.deepEqual(entries.map((item) => item.code), [row.code], row.what);
   });
   assert.deepEqual(await counts(), before, 'a rejected file must leave no partial catalogue');
 });

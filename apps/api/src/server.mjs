@@ -2,9 +2,9 @@ import { resolve } from 'node:path';
 import express from 'express';
 import { appliedMigrationLevel, createPool } from '@openppwr/database';
 import { assertStrongSecrets, buildInfo } from '@openppwr/security';
+import { sweepStaleBuildDirs } from '@openppwr/dossier';
 import { fixtureSwitchFinding } from './bootstrap-rule.mjs';
-import { ROUTE_MODULES } from './route-modules.mjs';
-import { createSupplierAccessRoutes } from './supplier-access-service.mjs';
+import { buildV1Modules, buildV2Modules } from './route-modules.mjs';
 import { createApp, demoProfileFinding, forbiddenPrivilegedVariables, migrationLevelFinding } from './app.mjs';
 
 const databaseUrl=process.env.OPENPPWR_DATABASE_URL;
@@ -43,6 +43,7 @@ const rotationPool=process.env.OPENPPWR_ROTATION_DATABASE_URL?createPool(process
 // the rotation principal, which keeps exactly one function. Like rotation it may be loaded in production, because
 // EXECUTE is not authority by itself: every function resolves the acting tenant administrator from the credential
 // presented. Optional and fail-closed: without it the supplier account routes answer 404.
+const staffAccessPool=process.env.OPENPPWR_STAFF_ACCESS_DATABASE_URL?createPool(process.env.OPENPPWR_STAFF_ACCESS_DATABASE_URL):null;
 const supplierAccessPool=process.env.OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL?createPool(process.env.OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL):null;
 
 // A URL is a claim about which principal a pool connects as; `current_user` is the fact. A deployment that
@@ -97,6 +98,7 @@ await assertConnectedPrincipal(maintenancePool,'openppwr_maintenance','OPENPPWR_
 await assertConnectedPrincipal(rotationPool,'openppwr_rotation','OPENPPWR_ROTATION_DATABASE_URL');
 // The same check for the supplier access principal. Pointing this variable at the rotation or the session-issuing
 // principal would hand one process a wider credential under a name the production refusal does not cover.
+await assertConnectedPrincipal(staffAccessPool,'openppwr_staff_access','OPENPPWR_STAFF_ACCESS_DATABASE_URL');
 await assertConnectedPrincipal(supplierAccessPool,'openppwr_supplier_access','OPENPPWR_SUPPLIER_ACCESS_DATABASE_URL');
 
 // What this build was compiled expecting, against what the database actually carries. Until now the first
@@ -116,7 +118,11 @@ const migrationFinding=migrationLevelFinding(declaredMigrationLevel,observedMigr
 if(migrationFinding?.fatal)throw new Error(migrationFinding.message);
 if(migrationFinding)console.warn(migrationFinding.message);
 
-const app=createApp({pool,authPool,maintenancePool,rotationPool,routeModules:[...ROUTE_MODULES,createSupplierAccessRoutes({credentialPool:supplierAccessPool})]});
+// A dossier build that died with its process leaves a working directory (text of the frozen review, copies of evidence) in the storage; it is removed at the start.
+const sweptBuildDirs=await sweepStaleBuildDirs(resolve(process.env.OPENPPWR_EVIDENCE_STORAGE_ROOT||'.runtime/evidence'));
+if(sweptBuildDirs.length>0)console.log(`OpenPPWR removed ${sweptBuildDirs.length} working director(ies) of dossier builds that did not finish`);
+
+const app=createApp({pool,authPool,maintenancePool,rotationPool,routeModules:buildV1Modules({supplierAccessPool}),v2Modules:buildV2Modules({staffAccessPool})});
 if(process.env.OPENPPWR_SERVE_WEB!=='false'){
   const webRoot=resolve(process.env.OPENPPWR_WEB_ROOT||'apps/web/dist/client');
   app.use(express.static(webRoot,{index:false,maxAge:'1h'}));

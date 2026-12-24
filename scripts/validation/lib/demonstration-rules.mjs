@@ -8,23 +8,33 @@
 // the same package loaded twice is a no-op on the server.
 //
 // What the scripts may assert afterwards depends on the rule set. The published ACME figures (20/1/1/10 and
-// 22/0/0/10) and the "remediate to 40 %" journey belong to the retired 30 % rule; they are asserted only
-// when that rule set is the one in force. With the demonstration package the scripts assert structure only
-// (status, `legalAssessment: false`, one explained result per outcome) and say so in their report.
+// 22/0/0/10) belong to the guide rule (`OPENPPWR-DEMO-GUIDE`, format 2, the recycled share worked out from the bill of
+// materials; or, on an installation upgraded from 1.4.0, the retired `OPENPPWR-DEMO-RC`); they are asserted only when
+// that rule alone is in force. With any other rule set the scripts assert structure only (status,
+// `legalAssessment: false`, one explained result per outcome) and say so in their report.
+// The guide package is what a deployed script loads on a fresh installation (`readGuidePackage`); the four-rule
+// package (`readDemonstrationPackage`) is the structural profile.
 
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LEGACY_RULE_ID = 'OPENPPWR-DEMO-RC';
-const packagePath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/examples/demonstration-rule-package.json');
+export const GUIDE_RULE_ID = 'OPENPPWR-DEMO-GUIDE';
+const examples = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/examples');
 
+// The four demonstration rules in format 2 (the structural profile).
 export async function readDemonstrationPackage() {
-  return JSON.parse(await readFile(packagePath, 'utf8'));
+  return JSON.parse(await readFile(resolve(examples, 'demonstration-rule-package-2.json'), 'utf8'));
 }
 
-// `list()` resolves to the `items` of `GET /v1/rules`; `load(document)` resolves to the HTTP status of
-// `POST /v1/rule-packages`. Both are injected so the caller keeps its own transport and credentials.
+// The one rule of the guided demonstration in format 2: 20 / 1 / 1 / 10, then 22 / 0 / 0 / 10 on the whole sample.
+export async function readGuidePackage() {
+  return JSON.parse(await readFile(resolve(examples, 'demonstration-guide-rule-package.json'), 'utf8'));
+}
+
+// `list()` resolves to the `items` of `GET /v2/rules`; `load(document)` resolves to the HTTP status of
+// `POST /v2/rule-packages`. Both are injected so the caller keeps its own transport and credentials.
 export async function ensureRulesInForce({ list, load, document }) {
   const inForce = (items) => items.filter((rule) => rule.inForce);
   let items = await list();
@@ -35,6 +45,9 @@ export async function ensureRulesInForce({ list, load, document }) {
     if (inForce(items).length === 0) throw new Error('the demonstration rule package was accepted but no rule is in force');
   }
   const ruleIds = [...new Set(inForce(items).map((rule) => rule.ruleId))].sort();
-  const legacy = ruleIds.length === 1 && ruleIds[0] === LEGACY_RULE_ID;
-  return { ruleIds, legacy, profile: legacy ? 'legacy-30-percent-rule' : 'rule-set-structural' };
+  const guide = ruleIds.length === 1 && ruleIds[0] === GUIDE_RULE_ID;
+  const retired = ruleIds.length === 1 && ruleIds[0] === LEGACY_RULE_ID;
+  // `legacy` is the name the scripts use for "the published figures apply": true for the guide rule and for the retired rule alone.
+  const legacy = guide || retired;
+  return { ruleIds, legacy, guide, profile: guide ? 'guide-rule' : (retired ? 'legacy-30-percent-rule' : 'rule-set-structural') };
 }

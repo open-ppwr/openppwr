@@ -17,8 +17,8 @@ body:
     id: version
     attributes:
       label: Version and revision
-      description: The version and revision reported by `GET /v1/version` on the affected deployment.
-      placeholder: curl -s http://127.0.0.1:31114/v1/version
+      description: The version and revision reported by `GET /v2/version` on the affected deployment.
+      placeholder: curl -s http://127.0.0.1:31114/v2/version
     validations:
       required: true
 

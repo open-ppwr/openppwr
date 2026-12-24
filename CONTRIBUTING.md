@@ -1,8 +1,10 @@
 # Contributing to OpenPPWR
 
-Public contributions open only after OpenPPWR Community publication and
-repository controls are enabled. Until then, use the private development
-workflow approved by Attentus.
+The repository has been public since 2026-08-02: https://github.com/open-ppwr/openppwr.
+A change is proposed as a pull request whose commits carry the DCO sign-off
+(rule 8 below). The project owner decides whether a change is accepted; no
+review time is promised. Report a vulnerability through `SECURITY.md`, not
+through a public issue.
 
 ## Contribution rules
 

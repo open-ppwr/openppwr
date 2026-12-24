@@ -1,35 +1,44 @@
 // The workbench truncated at 100 rows and said nothing.
 //
-// `GET /v1/catalog/:resource` was called with no parameters, answered with a server-side `LIMIT 100` and
-// an envelope carrying only `{items}`, and the result was rendered directly beneath a summary tile stating
-// the true count — so a tenant with 480 packaging records read "Packaging 480" above a table of 100, with
-// nothing explaining the difference and no request that could reach row 101. `GET /v1/gaps` had reported
-// `hasMore` since pagination was added to it; the browser discarded the field.
+// A listing was called with no parameters, answered with a server-side cap and no word about the rest, and the result was
+// rendered directly beneath a summary tile stating the true count — so a tenant with 480 packaging records read
+// "Packaging 480" above a table of 100, with nothing explaining the difference and no request that could reach row 101.
 //
-// These three functions are what the table now uses: what a request asks for, what happens to the rows
-// already on screen, and what the user is told about the gap between the two.
+// Every list of version 2 answers `{ items, limit, nextCursor }`. These functions are what the tables use: what a request asks
+// for, what happens to the rows already on screen, and what the user is told about the gap between the two.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendPage, countLine, PAGE_SIZE, pagePath } from '../src/paging.js';
+import { appendPage, countLine, nextCursorOf, PAGE_SIZE, pagePath } from '../src/paging.js';
 
 test('a listing request states the page it wants instead of accepting a silent truncation', () => {
   assert.equal(PAGE_SIZE, 100);
-  assert.equal(pagePath('/v1/catalog/packaging'), '/v1/catalog/packaging?limit=100&offset=0');
-  assert.equal(pagePath('/v1/gaps'), '/v1/gaps?limit=100&offset=0');
-  // Row 101 — the row the hard cap made unreachable — is one ordinary request away.
-  assert.equal(pagePath('/v1/catalog/packaging', { offset: 100 }), '/v1/catalog/packaging?limit=100&offset=100');
-  assert.equal(pagePath('/v1/catalog/materials', { limit: 500, offset: 250 }), '/v1/catalog/materials?limit=500&offset=250');
+  assert.equal(pagePath('/v2/catalog/packaging'), '/v2/catalog/packaging?limit=100');
+  assert.equal(pagePath('/v2/gaps'), '/v2/gaps?limit=100');
+  // The next page carries the cursor of the previous answer, unchanged and encoded for a query string.
+  assert.equal(pagePath('/v2/catalog/packaging', { cursor: 'abc' }), '/v2/catalog/packaging?limit=100&cursor=abc');
+  assert.equal(pagePath('/v2/catalog/materials', { limit: 500, cursor: 'a b+c/d=' }), '/v2/catalog/materials?limit=500&cursor=a%20b%2Bc%2Fd%3D');
   // An existing query string is extended, not corrupted into a second '?'.
-  assert.equal(pagePath('/v1/gaps?status=open', { offset: 40 }), '/v1/gaps?status=open&limit=100&offset=40');
+  assert.equal(pagePath('/v2/gaps?status=open', { cursor: 'k1' }), '/v2/gaps?status=open&limit=100&cursor=k1');
+  // No offset is ever sent: version 2 has none.
+  assert.equal(pagePath('/v2/gaps', { cursor: 'k1', offset: 40 }).includes('offset'), false);
 });
 
-test('a fetched page is added to the rows already held, so the offset keeps counting up', () => {
+test('the cursor of the next page is the one the answer carries, and nothing else', () => {
+  assert.equal(nextCursorOf({ items: [], limit: 100, nextCursor: 'k2' }), 'k2');
+  assert.equal(nextCursorOf({ items: [], limit: 100, nextCursor: null }), null);
+  assert.equal(nextCursorOf({ items: [], limit: 100, nextCursor: '' }), null);
+  // Negative control: the old envelope field is not read, so a screen cannot walk on a field the API no longer sends.
+  assert.equal(nextCursorOf({ items: [], hasMore: true }), null);
+  assert.equal(nextCursorOf({ items: [], pageInfo: { nextCursor: 'k3' } }), null);
+  assert.equal(nextCursorOf(null), null);
+  assert.equal(nextCursorOf({ nextCursor: 12 }), null);
+});
+
+test('a fetched page is added to the rows already held, in order', () => {
   const first = appendPage(null, [{ id: 'a' }, { id: 'b' }]);
   assert.deepEqual(first.map((row) => row.id), ['a', 'b']);
   const second = appendPage(first, [{ id: 'c' }]);
   assert.deepEqual(second.map((row) => row.id), ['a', 'b', 'c']);
-  // The next request must ask for offset 3, which is exactly the length of what is held.
-  assert.equal(pagePath('/v1/catalog/packaging', { offset: second.length }), '/v1/catalog/packaging?limit=100&offset=3');
   // The held rows are not mutated, so a failed page cannot corrupt what the user is already looking at.
   assert.deepEqual(first.map((row) => row.id), ['a', 'b']);
   assert.deepEqual(appendPage(undefined, undefined), []);
@@ -53,7 +62,7 @@ test('once every row is on screen the line stops claiming more exist', () => {
 });
 
 test('with no known total the line reports what is shown rather than inventing a denominator', () => {
-  // `/v1/gaps` reports hasMore but no count, so there is no honest "of N" to write.
+  // the gaps list returns a cursor but no count, so there is no honest "of N" to write.
   assert.equal(countLine('en', { shown: 100, hasMore: true }), 'Showing 100 records. Further records exist beyond those shown.');
   assert.equal(countLine('pl', { shown: 12, hasMore: false }), 'Wyświetlono 12 rekordów.');
   assert.equal(countLine('de', { shown: 12, total: undefined, hasMore: false }), 'Angezeigt werden 12 Datensätze.');

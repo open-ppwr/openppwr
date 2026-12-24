@@ -25,6 +25,8 @@ after(() => {
 // A pool that would throw if anything touched it. Nothing on this path may.
 const POOL = { connect() { throw new Error('the demonstration accounts route must not reach the database'); } };
 const PRESENT = { connect() { throw new Error('unused'); } };
+// A maintenance pool that answers the one question the route asks of it. `available` is what `openppwr_demo_reset_available()` returns.
+const maintenanceAnswering = (available) => ({ connect() { throw new Error('unused'); }, async query(sql) { assert.match(sql, /openppwr_demo_reset_available\(\)/u); return { rows: [{ available }] }; } });
 const rateLimiterFactory = () => () => (_request, _response, next) => next();
 
 async function accountsResponse({ demoLogin, authPool, maintenancePool }) {
@@ -34,7 +36,7 @@ async function accountsResponse({ demoLogin, authPool, maintenancePool }) {
   const server = createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/v1/demo/accounts`);
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/v2/demo/accounts`);
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   } finally {
@@ -43,7 +45,7 @@ async function accountsResponse({ demoLogin, authPool, maintenancePool }) {
 }
 
 test('a demonstration says whether its reset endpoint exists', async () => {
-  const wired = await accountsResponse({ demoLogin: 'true', authPool: PRESENT, maintenancePool: PRESENT });
+  const wired = await accountsResponse({ demoLogin: 'true', authPool: PRESENT, maintenancePool: maintenanceAnswering(true) });
   assert.equal(wired.status, 200);
   assert.equal(wired.body.resetAvailable, true, 'the workbench may offer the reset panel here');
   assert.ok(wired.body.accounts.length, 'the accounts it already published are unchanged');
@@ -51,6 +53,12 @@ test('a demonstration says whether its reset endpoint exists', async () => {
   // `POST /v1/demo/reset` runs on the maintenance credential and answers 404 for every role without it.
   // Reporting that honestly is the difference between a panel that works and a panel that only looks like
   // it does.
+  // The credential is loaded but the deployment is not declared a demonstration: the reset function would refuse, so the
+  // signal is false. This is the production defect: the button was offered and answered 404.
+  const undeclared = await accountsResponse({ demoLogin: 'true', authPool: PRESENT, maintenancePool: maintenanceAnswering(false) });
+  assert.equal(undeclared.status, 200);
+  assert.equal(undeclared.body.resetAvailable, false);
+
   const unwired = await accountsResponse({ demoLogin: 'true', authPool: PRESENT, maintenancePool: null });
   assert.equal(unwired.status, 200);
   assert.equal(unwired.body.resetAvailable, false);

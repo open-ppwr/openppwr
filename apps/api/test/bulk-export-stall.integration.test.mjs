@@ -25,7 +25,7 @@ test('a client that never reads: the export ends by itself, holds no transaction
   // tenant and of another one.
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(await openTransactions(), 0, 'the export holds no transaction while it waits for the client');
-  const audited = await raceWithin(h.json('/v1/bulk/exports/assessments?format=csv&limit=1').catch(() => 'ok'), 3000);
+  const audited = await raceWithin(h.json('/v2/bulk/exports/assessments?format=csv&limit=1').catch(() => 'ok'), 3000);
   assert.notEqual(audited, 'TIMEOUT', 'another export (which appends an audit event) finishes while the first one is stuck');
   const ready = await raceWithin(fetch(`${h.baseUrl}/health/ready`), 3000);
   assert.notEqual(ready, 'TIMEOUT', '/health/ready answers while the export is stuck');

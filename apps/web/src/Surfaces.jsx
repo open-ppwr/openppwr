@@ -4,6 +4,7 @@
 // its page from the URL path alone and never read the host. The server now states the resolved
 // surface in the document and these components render it.
 
+import { SiteCredit } from './SiteCredit.jsx';
 import { useEffect } from 'react';
 import { buildLabel, editionLabel, useBuildInfo } from './build-info.js';
 import { localeHref, RUNTIME, surfaceHref } from './runtime.js';
@@ -55,6 +56,7 @@ function SurfaceShell({ locale, surface, label, children, within = '' }) {
         {build && <p className="build-stamp" data-testid="build-stamp">
           {editionLabel(build, 'Community')} · {buildLabel(build, locale)}
         </p>}
+        <SiteCredit />
       </div>
     </footer>
   </div>;

@@ -13,8 +13,33 @@
 // never buys maintained content still has a working, inspectable way to load rules of its own.
 
 import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 export const RULE_PACKAGE_SCHEMA_VERSION = 'rule-package-1';
+export const RULE_PACKAGE_SCHEMA_VERSION_2 = 'rule-package-2';
+// Both formats are loadable. Format 1 is read as a package whose every rule has the subject kind `packaging`;
+// format 2 states the subject kind of each rule. Format 2 is the format new content is written in.
+export const SUPPORTED_RULE_PACKAGE_SCHEMA_VERSIONS = Object.freeze([RULE_PACKAGE_SCHEMA_VERSION, RULE_PACKAGE_SCHEMA_VERSION_2]);
+export const CURRENT_RULE_PACKAGE_SCHEMA_VERSION = RULE_PACKAGE_SCHEMA_VERSION_2;
+
+// What a rule is evaluated about. The list is closed in a release: a kind without a rule does not exist, and a new kind is
+// a compatible change of the format that a reader must tolerate. The fields name the parts of the subject; `country` is a
+// two letter upper case code and `year` a four digit calendar year.
+export const SUBJECT_KIND_FIELDS = Object.freeze({
+  packaging: Object.freeze(['packagingId']),
+  packaging_market: Object.freeze(['packagingId', 'country']),
+  operator: Object.freeze(['operatorId']),
+  operator_market: Object.freeze(['operatorId', 'country']),
+  operator_market_year: Object.freeze(['operatorId', 'country', 'year']),
+  plant_year: Object.freeze(['operatorId', 'plantCode', 'year']),
+});
+export const SUBJECT_KINDS = Object.freeze(Object.keys(SUBJECT_KIND_FIELDS));
+export const DEFAULT_SUBJECT_KIND = 'packaging';
+// Kinds whose subject carries a country: `applicability.countries` is then compared with the country of the subject.
+export const SUBJECT_KINDS_WITH_COUNTRY = Object.freeze(SUBJECT_KINDS.filter((kind) => SUBJECT_KIND_FIELDS[kind].includes('country')));
+
+// The structural scope of format 2. `ecommerce` is a level the packaging record can hold (migration 042), so it is listed.
+export const PACKAGING_LEVELS = Object.freeze(['sales', 'grouped', 'transport', 'ecommerce']);
 
 export const RULE_LIFECYCLE_STATUSES = Object.freeze(['draft', 'approved', 'withdrawn']);
 
@@ -38,6 +63,7 @@ export const SUPPORTED_RULE_OPERATORS = Object.freeze(['eq', 'neq', 'gte', 'gt',
 // the only way to remove an obligation from a packaging is to know that it does not apply.
 export const SUPPORTED_CONDITION_OPERATORS = SUPPORTED_RULE_OPERATORS;
 export const APPLICABILITY_KEYS = Object.freeze(['countries', 'packagingTypes', 'inputConditions']);
+export const APPLICABILITY_KEYS_FORMAT_2 = Object.freeze(['countries', 'packagingLevels', 'reusable', 'inputConditions']);
 
 const PACKAGE_REQUIRED_FIELDS = Object.freeze(['schemaVersion', 'packageId', 'packageVersion', 'issuer', 'issuedAt', 'jurisdiction', 'rules']);
 const RULE_REQUIRED_FIELDS = Object.freeze([
@@ -165,8 +191,9 @@ function validateInputCondition(condition, ruleId, seen, declaredInputs) {
   return { id: condition.id, input: condition.input, operator: condition.operator, value };
 }
 
-function validateApplicability(applicability, ruleId, declaredInputs) {
+function validateApplicability(applicability, ruleId, declaredInputs, format = RULE_PACKAGE_SCHEMA_VERSION, subjectKind = DEFAULT_SUBJECT_KIND) {
   if (!isPlainObject(applicability)) fail('RULE_SCHEMA_INVALID', `Rule ${ruleId} has an invalid applicability block.`, { ruleId });
+  if (format === RULE_PACKAGE_SCHEMA_VERSION_2) return validateApplicabilityFormat2(applicability, ruleId, declaredInputs, subjectKind);
   // An unknown key is refused instead of ignored. A misspelt `inputCondition` would otherwise be dropped
   // without a word and the rule would apply to every packaging, which is the defect this block exists to end.
   const unknown = Object.keys(applicability).filter((key) => !APPLICABILITY_KEYS.includes(key));
@@ -185,6 +212,81 @@ function validateApplicability(applicability, ruleId, declaredInputs) {
     // Emitted only when present, so the canonical form (and digest) of a rule without conditions is unchanged.
     ...(inputConditions.length ? { inputConditions } : {}),
   };
+}
+
+// Format 2. `packagingTypes` is gone: its successors are `packagingLevels` (the level recorded on the packaging) and `reusable`.
+// Both are structural scopes that are decided like an input condition: a packaging whose level (or reusability) is not recorded is
+// not taken out of scope, the rule is evaluated and answers UNKNOWN naming the input, which is why the input must be declared.
+function validateApplicabilityFormat2(applicability, ruleId, declaredInputs, subjectKind) {
+  if (Object.prototype.hasOwnProperty.call(applicability, 'packagingTypes')) {
+    fail('RULE_PACKAGING_TYPES_NOT_IN_FORMAT_2', `Rule ${ruleId} uses applicability.packagingTypes, which format ${RULE_PACKAGE_SCHEMA_VERSION_2} does not have; use packagingLevels (${PACKAGING_LEVELS.join(', ')}) and reusable.`, { ruleId, successors: ['packagingLevels', 'reusable'] });
+  }
+  const unknown = Object.keys(applicability).filter((key) => !APPLICABILITY_KEYS_FORMAT_2.includes(key));
+  if (unknown.length) fail('RULE_APPLICABILITY_KEY_UNKNOWN', `Rule ${ruleId} applicability has unknown keys: ${unknown.join(', ')}.`, { ruleId, keys: unknown });
+  const countries = applicability.countries ?? [];
+  const levels = applicability.packagingLevels ?? [];
+  const conditions = applicability.inputConditions ?? [];
+  if (!Array.isArray(countries) || !Array.isArray(levels) || !Array.isArray(conditions)) {
+    fail('RULE_SCHEMA_INVALID', `Rule ${ruleId} applicability lists must be arrays.`, { ruleId });
+  }
+  if (countries.length && !SUBJECT_KINDS_WITH_COUNTRY.includes(subjectKind) && subjectKind !== 'packaging') {
+    // A subject without a country has nothing to compare a country with; ignoring the list would widen the rule to every subject.
+    fail('RULE_COUNTRIES_NOT_APPLICABLE_TO_SUBJECT', `Rule ${ruleId} lists countries, but a subject of kind ${subjectKind} has no country.`, { ruleId, subjectKind });
+  }
+  for (const level of levels) {
+    if (!PACKAGING_LEVELS.includes(level)) fail('RULE_PACKAGING_LEVEL_INVALID', `Rule ${ruleId} names the packaging level ${String(level)}; the levels are ${PACKAGING_LEVELS.join(', ')}.`, { ruleId, level });
+  }
+  if (new Set(levels).size !== levels.length) fail('RULE_PACKAGING_LEVEL_INVALID', `Rule ${ruleId} names a packaging level twice.`, { ruleId });
+  if (applicability.reusable !== undefined && applicability.reusable !== null && typeof applicability.reusable !== 'boolean') {
+    fail('RULE_REUSABLE_INVALID', `Rule ${ruleId} applicability.reusable must be true or false.`, { ruleId });
+  }
+  const hasReusable = typeof applicability.reusable === 'boolean';
+  if (levels.length && subjectKind !== 'packaging' && subjectKind !== 'packaging_market') {
+    fail('RULE_STRUCTURAL_SCOPE_NOT_APPLICABLE_TO_SUBJECT', `Rule ${ruleId} scopes by packaging level, but a subject of kind ${subjectKind} is not a packaging.`, { ruleId, subjectKind });
+  }
+  if (hasReusable && subjectKind !== 'packaging' && subjectKind !== 'packaging_market') {
+    fail('RULE_STRUCTURAL_SCOPE_NOT_APPLICABLE_TO_SUBJECT', `Rule ${ruleId} scopes by reusability, but a subject of kind ${subjectKind} is not a packaging.`, { ruleId, subjectKind });
+  }
+  if (levels.length && !declaredInputs.has('packagingLevel')) {
+    fail('RULE_STRUCTURAL_INPUT_UNDECLARED', `Rule ${ruleId} scopes by packagingLevels but does not list packagingLevel in requiredInputs.`, { ruleId, input: 'packagingLevel' });
+  }
+  if (hasReusable && !declaredInputs.has('reusable')) {
+    fail('RULE_STRUCTURAL_INPUT_UNDECLARED', `Rule ${ruleId} scopes by reusable but does not list reusable in requiredInputs.`, { ruleId, input: 'reusable' });
+  }
+  const seen = new Set();
+  const inputConditions = conditions.map((condition) => validateInputCondition(condition, ruleId, seen, declaredInputs));
+  for (const derived of structuralConditions({ packagingLevels: levels, reusable: hasReusable ? applicability.reusable : undefined })) {
+    if (seen.has(derived.id)) fail('RULE_CONDITION_DUPLICATE', `Rule ${ruleId} declares input condition ${derived.id} twice (the id is reserved for the structural scope).`, { ruleId, conditionId: derived.id });
+  }
+  return {
+    countries: countries.map(String),
+    ...(levels.length ? { packagingLevels: [...levels] } : {}),
+    ...(hasReusable ? { reusable: applicability.reusable } : {}),
+    ...(inputConditions.length ? { inputConditions } : {}),
+  };
+}
+
+// The structural scope of format 2 written as input conditions, which the engine already decides (three valued, a missing value
+// never takes a rule out of scope). One level: `packagingLevel eq <level>`; several: `packagingLevel neq <level>` for every level not
+// listed (a conjunction cannot say "one of"). All four levels listed: no condition, nothing is excluded.
+export function structuralConditions({ packagingLevels = [], reusable } = {}) {
+  const conditions = [];
+  const levels = packagingLevels ?? [];
+  if (levels.length === 1) conditions.push({ id: 'level-is-' + levels[0], input: 'packagingLevel', operator: 'eq', value: levels[0] });
+  else if (levels.length > 1) {
+    for (const level of PACKAGING_LEVELS) if (!levels.includes(level)) conditions.push({ id: 'level-is-not-' + level, input: 'packagingLevel', operator: 'neq', value: level });
+  }
+  if (typeof reusable === 'boolean') conditions.push({ id: 'reusable-is-' + reusable, input: 'reusable', operator: 'eq', value: reusable });
+  return conditions;
+}
+
+// The applicability block as it is stored and evaluated: the authored block plus the conditions of its structural scope. The authored keys
+// stay (they are what the rule says); the engine reads `inputConditions`. A format 1 block is returned unchanged.
+export function applicabilityForEvaluation(applicability) {
+  if (!isPlainObject(applicability)) return applicability;
+  const derived = structuralConditions({ packagingLevels: applicability.packagingLevels, reusable: applicability.reusable });
+  if (derived.length === 0) return applicability;
+  return { ...applicability, inputConditions: [...(applicability.inputConditions ?? []), ...derived] };
 }
 
 function conditionComparison(actual, operator, expected) {
@@ -236,7 +338,25 @@ export function evaluateInputConditions(applicability, input = {}) {
   return { status, conditions: evaluated, failed, unresolvedInputs: [...new Set(unresolved.map((item) => item.input))] };
 }
 
-function validateRule(rule, index) {
+function validateSubjectKind(rule, format) {
+  if (format !== RULE_PACKAGE_SCHEMA_VERSION_2) {
+    // Format 1 has no such field. A field that a reader of format 1 would ignore is refused, so that a package written for format 2
+    // and labelled format 1 is not read as a package of packaging rules.
+    if (rule.subjectKind !== undefined) {
+      fail('RULE_SUBJECT_KIND_NOT_IN_FORMAT_1', `Rule ${rule.ruleId} states subjectKind, which format ${RULE_PACKAGE_SCHEMA_VERSION} does not have; the package must declare ${RULE_PACKAGE_SCHEMA_VERSION_2}.`, { ruleId: rule.ruleId });
+    }
+    return null;
+  }
+  if (rule.subjectKind === undefined || rule.subjectKind === null) {
+    fail('RULE_SUBJECT_KIND_MISSING', `Rule ${rule.ruleId} does not state subjectKind, which format ${RULE_PACKAGE_SCHEMA_VERSION_2} requires (one of ${SUBJECT_KINDS.join(', ')}).`, { ruleId: rule.ruleId });
+  }
+  if (!SUBJECT_KINDS.includes(rule.subjectKind)) {
+    fail('RULE_SUBJECT_KIND_INVALID', `Rule ${rule.ruleId} has subjectKind ${String(rule.subjectKind)}, which is not one of ${SUBJECT_KINDS.join(', ')}.`, { ruleId: rule.ruleId, subjectKind: rule.subjectKind });
+  }
+  return rule.subjectKind;
+}
+
+function validateRule(rule, index, format = RULE_PACKAGE_SCHEMA_VERSION) {
   if (!isPlainObject(rule)) fail('RULE_SCHEMA_INVALID', `Rule at position ${index} is not an object.`);
   const missing = RULE_REQUIRED_FIELDS.filter((field) => rule[field] === undefined || rule[field] === null);
   if (missing.length) fail('RULE_METADATA_MISSING', `Rule at position ${index} is missing: ${missing.join(', ')}.`, { missing });
@@ -267,7 +387,8 @@ function validateRule(rule, index) {
     fail('RULE_WITHOUT_CHECKS', `Rule ${rule.ruleId} declares no checks and would pass everything.`, { ruleId: rule.ruleId });
   }
   const declaredInputs = new Set(rule.requiredInputs.map(String));
-  const applicability = validateApplicability(rule.applicability, rule.ruleId, declaredInputs);
+  const subjectKind = validateSubjectKind(rule, format);
+  const applicability = validateApplicability(rule.applicability, rule.ruleId, declaredInputs, format, subjectKind ?? DEFAULT_SUBJECT_KIND);
 
   const seenChecks = new Set();
   const checks = rule.checks.map((check) => validateCheck(check, rule.ruleId, seenChecks));
@@ -283,6 +404,8 @@ function validateRule(rule, index) {
   return {
     ruleId: rule.ruleId,
     version: rule.version,
+    // Emitted only in format 2, so the canonical form (and the digest) of a format 1 package is what it always was.
+    ...(subjectKind === null ? {} : { subjectKind }),
     sourceReference: String(rule.sourceReference),
     legalBasis: validateLegalBasis(rule.legalBasis, rule.ruleId),
     publicationDate: rule.publicationDate,
@@ -303,11 +426,11 @@ export function validateRulePackage(candidate) {
   if (!isPlainObject(candidate)) fail('RULE_PACKAGE_INVALID', 'Rule package must be an object.');
   const missing = PACKAGE_REQUIRED_FIELDS.filter((field) => candidate[field] === undefined || candidate[field] === null);
   if (missing.length) fail('RULE_PACKAGE_METADATA_MISSING', `Rule package is missing: ${missing.join(', ')}.`, { missing });
-  if (candidate.schemaVersion !== RULE_PACKAGE_SCHEMA_VERSION) {
+  if (!SUPPORTED_RULE_PACKAGE_SCHEMA_VERSIONS.includes(candidate.schemaVersion)) {
     // Refusing an unknown schema version is the whole reason the field exists. A future format that this
     // build silently accepted would be read with this build's assumptions about every field it does not
     // know about, which is how a package that means one thing gets stored as another.
-    fail('RULE_PACKAGE_SCHEMA_UNSUPPORTED', `Rule package schema ${String(candidate.schemaVersion)} is not supported by this build (expected ${RULE_PACKAGE_SCHEMA_VERSION}).`, { schemaVersion: candidate.schemaVersion });
+    fail('RULE_PACKAGE_SCHEMA_UNSUPPORTED', `Rule package schema ${String(candidate.schemaVersion)} is not supported by this build (supported: ${SUPPORTED_RULE_PACKAGE_SCHEMA_VERSIONS.join(', ')}).`, { schemaVersion: candidate.schemaVersion });
   }
   if (!isIdentifier(candidate.packageId)) fail('RULE_PACKAGE_ID_INVALID', `Rule package identifier ${String(candidate.packageId)} is not valid.`);
   if (!isIdentifier(candidate.packageVersion)) fail('RULE_PACKAGE_VERSION_INVALID', `Rule package ${candidate.packageId} has an invalid version.`);
@@ -318,7 +441,7 @@ export function validateRulePackage(candidate) {
   }
   if (!Array.isArray(candidate.rules) || candidate.rules.length === 0) fail('RULE_PACKAGE_EMPTY', 'Rule package contains no rules.');
 
-  const rules = candidate.rules.map((rule, index) => validateRule(rule, index));
+  const rules = candidate.rules.map((rule, index) => validateRule(rule, index, candidate.schemaVersion));
   const keys = new Set();
   for (const rule of rules) {
     const key = `${rule.ruleId}@${rule.version}`;
@@ -328,7 +451,7 @@ export function validateRulePackage(candidate) {
   rules.sort((left, right) => (left.ruleId === right.ruleId ? compareRuleVersions(left.version, right.version) : (left.ruleId < right.ruleId ? -1 : 1)));
 
   return {
-    schemaVersion: RULE_PACKAGE_SCHEMA_VERSION,
+    schemaVersion: candidate.schemaVersion,
     packageId: candidate.packageId,
     packageVersion: candidate.packageVersion,
     issuer: candidate.issuer.trim(),
@@ -344,7 +467,7 @@ export function validateRulePackage(candidate) {
 // emitted in sorted order at every depth and the signature block is excluded, so the same package
 // produces the same bytes regardless of how it was written or which fields the issuer reordered.
 export function canonicalRulePackage(rulePackage) {
-  const validated = rulePackage?.schemaVersion === RULE_PACKAGE_SCHEMA_VERSION && Array.isArray(rulePackage?.rules)
+  const validated = SUPPORTED_RULE_PACKAGE_SCHEMA_VERSIONS.includes(rulePackage?.schemaVersion) && Array.isArray(rulePackage?.rules)
     ? rulePackage
     : validateRulePackage(rulePackage);
   const { signature, ...payload } = validated;
@@ -465,4 +588,120 @@ export function describeRuleCollisions(rules, options = {}) {
       supersededVersions: candidates.map((rule) => rule.version).filter((version) => version !== selected.get(ruleId)?.version).sort(compareRuleVersions),
     }))
     .sort((left, right) => (left.ruleId < right.ruleId ? -1 : 1));
+}
+
+// The subject kind of a validated rule. A format 1 rule has none written and is a rule about a packaging.
+export function ruleSubjectKind(rule) {
+  return rule?.subjectKind ?? DEFAULT_SUBJECT_KIND;
+}
+
+// A validated package in the internal form: every rule carries its subject kind. A format 1 package is not rewritten on disk or in the
+// digest; this is the view the loader hands to storage and evaluation.
+export function normalizeRulePackage(validatedPackage) {
+  return { ...validatedPackage, rules: validatedPackage.rules.map((rule) => ({ ...rule, subjectKind: ruleSubjectKind(rule) })) };
+}
+
+// What a loader tells the caller about the format of what it loaded. Format 1 stays loadable and is read as rules about packaging;
+// the notice says so, so that nobody takes a format 1 package for one that has been looked at per subject.
+export function describeRulePackageFormat(validatedPackage) {
+  const warnings = [];
+  if (validatedPackage.schemaVersion === RULE_PACKAGE_SCHEMA_VERSION) {
+    warnings.push({
+      code: 'RULE_PACKAGE_FORMAT_1_READ_AS_PACKAGING',
+      message: `The package is in format ${RULE_PACKAGE_SCHEMA_VERSION}. Every rule is read as a rule about a packaging (subjectKind ${DEFAULT_SUBJECT_KIND}). Format ${CURRENT_RULE_PACKAGE_SCHEMA_VERSION} states the subject of each rule.`,
+      ruleCount: validatedPackage.rules.length,
+    });
+    // A format 1 rule is scoped by the type of the packaging. Version 2 data has no such field (a file that writes it is refused with FIELD_REMOVED),
+    // so on an installation that holds only data of version 2 these rules do not decide: each answers UNKNOWN and names packagingType.
+    const scoped = validatedPackage.rules.filter((rule) => (rule.applicability?.packagingTypes || []).length > 0).map((rule) => rule.ruleId);
+    if (scoped.length > 0) {
+      warnings.push({
+        code: 'RULE_PACKAGE_FORMAT_1_NEEDS_REMOVED_FIELDS',
+        message: `${scoped.length} rule(s) of this format 1 package are scoped by the packaging type, a field that data of version 2 no longer carries. On an installation whose packaging data was written in version 2 they answer UNKNOWN until the type is recorded. Format ${CURRENT_RULE_PACKAGE_SCHEMA_VERSION} scopes a rule by the packaging level instead.`,
+        ruleCount: scoped.length,
+        ruleIds: [...new Set(scoped)].sort(),
+        fields: ['packagingType'],
+      });
+    }
+  }
+  return { schemaVersion: validatedPackage.schemaVersion, subjectKinds: [...new Set(validatedPackage.rules.map(ruleSubjectKind))].sort(), warnings };
+}
+
+// The rule input contract: the closed list of inputs a rule may read, with type, unit, definition and the
+// release that introduced each. The file is the same document as docs/regulatory/rule-input-contract.json
+// (a test keeps the two byte-identical); it is kept next to the code so that it is part of every build.
+//
+// A package that reads an input the contract does not list is refused at load, with the name of the input.
+// Without that, the rule would be stored, evaluated against an input that nothing computes, and answer
+// UNKNOWN for every packaging for ever - a rule that looks active and decides nothing. Rules already
+// stored are not re-checked: a version, once loaded, is immutable (RULE_VERSION_IMMUTABLE).
+let contractCache = null;
+export function ruleInputContract() {
+  if (contractCache === null) {
+    contractCache = Object.freeze(JSON.parse(readFileSync(new URL('./rule-input-contract.json', import.meta.url), 'utf8')));
+  }
+  return contractCache;
+}
+
+export function ruleInputNames() {
+  return new Set(ruleInputContract().inputs.map((input) => input.name));
+}
+
+// Every input a rule reads: the declared list, every check, every applicability condition.
+export function inputsReadByRule(rule) {
+  const names = new Set(Array.isArray(rule.requiredInputs) ? rule.requiredInputs : []);
+  for (const check of Array.isArray(rule.checks) ? rule.checks : []) if (typeof check?.input === 'string') names.add(check.input);
+  for (const condition of Array.isArray(rule.applicability?.inputConditions) ? rule.applicability.inputConditions : []) {
+    if (typeof condition?.input === 'string') names.add(condition.input);
+  }
+  return names;
+}
+
+// Returns [{ ruleId, version, input }] for every input outside the contract; empty when the package is within it.
+export function inputsOutsideContract(validatedPackage) {
+  const known = ruleInputNames();
+  const outside = [];
+  for (const rule of validatedPackage.rules) {
+    for (const input of [...inputsReadByRule(rule)].sort()) {
+      if (!known.has(input)) outside.push({ ruleId: rule.ruleId, version: rule.version, input });
+    }
+  }
+  return outside;
+}
+
+// The subject kinds an input is computed for. An entry of the contract without `subjectKinds` is computed for a rule about a packaging.
+export const DEFAULT_INPUT_SUBJECT_KINDS = Object.freeze(['packaging', 'packaging_market']);
+
+// Returns [{ ruleId, version, input, subjectKind }] for every input a rule reads that is not computed for the subject of that rule. A rule about
+// a producer that reads an input computed for a packaging would be evaluated on a value that is about something else (or on nothing, and answer
+// UNKNOWN for ever); a rule about a packaging that reads an input of a producer likewise. Inputs outside the contract are reported elsewhere.
+export function inputsOutsideSubject(validatedPackage) {
+  const byName = new Map(ruleInputContract().inputs.map((input) => [input.name, input]));
+  const outside = [];
+  for (const rule of validatedPackage.rules) {
+    const subjectKind = ruleSubjectKind(rule);
+    for (const input of [...inputsReadByRule(rule)].sort()) {
+      const entry = byName.get(input);
+      if (!entry) continue;
+      const kinds = Array.isArray(entry.subjectKinds) ? entry.subjectKinds : DEFAULT_INPUT_SUBJECT_KINDS;
+      if (!kinds.includes(subjectKind)) outside.push({ ruleId: rule.ruleId, version: rule.version, input, subjectKind, computedFor: kinds });
+    }
+  }
+  return outside;
+}
+
+export function assertInputsInContract(validatedPackage) {
+  const outside = inputsOutsideContract(validatedPackage);
+  if (outside.length > 0) {
+    const names = [...new Set(outside.map((entry) => entry.input))];
+    fail('RULE_INPUT_NOT_IN_CONTRACT',
+      `Rule package reads ${names.length === 1 ? 'an input' : 'inputs'} outside the rule input contract (version ${ruleInputContract().contractVersion}): ${names.join(', ')}.`,
+      { inputs: names, occurrences: outside });
+  }
+  const wrongSubject = inputsOutsideSubject(validatedPackage);
+  if (wrongSubject.length === 0) return;
+  const wrongNames = [...new Set(wrongSubject.map((entry) => `${entry.input} (rule about ${entry.subjectKind})`))];
+  fail('RULE_INPUT_NOT_FOR_SUBJECT',
+    `Rule package reads ${wrongNames.length === 1 ? 'an input' : 'inputs'} that ${wrongNames.length === 1 ? 'is' : 'are'} not computed for the subject of the rule: ${wrongNames.join(', ')}.`,
+    { inputs: [...new Set(wrongSubject.map((entry) => entry.input))], occurrences: wrongSubject });
 }

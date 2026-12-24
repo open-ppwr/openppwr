@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openppwr.eu/schemas/dossier-2.0.0.json",
+  "title": "OpenPPWR Community dossier, schema 2.0.0 (dossier.json)",
+  "type": "object",
+  "required": ["schemaVersion", "locale", "organization", "assessments", "gaps", "evidence", "subjectKinds", "auditVerification"],
+  "properties": {
+    "schemaVersion": { "const": "2.0.0" },
+    "locale": { "enum": ["en", "pl", "de"] },
+    "frozenAt": { "type": "string", "format": "date-time" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "disclaimer": { "type": "string" },
+    "organization": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 }, "disclaimer": { "type": "string" } } },
+    "auditVerification": { "type": "object", "required": ["valid"], "properties": { "valid": { "const": true } } },
+    "subjectKinds": { "type": "array", "items": { "type": "string" }, "description": "Exactly the kinds used by results and gaps, sorted." },
+    "assessments": { "type": "array", "items": { "$ref": "#/$defs/result" } },
+    "gaps": { "type": "array", "items": { "$ref": "#/$defs/gap" } },
+    "evidence": { "type": "array" },
+    "packaging": { "type": "array", "items": { "type": "object", "properties": { "legacy": { "type": "object", "additionalProperties": false, "properties": { "country": {}, "packagingType": {}, "recycledContentPct": {} } } } } },
+    "rules": { "type": "array", "items": { "type": "object", "properties": { "packageFormat": { "enum": ["rule-package-1", "rule-package-2"] } } } }
+  },
+  "anyOf": [{ "required": ["generatedAt"] }, { "required": ["frozenAt"] }],
+  "$defs": {
+    "country": { "type": "string", "pattern": "^[A-Z]{2}$" },
+    "year": { "type": "integer", "minimum": 1000, "maximum": 9999 },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "text": { "type": "string", "minLength": 1, "not": { "pattern": "\u001f" } },
+    "subject": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "packagingId"], "properties": { "kind": { "const": "packaging" }, "packagingId": { "$ref": "#/$defs/text" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "packagingId", "country"], "properties": { "kind": { "const": "packaging_market" }, "packagingId": { "$ref": "#/$defs/text" }, "country": { "$ref": "#/$defs/country" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "operatorId"], "properties": { "kind": { "const": "operator" }, "operatorId": { "$ref": "#/$defs/uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "operatorId", "country"], "properties": { "kind": { "const": "operator_market" }, "operatorId": { "$ref": "#/$defs/uuid" }, "country": { "$ref": "#/$defs/country" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "operatorId", "country", "year"], "properties": { "kind": { "const": "operator_market_year" }, "operatorId": { "$ref": "#/$defs/uuid" }, "country": { "$ref": "#/$defs/country" }, "year": { "$ref": "#/$defs/year" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "operatorId", "plantCode", "year"], "properties": { "kind": { "const": "plant_year" }, "operatorId": { "$ref": "#/$defs/uuid" }, "plantCode": { "$ref": "#/$defs/text" }, "year": { "$ref": "#/$defs/year" } } },
+        { "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string", "minLength": 1, "not": { "enum": ["packaging", "packaging_market", "operator", "operator_market", "operator_market_year", "plant_year"] } } }, "description": "A kind added in a later release: accepted, its fields are not judged." }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "required": ["id", "ruleId", "ruleVersion", "outcome", "subject"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "ruleId": { "type": "string", "minLength": 1 },
+        "ruleVersion": { "type": "string", "minLength": 1 },
+        "outcome": { "enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "effect": { "enum": ["binding", "informational"] },
+        "ruleStanding": { "enum": ["in_force", "historical"] },
+        "packagingId": { "type": ["string", "null"], "description": "Equal to subject.packagingId for the kinds packaging and packaging_market, null or absent for the others." },
+        "subject": { "$ref": "#/$defs/subject" }
+      }
+    },
+    "gap": {
+      "type": "object",
+      "required": ["id", "status", "subject"],
+      "anyOf": [{ "required": ["ruleId"] }, { "required": ["rule_id"] }],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "minLength": 1 },
+        "packagingId": { "type": ["string", "null"] },
+        "subject": { "$ref": "#/$defs/subject" }
+      }
+    }
+  }
+}

@@ -26,6 +26,7 @@ import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security'
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
 import { errorMessage, errorMessageTemplate } from '../src/error-messages.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -82,17 +83,17 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, rateLimiterFactory });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   tenantId = bootstrapped.tenantId;
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'substance-write-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
 
   // A second tenant, seeded directly: one tenant per deployment is the product's shape, so isolation is a
   // database property to prove here. It holds a packaging, a component, a result and an operator of its own.
@@ -166,7 +167,7 @@ test('migration 048 registers exactly seven acts for the runtime principal, and 
 // Heavy metals
 
 test('a heavy-metal result is recorded, read back, and is the data the K1 input is computed from', async () => {
-  const created = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal() });
+  const created = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal() });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal(created.body.value, 12.5);
   assert.equal(created.body.valueUnit, 'mg/kg');
@@ -175,20 +176,21 @@ test('a heavy-metal result is recorded, read back, and is the data the K1 input 
   ids.lead = created.body.id;
 
   // Units are converted by the data layer, never assumed: 0.005 percent of the mass is 50 mg/kg.
-  const cadmium = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'cadmium', value: 0.005, valueUnit: 'percent_mass' }) });
+  const cadmium = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'cadmium', value: 0.005, valueUnit: 'percent_mass' }) });
   assert.equal(cadmium.status, 201, JSON.stringify(cadmium.body));
-  const below = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: { componentId: 'CMP-A', metal: 'mercury', valueUnit: 'ppm', valueQualifier: 'below_detection_limit', detectionLimit: 2 } });
+  const below = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: { componentId: 'CMP-A', metal: 'mercury', valueUnit: 'ppm', valueQualifier: 'below_detection_limit', detectionLimit: 2 } });
   assert.equal(below.status, 201, JSON.stringify(below.body));
   assert.equal(below.body.value, null, 'a result below the detection limit has a limit and no value');
-  const chromium = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'hexavalent_chromium', value: 0 }) });
+  const chromium = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'hexavalent_chromium', value: 0 }) });
   assert.equal(chromium.status, 201, 'a reported zero is a value, not an absence');
   assert.equal(chromium.body.value, 0);
 
-  const listed = await call('/v1/packaging/PKG-A/heavy-metal-results');
+  const listed = await call('/v2/packaging/PKG-A/heavy-metal-results');
   assert.equal(listed.status, 200);
   assert.equal(listed.body.items.length, 4);
-  assert.equal(listed.body.hasMore, false);
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results?limit=2')).body.hasMore, true);
+  // /v2 pages by cursor: 1.4.0 `hasMore` is a `nextCursor` that is not null.
+  assert.equal(listed.body.nextCursor, null);
+  assert.ok((await call('/v2/packaging/PKG-A/heavy-metal-results?limit=2')).body.nextCursor);
 
   const computed = computeHeavyMetals({ componentIds: ['CMP-A'], results: listed.body.items.map((item) => ({ ...item, componentId: item.componentId })), at: new Date('2026-12-21T12:00:00.000Z') });
   assert.ok(computed, 'the stored shape is the shape the data layer reads');
@@ -221,66 +223,67 @@ test('a heavy-metal result is refused for the right reason: unit, number, date, 
     [metal({ evidenceId: 'not-an-id' }), 'SUBSTANCE_FIELD_INVALID', 'a malformed identifier'],
   ];
   for (const [body, code, why] of cases) {
-    const result = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body });
+    const result = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body });
     assert.equal(result.body?.error?.code, code, `${why}: ${JSON.stringify(body)} -> ${JSON.stringify(result.body)}`);
     assert.ok(result.status >= 400 && result.status < 500, `${why} answered ${result.status}`);
   }
   // Positive twin: the same request without its defect is accepted, so the refusals above are about the defect.
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ measuredOn: '2026-12-21', expiresOn: '2027-12-21' }) })).status, 201);
+  assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ measuredOn: '2026-12-21', expiresOn: '2027-12-21' }) })).status, 201);
   // Nothing from a refused request was stored: 4 from the first test, plus this one.
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results')).body.items.length, 5);
-  const notAnObject = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', raw: '[1,2]' });
+  assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results')).body.items.length, 5);
+  const notAnObject = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', raw: '[1,2]' });
   assert.equal(notAnObject.status, 400);
   assert.equal(notAnObject.body.error.code, 'REQUEST_BODY_INVALID');
 });
 
 test('a result cannot be recorded for another tenant, and another tenant is not readable', async () => {
-  const write = await call('/v1/packaging/OTHER-PKG/heavy-metal-results', { method: 'POST', body: metal({ componentId: 'OTHER-CMP' }) });
+  const write = await call('/v2/packaging/OTHER-PKG/heavy-metal-results', { method: 'POST', body: metal({ componentId: 'OTHER-CMP' }) });
   assert.equal(write.status, 404);
   assert.equal(write.body.error.code, 'RESOURCE_NOT_FOUND');
-  const read = await call('/v1/packaging/OTHER-PKG/heavy-metal-results');
+  const read = await call('/v2/packaging/OTHER-PKG/heavy-metal-results');
   assert.equal(read.status, 404);
   // The same attempt against an id that does not exist at all answers the same: a refusal that cannot tell "yours" from "absent".
-  const absent = await call('/v1/packaging/NO-SUCH-PKG/heavy-metal-results');
+  const absent = await call('/v2/packaging/NO-SUCH-PKG/heavy-metal-results');
   assert.deepEqual(absent.body, read.body);
   // And the other tenant's row is still there, untouched, and invisible to this tenant through the database itself.
   const seen = await withTenantTransaction(pool, { tenantId, actorId: identities.tenant_admin.id }, (client) => client.query('SELECT count(*)::int AS n FROM packaging_heavy_metal_results WHERE id = $1', [other.resultId]));
   assert.equal(seen.rows[0].n, 0);
   // Positive twin: the other tenant's own token reaches its own packaging.
-  const own = await call('/v1/packaging/OTHER-PKG/heavy-metal-results', { token: other.token });
+  const own = await call('/v2/packaging/OTHER-PKG/heavy-metal-results', { token: other.token });
   assert.equal(own.status, 200);
   assert.equal(own.body.items.length, 1);
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results', { token: other.token })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results', { token: other.token })).status, 404);
 });
 
 test('without the permission a result is refused, and without a token it is refused earlier', async () => {
   for (const role of ['read_only_auditor', 'evidence_contributor', 'evidence_reviewer']) {
-    const result = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', as: role, body: metal() });
+    const result = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', as: role, body: metal() });
     assert.equal(result.status, 404, `${role} holds no packaging:write`);
   }
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results', { as: 'read_only_auditor' })).status, 200, 'the same role can read');
-  assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results', { as: 'supplier_user' })).status, 404, 'a supplier holds read-own only: who tested what is not its business');
-  const anonymous = await fetch(`${baseUrl}/v1/packaging/PKG-A/heavy-metal-results`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(metal()) });
+  assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results', { as: 'read_only_auditor' })).status, 200, 'the same role can read');
+  assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results', { as: 'supplier_user' })).status, 404, 'a supplier holds read-own only: who tested what is not its business');
+  const anonymous = await fetch(`${baseUrl}/v2/packaging/PKG-A/heavy-metal-results`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(metal()) });
   assert.equal(anonymous.status, 401);
   // Positive twins: the three roles that enter packaging data.
   for (const role of ['packaging_editor', 'compliance_manager', 'tenant_admin']) {
-    assert.equal((await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', as: role, body: metal({ metal: 'lead', value: 1 }) })).status, 201, role);
+    assert.equal((await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', as: role, body: metal({ metal: 'lead', value: 1 }) })).status, 201, role);
   }
 });
 
 test('a result is append-only: no PUT, no DELETE, no UPDATE, and a correction is a new row about the same subject', async () => {
   for (const method of ['PUT', 'DELETE']) {
     for (const route of ['heavy-metal-results', 'pfas-results']) {
-      const result = await call(`/v1/packaging/PKG-A/${route}`, { method, body: metal() });
-      assert.equal(result.status, 405, `${method} ${route}`);
-      assert.equal(result.body.error.code, 'SUBSTANCE_RESULT_IMMUTABLE');
+      const result = await call(`/v2/packaging/PKG-A/${route}`, { method, body: metal() });
+      // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+      assert.equal(result.status, 404, `${method} ${route}`);
+      assert.equal(result.body.error.code, 'RESOURCE_NOT_FOUND');
       // The refusal comes after the permission check: a caller without it learns nothing about the route.
-      assert.equal((await call(`/v1/packaging/PKG-A/${route}`, { method, as: 'read_only_auditor', body: metal() })).status, 404);
+      assert.equal((await call(`/v2/packaging/PKG-A/${route}`, { method, as: 'read_only_auditor', body: metal() })).status, 404);
     }
   }
   // There is no route that addresses one result, so changing or removing it by identifier has nothing to match.
   for (const method of ['PUT', 'PATCH', 'DELETE']) {
-    const result = await call(`/v1/packaging/PKG-A/heavy-metal-results/${ids.lead}`, { method, body: { value: 0 } });
+    const result = await call(`/v2/packaging/PKG-A/heavy-metal-results/${ids.lead}`, { method, body: { value: 0 } });
     assert.equal(result.status, 404, `${method} on a single result`);
   }
   // The runtime role cannot do it directly either, even in its own tenant: this is the boundary, not the route.
@@ -295,33 +298,33 @@ test('a result is append-only: no PUT, no DELETE, no UPDATE, and a correction is
       (error) => error.code === '42501', `expected permission denied for: ${statement}`,
     );
   }
-  const stored = await call('/v1/packaging/PKG-A/heavy-metal-results');
+  const stored = await call('/v2/packaging/PKG-A/heavy-metal-results');
   assert.equal(stored.body.items.find((item) => item.id === ids.lead).value, 12.5, 'the original value is unchanged after every attempt');
 
   // The correction: a new row that names the one it replaces.
-  const correction = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ value: 13.1, supersedesId: ids.lead }) });
+  const correction = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ value: 13.1, supersedesId: ids.lead }) });
   assert.equal(correction.status, 201, JSON.stringify(correction.body));
   assert.equal(correction.body.supersedesId, ids.lead);
-  const after = await call('/v1/packaging/PKG-A/heavy-metal-results');
+  const after = await call('/v2/packaging/PKG-A/heavy-metal-results');
   assert.equal(after.body.items.find((item) => item.id === ids.lead).superseded, true, 'the old row stays and says it was replaced');
   assert.equal(after.body.items.find((item) => item.id === ids.lead).value, 12.5);
-  const current = await call('/v1/packaging/PKG-A/heavy-metal-results?current=true');
+  const current = await call('/v2/packaging/PKG-A/heavy-metal-results?current=true');
   assert.ok(!current.body.items.some((item) => item.id === ids.lead), 'the replaced result is not current');
   assert.ok(current.body.items.some((item) => item.id === correction.body.id));
 
   // A result is replaced once, and only by a row about the same packaging, component and metal.
-  const twice = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ value: 14, supersedesId: ids.lead }) });
+  const twice = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ value: 14, supersedesId: ids.lead }) });
   assert.equal(twice.status, 409);
   assert.equal(twice.body.error.code, 'SUBSTANCE_ALREADY_SUPERSEDED');
-  const wrongMetal = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'cadmium', supersedesId: correction.body.id }) });
+  const wrongMetal = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ metal: 'cadmium', supersedesId: correction.body.id }) });
   assert.equal(wrongMetal.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
-  const wrongComponent = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ componentId: 'CMP-B', supersedesId: correction.body.id }) });
+  const wrongComponent = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ componentId: 'CMP-B', supersedesId: correction.body.id }) });
   assert.equal(wrongComponent.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
-  const wrongPackaging = await call('/v1/packaging/PKG-B/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: correction.body.id }) });
+  const wrongPackaging = await call('/v2/packaging/PKG-B/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: correction.body.id }) });
   assert.equal(wrongPackaging.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
-  const foreign = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: other.resultId }) });
+  const foreign = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: other.resultId }) });
   assert.equal(foreign.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH', "another tenant's result cannot be replaced, and its existence is not disclosed");
-  const unknown = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: randomUUID() }) });
+  const unknown = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ supersedesId: randomUUID() }) });
   assert.equal(unknown.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
 });
 
@@ -329,16 +332,16 @@ test('a result is append-only: no PUT, no DELETE, no UPDATE, and a correction is
 // PFAS
 
 test('a PFAS result is recorded per sample, and its correction must describe the same sample and analysis type', async () => {
-  const single = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ componentId: 'CMP-A', laboratoryAccredited: true, includesPolymericPfas: false, expandedUncertainty: 0.8 }) });
+  const single = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ componentId: 'CMP-A', laboratoryAccredited: true, includesPolymericPfas: false, expandedUncertainty: 0.8 }) });
   assert.equal(single.status, 201, JSON.stringify(single.body));
   assert.equal(single.body.analysisType, 'single_pfas');
   assert.equal(single.body.laboratoryAccredited, true);
   assert.equal(single.body.expandedUncertainty, 0.8);
-  const sum = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'targeted_sum', substanceName: undefined, value: 40 }) });
+  const sum = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'targeted_sum', substanceName: undefined, value: 40 }) });
   assert.equal(sum.status, 201, JSON.stringify(sum.body));
-  const organic = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'organic_fluorine', substanceName: undefined, value: 12, valueUnit: 'mg/kg' }) });
+  const organic = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'organic_fluorine', substanceName: undefined, value: 12, valueUnit: 'mg/kg' }) });
   assert.equal(organic.status, 201, JSON.stringify(organic.body));
-  const total = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'total_fluorine', substanceName: undefined, valueQualifier: 'below_detection_limit', value: undefined, detectionLimit: 10, valueUnit: 'mg/kg' }) });
+  const total = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'total_fluorine', substanceName: undefined, valueQualifier: 'below_detection_limit', value: undefined, detectionLimit: 10, valueUnit: 'mg/kg' }) });
   assert.equal(total.status, 201, JSON.stringify(total.body));
 
   const refused = [
@@ -355,23 +358,23 @@ test('a PFAS result is recorded per sample, and its correction must describe the
     [pfas({ tenantId: other.tenantId }), 'SUBSTANCE_FIELD_UNKNOWN', 'the tenant in the body'],
   ];
   for (const [body, code, why] of refused) {
-    const result = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body });
+    const result = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body });
     assert.equal(result.body?.error?.code, code, `${why}: ${JSON.stringify(result.body)}`);
   }
-  assert.equal((await call('/v1/packaging/PKG-A/pfas-results')).body.items.length, 4, 'a refused request stores nothing');
-  assert.equal((await call('/v1/packaging/OTHER-PKG/pfas-results', { method: 'POST', body: pfas() })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', as: 'read_only_auditor', body: pfas() })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/pfas-results')).body.items.length, 4, 'a refused request stores nothing');
+  assert.equal((await call('/v2/packaging/OTHER-PKG/pfas-results', { method: 'POST', body: pfas() })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', as: 'read_only_auditor', body: pfas() })).status, 404);
 
-  const fix = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ value: 5, supersedesId: single.body.id }) });
+  const fix = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ value: 5, supersedesId: single.body.id }) });
   assert.equal(fix.status, 201, JSON.stringify(fix.body));
-  const otherSample = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ sampleId: 'S-2', supersedesId: fix.body.id }) });
+  const otherSample = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ sampleId: 'S-2', supersedesId: fix.body.id }) });
   assert.equal(otherSample.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
-  const otherType = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'targeted_sum', substanceName: undefined, supersedesId: fix.body.id }) });
+  const otherType = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ analysisType: 'targeted_sum', substanceName: undefined, supersedesId: fix.body.id }) });
   assert.equal(otherType.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
-  const again = await call('/v1/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ value: 6, supersedesId: single.body.id }) });
+  const again = await call('/v2/packaging/PKG-A/pfas-results', { method: 'POST', body: pfas({ value: 6, supersedesId: single.body.id }) });
   assert.equal(again.body.error.code, 'SUBSTANCE_ALREADY_SUPERSEDED');
 
-  const listed = await call('/v1/packaging/PKG-A/pfas-results?current=true');
+  const listed = await call('/v2/packaging/PKG-A/pfas-results?current=true');
   const computed = computePfas({ foodContact: true, results: listed.body.items, at: new Date('2026-12-21T12:00:00.000Z') });
   assert.ok(computed, 'the stored shape is the shape the data layer reads');
   assert.equal(await auditCount('packaging.pfas_result_recorded'), 5);
@@ -381,13 +384,13 @@ test('a PFAS result is recorded per sample, and its correction must describe the
 // Environmental claims and the review
 
 test('a claim is recorded, and the review of the register needs the managerial permission, not the one that enters claims', async () => {
-  const claim = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const claim = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'Made with 30 % less glass', characteristic: 'mass', scope: 'packaging_unit', declaredBeyondMinimum: true,
     minimumRequirementReference: 'Art. 10', criterionOrMethodReference: 'ISO 14021',
   } });
   assert.equal(claim.status, 201, JSON.stringify(claim.body));
   assert.equal(claim.body.scope, 'packaging_unit');
-  const loose = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'Green' } });
+  const loose = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'Green' } });
   assert.equal(loose.status, 201, 'a claim that states nothing else is recorded: the rule, not the record, finds it wanting');
   assert.equal(loose.body.scope, null);
   assert.equal(loose.body.declaredBeyondMinimum, null);
@@ -403,34 +406,34 @@ test('a claim is recorded, and the review of the register needs the managerial p
     [{ claimText: 'x', tenantId: other.tenantId }, 'SUBSTANCE_FIELD_UNKNOWN'],
   ];
   for (const [body, code] of refused) {
-    const result = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body });
+    const result = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body });
     assert.equal(result.body?.error?.code, code, JSON.stringify(body));
   }
-  assert.equal((await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'x', scope: 'part_of_packaging_unit', partReference: 'the lid' } })).status, 201);
-  assert.equal((await call('/v1/packaging/OTHER-PKG/environmental-claims', { method: 'POST', body: { claimText: 'x' } })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', as: 'read_only_auditor', body: { claimText: 'x' } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'x', scope: 'part_of_packaging_unit', partReference: 'the lid' } })).status, 201);
+  assert.equal((await call('/v2/packaging/OTHER-PKG/environmental-claims', { method: 'POST', body: { claimText: 'x' } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', as: 'read_only_auditor', body: { claimText: 'x' } })).status, 404);
 
   // The review: an attestation, so `gap:manage`. The editor who enters claims does not hold it.
-  assert.equal((await call('/v1/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'packaging_editor', body: {} })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'read_only_auditor', body: {} })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'compliance_manager', body: { reviewedBy: randomUUID() } })).body.error.code, 'SUBSTANCE_FIELD_UNKNOWN', 'who reviewed comes from the identity');
-  const review = await call('/v1/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'compliance_manager', body: {} });
+  assert.equal((await call('/v2/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'packaging_editor', body: {} })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'read_only_auditor', body: {} })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'compliance_manager', body: { reviewedBy: randomUUID() } })).body.error.code, 'SUBSTANCE_FIELD_UNKNOWN', 'who reviewed comes from the identity');
+  const review = await call('/v2/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'compliance_manager', body: {} });
   assert.equal(review.status, 201, JSON.stringify(review.body));
   assert.equal(review.body.reviewedBy, identities.compliance_manager.id);
   assert.equal(review.body.claimCountAtReview, 3);
-  assert.equal((await call('/v1/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'tenant_admin' })).status, 201, 'an empty body is the attestation');
-  assert.equal((await call('/v1/packaging/OTHER-PKG/claims-reviews', { method: 'POST', as: 'compliance_manager', body: {} })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/claims-reviews', { method: 'POST', as: 'tenant_admin' })).status, 201, 'an empty body is the attestation');
+  assert.equal((await call('/v2/packaging/OTHER-PKG/claims-reviews', { method: 'POST', as: 'compliance_manager', body: {} })).status, 404);
 
-  const claims = await call('/v1/packaging/PKG-A/environmental-claims');
-  const reviews = await call('/v1/packaging/PKG-A/claims-reviews');
+  const claims = await call('/v2/packaging/PKG-A/environmental-claims');
+  const reviews = await call('/v2/packaging/PKG-A/claims-reviews');
   assert.equal(claims.body.items.length, 3);
   assert.equal(reviews.body.items.length, 2);
   const computed = computeEnvironmentalClaims({ claims: claims.body.items, reviews: reviews.body.items });
   assert.equal(computed.reviewed, true, 'a register that was reviewed after its last claim is reviewed');
   assert.equal(computed.missingScopeCount, 1, 'the claim with no scope is found by the rule input, not refused by the record');
   // A claim recorded after the review makes the review stale: the attestation does not cover it.
-  await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'Recorded after the review' } });
-  const stale = computeEnvironmentalClaims({ claims: (await call('/v1/packaging/PKG-A/environmental-claims')).body.items, reviews: (await call('/v1/packaging/PKG-A/claims-reviews')).body.items });
+  await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: { claimText: 'Recorded after the review' } });
+  const stale = computeEnvironmentalClaims({ claims: (await call('/v2/packaging/PKG-A/environmental-claims')).body.items, reviews: (await call('/v2/packaging/PKG-A/claims-reviews')).body.items });
   assert.equal(stale.reviewed, null);
   assert.equal(stale.status, 'REVIEW_STALE');
   assert.equal(await auditCount('packaging.claims_review_recorded'), 2);
@@ -440,11 +443,11 @@ test('a claim is recorded, and the review of the register needs the managerial p
 // Identification
 
 test('an identification element is recorded with its medium; a reason belongs to an accompanying document only', async () => {
-  const onPackaging = await call('/v1/packaging/PKG-A/identification', { method: 'POST', body: { element: 'LOT-2026-12', elementKind: 'batch_number', medium: 'on_packaging' } });
+  const onPackaging = await call('/v2/packaging/PKG-A/identification', { method: 'POST', body: { element: 'LOT-2026-12', elementKind: 'batch_number', medium: 'on_packaging' } });
   assert.equal(onPackaging.status, 201, JSON.stringify(onPackaging.body));
-  const carrier = await call('/v1/packaging/PKG-B/identification', { method: 'POST', body: { element: 'https://x.example/q', elementKind: 'type_number', medium: 'data_carrier' } });
+  const carrier = await call('/v2/packaging/PKG-B/identification', { method: 'POST', body: { element: 'https://x.example/q', elementKind: 'type_number', medium: 'data_carrier' } });
   assert.equal(carrier.status, 201);
-  const document = await call('/v1/packaging/PKG-B/identification', { method: 'POST', body: { element: 'T-77', elementKind: 'type_number', medium: 'accompanying_document', accompanyingDocumentReason: 'The packaging is too small to bear a marking.' } });
+  const document = await call('/v2/packaging/PKG-B/identification', { method: 'POST', body: { element: 'T-77', elementKind: 'type_number', medium: 'accompanying_document', accompanyingDocumentReason: 'The packaging is too small to bear a marking.' } });
   assert.equal(document.status, 201, JSON.stringify(document.body));
   const refused = [
     [{ element: 'X', elementKind: 'batch_number', medium: 'on_packaging', accompanyingDocumentReason: 'why' }, 'SUBSTANCE_REASON_NEEDS_DOCUMENT'],
@@ -454,14 +457,14 @@ test('an identification element is recorded with its medium; a reason belongs to
     [{ element: 'X', elementKind: 'batch_number', medium: 'on_packaging', tenantId: other.tenantId }, 'SUBSTANCE_FIELD_UNKNOWN'],
   ];
   for (const [body, code] of refused) {
-    assert.equal((await call('/v1/packaging/PKG-A/identification', { method: 'POST', body })).body?.error?.code, code, JSON.stringify(body));
+    assert.equal((await call('/v2/packaging/PKG-A/identification', { method: 'POST', body })).body?.error?.code, code, JSON.stringify(body));
   }
-  assert.equal((await call('/v1/packaging/OTHER-PKG/identification', { method: 'POST', body: { element: 'X', elementKind: 'batch_number', medium: 'on_packaging' } })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/identification', { method: 'POST', as: 'read_only_auditor', body: { element: 'X', elementKind: 'batch_number', medium: 'on_packaging' } })).status, 404);
+  assert.equal((await call('/v2/packaging/OTHER-PKG/identification', { method: 'POST', body: { element: 'X', elementKind: 'batch_number', medium: 'on_packaging' } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/identification', { method: 'POST', as: 'read_only_auditor', body: { element: 'X', elementKind: 'batch_number', medium: 'on_packaging' } })).status, 404);
   // The medium is data: a data carrier does not satisfy Article 15(5), and the stored record says which it was.
-  assert.equal(computeIdentification({ elements: (await call('/v1/packaging/PKG-B/identification')).body.items }).declared, true, 'the accompanying document with its reason satisfies it');
-  assert.equal(computeIdentification({ elements: [(await call('/v1/packaging/PKG-B/identification')).body.items.find((item) => item.medium === 'data_carrier')] }).declared, false);
-  assert.equal(computeIdentification({ elements: (await call('/v1/packaging/PKG-A/identification')).body.items }).declared, true);
+  assert.equal(computeIdentification({ elements: (await call('/v2/packaging/PKG-B/identification')).body.items }).declared, true, 'the accompanying document with its reason satisfies it');
+  assert.equal(computeIdentification({ elements: [(await call('/v2/packaging/PKG-B/identification')).body.items.find((item) => item.medium === 'data_carrier')] }).declared, false);
+  assert.equal(computeIdentification({ elements: (await call('/v2/packaging/PKG-A/identification')).body.items }).declared, true);
   assert.equal(await auditCount('packaging.identification_recorded'), 3);
 });
 
@@ -469,15 +472,15 @@ test('an identification element is recorded with its medium; a reason belongs to
 // Food contact and crystal glass
 
 test('the facts about a packaging are patched; null is "not established", a basis needs a statement, and nothing is defaulted', async () => {
-  const initial = await call('/v1/packaging/PKG-A/substance-facts');
+  const initial = await call('/v2/packaging/PKG-A/substance-facts');
   assert.equal(initial.status, 200);
   assert.deepEqual([initial.body.foodContact, initial.body.crystalGlass, initial.body.crystalGlassConditionsMet], [null, null, null], 'nothing is false until somebody says so');
-  const set = await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { foodContact: true, foodContactBasis: 'supplier_declaration' } });
+  const set = await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { foodContact: true, foodContactBasis: 'supplier_declaration' } });
   assert.equal(set.status, 200, JSON.stringify(set.body));
   assert.equal(set.body.foodContact, true);
   assert.equal(set.body.foodContactBasis, 'supplier_declaration');
   assert.equal(set.body.crystalGlass, null, 'a key that was not sent is not touched');
-  const crystal = await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { crystalGlass: 'entire', crystalGlassConditionsMet: true, crystalGlassManufacturedOn: '2026-05-04' } });
+  const crystal = await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { crystalGlass: 'entire', crystalGlassConditionsMet: true, crystalGlassManufacturedOn: '2026-05-04' } });
   assert.equal(crystal.status, 200, JSON.stringify(crystal.body));
   assert.equal(crystal.body.crystalGlassManufacturedOn, '2026-05-04');
   assert.equal(crystal.body.foodContact, true);
@@ -496,21 +499,21 @@ test('the facts about a packaging are patched; null is "not established", a basi
     [{ crystalGlass: null }, 'SUBSTANCE_FACT_COMBINATION_INVALID'],
   ];
   for (const [body, code] of refused) {
-    assert.equal((await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', body })).body?.error?.code, code, JSON.stringify(body));
+    assert.equal((await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', body })).body?.error?.code, code, JSON.stringify(body));
   }
   // A refused patch changed nothing.
-  const unchanged = await call('/v1/packaging/PKG-A/substance-facts');
+  const unchanged = await call('/v2/packaging/PKG-A/substance-facts');
   assert.deepEqual([unchanged.body.foodContact, unchanged.body.crystalGlass, unchanged.body.crystalGlassConditionsMet], [true, 'entire', true]);
   // Both together clear the statement: sent as null, it is "not established" again.
-  const cleared = await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { foodContact: null, foodContactBasis: null } });
+  const cleared = await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', body: { foodContact: null, foodContactBasis: null } });
   assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
   assert.deepEqual([cleared.body.foodContact, cleared.body.foodContactBasis], [null, null]);
   // Another packaging was not touched by any of it, and another tenant's cannot be reached.
-  assert.equal((await call('/v1/packaging/PKG-B/substance-facts')).body.foodContact, null);
-  assert.equal((await call('/v1/packaging/OTHER-PKG/substance-facts', { method: 'PATCH', body: { foodContact: true } })).status, 404);
-  assert.equal((await call('/v1/packaging/OTHER-PKG/substance-facts')).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', as: 'read_only_auditor', body: { foodContact: true } })).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-A/substance-facts', { method: 'PATCH', as: 'supplier_user', body: { foodContact: true } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-B/substance-facts')).body.foodContact, null);
+  assert.equal((await call('/v2/packaging/OTHER-PKG/substance-facts', { method: 'PATCH', body: { foodContact: true } })).status, 404);
+  assert.equal((await call('/v2/packaging/OTHER-PKG/substance-facts')).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', as: 'read_only_auditor', body: { foodContact: true } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-A/substance-facts', { method: 'PATCH', as: 'supplier_user', body: { foodContact: true } })).status, 404);
   const otherRow = await database.admin.query(`SELECT food_contact FROM packaging WHERE tenant_id = $1 AND id = 'OTHER-PKG'`, [other.tenantId]);
   assert.equal(otherRow.rows[0].food_contact, null);
   assert.equal(await auditCount('packaging.substance_facts_recorded'), 3);
@@ -520,20 +523,20 @@ test('the facts about a packaging are patched; null is "not established", a basi
 // Article 15(6): the single point of contact
 
 test('the single point of contact is a statement per operator; not stated is not false, and it changes the K1 input', async () => {
-  const operator = await call('/v1/economic-operators', { method: 'POST', body: { legalName: 'Fictional Maker GmbH', address: { line: 'Musterstrasse 1', postalCode: '10115', city: 'Berlin', countryCode: 'DE' } } });
+  const operator = await call('/v2/economic-operators', { method: 'POST', body: { legalName: 'Fictional Maker GmbH', address: { line: 'Musterstrasse 1', postalCode: '10115', city: 'Berlin', countryCode: 'DE' } } });
   assert.equal(operator.status, 201, JSON.stringify(operator.body));
   ids.operator = operator.body.id;
-  const bare = await call('/v1/economic-operators', { method: 'POST', body: { legalName: 'No Address Ltd' } });
+  const bare = await call('/v2/economic-operators', { method: 'POST', body: { legalName: 'No Address Ltd' } });
   assert.equal(bare.status, 201);
 
-  const none = await call(`/v1/economic-operators/${ids.operator}/contact-point`);
+  const none = await call(`/v2/economic-operators/${ids.operator}/contact-point`);
   assert.equal(none.status, 200);
   assert.equal(none.body.current, null, 'nothing stated: current is null, which is not false');
   const link = { legalName: 'Fictional Maker GmbH', addressLine: 'Musterstrasse 1', city: 'Berlin', countryCode: 'DE', detailsLocation: 'on_packaging' };
   assert.equal(computeManufacturerDetails({ links: [{ ...link, singlePointOfContact: null }] }).complete, null);
   assert.equal(computeManufacturerDetails({ links: [{ ...link }] }).complete, null, 'a link that carries no statement at all is the same as not stated');
 
-  const yes = await call(`/v1/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } });
+  const yes = await call(`/v2/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } });
   assert.equal(yes.status, 201, JSON.stringify(yes.body));
   assert.equal(yes.body.singlePointOfContact, true);
   assert.equal(yes.body.recordedBy, identities.packaging_editor.id);
@@ -543,9 +546,9 @@ test('the single point of contact is a statement per operator; not stated is not
   assert.equal(computeManufacturerDetails({ links: [{ ...link, singlePointOfContact: view.rows[0].single_point_of_contact }] }).complete, true);
 
   // A later statement replaces the current one and the earlier one stays in the history.
-  const no = await call(`/v1/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body: { singlePointOfContact: false } });
+  const no = await call(`/v2/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body: { singlePointOfContact: false } });
   assert.equal(no.status, 201);
-  const history = await call(`/v1/economic-operators/${ids.operator}/contact-point`);
+  const history = await call(`/v2/economic-operators/${ids.operator}/contact-point`);
   assert.equal(history.body.current.singlePointOfContact, false);
   assert.deepEqual(history.body.history.map((item) => item.singlePointOfContact), [true, false]);
   const viewAfter = await withTenantTransaction(pool, { tenantId, actorId: identities.tenant_admin.id }, (client) => client.query(
@@ -566,16 +569,16 @@ test('the single point of contact is a statement per operator; not stated is not
     [{ singlePointOfContact: true, tenantId: other.tenantId }, 'SUBSTANCE_FIELD_UNKNOWN'],
   ];
   for (const [body, code] of refused) {
-    assert.equal((await call(`/v1/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body })).body?.error?.code, code, JSON.stringify(body));
+    assert.equal((await call(`/v2/economic-operators/${ids.operator}/contact-point`, { method: 'POST', body })).body?.error?.code, code, JSON.stringify(body));
   }
-  const noAddress = await call(`/v1/economic-operators/${bare.body.id}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } });
+  const noAddress = await call(`/v2/economic-operators/${bare.body.id}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } });
   assert.equal(noAddress.body.error.code, 'SUBSTANCE_CONTACT_POINT_NEEDS_ADDRESS');
-  assert.equal((await call(`/v1/economic-operators/${bare.body.id}/contact-point`, { method: 'POST', body: { singlePointOfContact: false } })).status, 201, 'saying it is not the single point needs no address');
+  assert.equal((await call(`/v2/economic-operators/${bare.body.id}/contact-point`, { method: 'POST', body: { singlePointOfContact: false } })).status, 201, 'saying it is not the single point needs no address');
   // Identifier and tenant handling.
-  assert.equal((await call(`/v1/economic-operators/${other.operatorId}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } })).status, 404);
-  assert.equal((await call(`/v1/economic-operators/${other.operatorId}/contact-point`)).status, 404);
-  assert.equal((await call('/v1/economic-operators/not-a-uuid/contact-point')).status, 404);
-  assert.equal((await call(`/v1/economic-operators/${ids.operator}/contact-point`, { method: 'POST', as: 'read_only_auditor', body: { singlePointOfContact: true } })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${other.operatorId}/contact-point`, { method: 'POST', body: { singlePointOfContact: true } })).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${other.operatorId}/contact-point`)).status, 404);
+  assert.equal((await call('/v2/economic-operators/not-a-uuid/contact-point')).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${ids.operator}/contact-point`, { method: 'POST', as: 'read_only_auditor', body: { singlePointOfContact: true } })).status, 404);
   await assert.rejects(
     withTenantTransaction(pool, { tenantId, actorId: identities.tenant_admin.id }, (client) => client.query('UPDATE economic_operator_contact_points SET single_point_of_contact = true WHERE operator_id = $1', [ids.operator])),
     (error) => error.code === '42501',
@@ -592,7 +595,7 @@ test('every act is in the audit chain, the chain verifies, and it carries no wor
     `SELECT payload::text AS text FROM audit_events WHERE tenant_id = $1 AND (action LIKE 'packaging.%' OR action LIKE 'economic_operator.%')`, [tenantId])).rows.map((row) => row.text).join('\n');
   assert.ok(!payloads.includes('Made with 30 % less glass'), 'the wording of a claim is free text and the chain cannot be erased');
   assert.ok(!payloads.includes('Fictional Maker GmbH'), 'a name is personal data when the operator is a sole trader');
-  const verified = await call('/v1/audit/verify', { as: 'compliance_manager' });
+  const verified = await call('/v2/audit/verify', { as: 'compliance_manager' });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.equal(verified.body.valid, true);
 });
@@ -628,10 +631,10 @@ test('every error code the substance service raises has EN, PL and DE text that 
 });
 
 test('a refusal is localised end to end, from the Accept-Language header', async () => {
-  const pl = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ valueUnit: 'lb/ton' }), headers: { 'accept-language': 'pl' } });
+  const pl = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ valueUnit: 'lb/ton' }), headers: { 'accept-language': 'pl' } });
   assert.equal(pl.body.error.code, 'SUBSTANCE_UNIT_UNSUPPORTED');
   assert.match(pl.body.error.message, /jednostek/u);
-  const de = await call('/v1/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ tenantId: other.tenantId }), headers: { 'accept-language': 'de' } });
+  const de = await call('/v2/packaging/PKG-A/heavy-metal-results', { method: 'POST', body: metal({ tenantId: other.tenantId }), headers: { 'accept-language': 'de' } });
   assert.equal(de.body.error.code, 'SUBSTANCE_FIELD_UNKNOWN');
   assert.match(de.body.error.message, /tenantId/u);
   assert.match(de.body.error.message, /Endpunkt/u);
@@ -652,7 +655,7 @@ test('a refusal is localised end to end, from the Accept-Language header', async
 // a minimum length because a claim with no text is not a claim.
 
 test('a claim is corrected by a new claim naming it, and the correction is what the assessment counts', async () => {
-  const original = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const original = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'Made of 40% recycled plastic', characteristic: 'recycled content', scope: 'packaging_unit',
     declaredBeyondMinimum: true, minimumRequirementReference: 'Article 7', criterionOrMethodReference: 'EN 15343',
   } });
@@ -660,7 +663,7 @@ test('a claim is corrected by a new claim naming it, and the correction is what 
   assert.equal(original.body.supersedesId, null, 'an original claim supersedes nothing');
   assert.equal(original.body.superseded, false);
 
-  const corrected = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const corrected = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'Made of 30% recycled plastic', characteristic: 'recycled content', scope: 'packaging_unit',
     declaredBeyondMinimum: true, minimumRequirementReference: 'Article 7', criterionOrMethodReference: 'EN 15343',
     supersedesId: original.body.id,
@@ -670,7 +673,7 @@ test('a claim is corrected by a new claim naming it, and the correction is what 
 
   // The original is kept and reads as replaced. Nothing was deleted, which is the whole basis on which the
   // table was allowed to become correctable.
-  const all = await call('/v1/packaging/PKG-A/environmental-claims');
+  const all = await call('/v2/packaging/PKG-A/environmental-claims');
   const originalNow = all.body.items.find((item) => item.id === original.body.id);
   assert.ok(originalNow, 'the superseded claim is still readable');
   assert.equal(originalNow.superseded, true);
@@ -679,50 +682,50 @@ test('a claim is corrected by a new claim naming it, and the correction is what 
   // And the current reading holds the correction and not the claim it replaced. This is the assertion that
   // matters for the operator: the Article 14 rules count claims, so a correction counted alongside its
   // predecessor would read as two findings where the operator made one statement.
-  const current = await call('/v1/packaging/PKG-A/environmental-claims?current=true');
+  const current = await call('/v2/packaging/PKG-A/environmental-claims?current=true');
   const currentIds = current.body.items.map((item) => item.id);
   assert.ok(currentIds.includes(corrected.body.id), 'the correction stands');
   assert.ok(!currentIds.includes(original.body.id), 'the claim it replaced does not');
 
   // NEGATIVE: a claim is corrected once. Two corrections of the same claim would both read as current and the
   // operator would be counted as making two statements where it withdrew one and made another.
-  const twice = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const twice = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'Made of 20% recycled plastic', supersedesId: original.body.id,
   } });
   assert.equal(twice.status, 409);
   assert.equal(twice.body.error.code, 'SUBSTANCE_ALREADY_SUPERSEDED');
 
   // NEGATIVE: the claim corrected must belong to this packaging, and must exist at all.
-  const foreign = await call('/v1/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
+  const foreign = await call('/v2/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
     claimText: 'x', supersedesId: corrected.body.id,
   } });
   assert.equal(foreign.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH', 'a claim of another packaging was accepted');
-  const absent = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const absent = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'x', supersedesId: randomUUID(),
   } });
   assert.equal(absent.body.error.code, 'SUBSTANCE_SUPERSEDES_MISMATCH');
 
   // POSITIVE TWIN: correcting the correction is allowed, which is what makes the chain usable rather than a
   // single second chance.
-  const again = await call('/v1/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
+  const again = await call('/v2/packaging/PKG-A/environmental-claims', { method: 'POST', body: {
     claimText: 'Made of 35% recycled plastic', supersedesId: corrected.body.id,
   } });
   assert.equal(again.status, 201);
 });
 
 test('a claim is withdrawn without being deleted, and a withdrawal is not a correction', async () => {
-  const claim = await call('/v1/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
+  const claim = await call('/v2/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
     claimText: 'Compostable in a home composter', scope: 'packaging_unit',
   } });
   assert.equal(claim.status, 201);
 
   // NEGATIVE: a withdrawal states why. A withdrawal with no reason tells a later reader that somebody changed
   // their mind and nothing else, and this record is written to be read years afterwards.
-  const noReason = await call(`/v1/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: {} });
+  const noReason = await call(`/v2/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: {} });
   assert.equal(noReason.status, 422);
   assert.equal(noReason.body.error.code, 'SUBSTANCE_FIELD_REQUIRED');
 
-  const withdrawn = await call(`/v1/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: {
+  const withdrawn = await call(`/v2/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: {
     reason: 'The home-composting test was performed on a different material.',
   } });
   assert.equal(withdrawn.status, 201);
@@ -732,37 +735,37 @@ test('a claim is withdrawn without being deleted, and a withdrawal is not a corr
   assert.match(withdrawn.body.withdrawalReason, /different material/u);
 
   // Kept, and absent from the current reading.
-  const all = await call('/v1/packaging/PKG-B/environmental-claims');
+  const all = await call('/v2/packaging/PKG-B/environmental-claims');
   assert.ok(all.body.items.some((item) => item.id === claim.body.id), 'the withdrawn claim is still readable');
-  const current = await call('/v1/packaging/PKG-B/environmental-claims?current=true');
+  const current = await call('/v2/packaging/PKG-B/environmental-claims?current=true');
   assert.ok(!current.body.items.some((item) => item.id === claim.body.id), 'a withdrawn claim does not stand');
 
   // NEGATIVE: withdrawn once, and a withdrawn claim is not corrected afterwards — correcting something the
   // operator no longer claims would put a statement back on the market by the back door.
-  const twice = await call(`/v1/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: { reason: 'again' } });
+  const twice = await call(`/v2/packaging/PKG-B/environmental-claims/${claim.body.id}/withdrawal`, { method: 'POST', body: { reason: 'again' } });
   assert.equal(twice.status, 409);
   assert.equal(twice.body.error.code, 'SUBSTANCE_CLAIM_WITHDRAWN');
-  const correctWithdrawn = await call('/v1/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
+  const correctWithdrawn = await call('/v2/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
     claimText: 'Compostable in an industrial composter', supersedesId: claim.body.id,
   } });
   assert.equal(correctWithdrawn.body.error.code, 'SUBSTANCE_CLAIM_WITHDRAWN');
 
   // POSITIVE TWIN: recording a fresh claim after a withdrawal is the supported path and works.
-  const fresh = await call('/v1/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
+  const fresh = await call('/v2/packaging/PKG-B/environmental-claims', { method: 'POST', body: {
     claimText: 'Compostable in an industrial composter', scope: 'packaging_unit',
   } });
   assert.equal(fresh.status, 201);
 
   // NEGATIVE: another tenant cannot withdraw, and the refusal is an ordinary not-found rather than a
   // permission error, so the existence of the claim is not disclosed.
-  assert.equal((await call(`/v1/packaging/PKG-B/environmental-claims/${fresh.body.id}/withdrawal`, {
+  assert.equal((await call(`/v2/packaging/PKG-B/environmental-claims/${fresh.body.id}/withdrawal`, {
     method: 'POST', token: other.token, body: { reason: 'x' },
   })).status, 404);
-  assert.equal((await call(`/v1/packaging/PKG-B/environmental-claims/${fresh.body.id}/withdrawal`, {
+  assert.equal((await call(`/v2/packaging/PKG-B/environmental-claims/${fresh.body.id}/withdrawal`, {
     method: 'POST', as: 'read_only_auditor', body: { reason: 'x' },
   })).status, 404);
   // And a malformed claim identifier refuses the same way a missing one does.
-  assert.equal((await call('/v1/packaging/PKG-B/environmental-claims/not-a-uuid/withdrawal', { method: 'POST', body: { reason: 'x' } })).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-B/environmental-claims/not-a-uuid/withdrawal', { method: 'POST', body: { reason: 'x' } })).status, 404);
 });
 
 test('the runtime role cannot alter or remove a claim or a withdrawal, whatever the route does', async () => {

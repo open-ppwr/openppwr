@@ -1,8 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ManifestAnchor } from './ManifestAnchor.jsx';
+import { importRequest } from './exchange-logic.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResultsNotice } from './ResultsNotice.jsx';
+import { fill } from './v2-copy.js';
+import { settleAction } from './stale-view-logic.js';
 import { summarizeRules } from './results-notice.js';
 import { columnLabel, describeError, enumLabel, normalizeLocale, SUPPORTED_LOCALES, translate } from './i18n.js';
-import { appendPage, countLine, pagePath, SELECT_PAGE_SIZE } from './paging.js';
+import { appendPage, countLine, nextCursorOf, pagePath, SELECT_PAGE_SIZE } from './paging.js';
+import { AssessmentRunPanel, FreezeRunPanel } from './RunsPanel.jsx';
+import { IgnoredNote, SubjectFilters } from './SubjectFilters.jsx';
+import { ImpactPanel, ViewsPanel } from './ComputedViews.jsx';
+import { EMPTY_SUBJECT_FILTER, subjectQuery } from './subject-logic.js';
+import { SubjectCell } from './ResultsPanel.jsx';
 import { Site } from './Site.jsx';
 import { AppNav } from './AppNav.jsx';
 import { permissionLabel, RoleMatrix } from './RoleMatrix.jsx';
@@ -15,12 +24,14 @@ import { SampleDownloads } from './Downloads.jsx';
 import { Locked, lockOf } from './Locked.jsx';
 import { RegistersPanel } from './Registers.jsx';
 import { ExchangePanel } from './Exchange.jsx';
-import { ReadinessNotice } from './Readiness.jsx';
-import { workingReportFileName, workingReportRequest } from './working-report-logic.js';
-import { gapAnchor, readinessOf } from './readiness-logic.js';
+import { Accounts } from './Accounts.jsx';
+import { Surveys } from './Surveys.jsx';
+import { SupplierSurveys } from './SupplierSurveys.jsx';
+import { workingReportFileName, workingReportPath, workingReportRequest } from './working-report-logic.js';
+import { gapAnchor } from './readiness-logic.js';
 import { FixLinks, MissingCell, ReasonCell, ResultsPanel, RuleCell } from './ResultsPanel.jsx';
-import { acceptsRecycledPatch, ruleIndex } from './results-logic.js';
-import { DEMONSTRATION_PACKAGE_DOWNLOAD, readRulePackageFile, RULE_PACKAGE_DOWNLOAD } from './rule-package-download.js';
+import { acceptsRecycledPatch, ruleIndex, withQuery } from './results-logic.js';
+import { DEMONSTRATION_PACKAGE_DOWNLOAD, GUIDE_RULE_DOWNLOAD, readRulePackageFile, RULE_PACKAGE_DOWNLOAD, RULE_PACKAGE_2_DOWNLOAD } from './rule-package-download.js';
 const steps=['importTitle','catalogTitle','evidenceTitle','assessmentTitle','gapsTitle','dossierTitle'];
 const catalogColumns={packaging:['id','name','packaging_type','packaging_level','country','supplier_id','mass_g','volume_cm3','recycled_content_pct','recycled_content_basis','status'],materials:['id','name','family','polymer_code','is_plastic','recycled_content_pct'],components:['id','name','material_id','supplier_id','mass_g','recycled_content_pct'],boms:['id','packaging_id','version','status'],suppliers:['id','name','status']};
 
@@ -63,6 +74,7 @@ async function parseResponse(response){
     // Correlation ID lets support tie a user-visible failure to a server log entry without
     // showing the user any technical internals.
     correlationId:response.headers.get('x-correlation-id')||body.error?.correlationId||null,
+    retryAfter:response.headers.get('retry-after'),
   });
   return body;
 }
@@ -149,20 +161,20 @@ export function CommunityWorkbench({initialLocale}){
   // and the table below it rendered nothing at all.
   const [catalogItems,setCatalogItems]=useState(null);
   const [catalogResource,setCatalogResource]=useState('packaging');
-  // Whether the server said rows remain past the ones held here. The catalog table showed the first
+  // The cursor of the next page, or null when the server returned none. The catalog table showed the first
   // hundred rows of a resource and stated nothing, while the summary tile directly above it showed the
   // real total — so a tenant with 480 packaging records read "Packaging 480" over a table of 100 with
   // no explanation of the difference and no way to reach the rest.
-  const [catalogMore,setCatalogMore]=useState(false);
+  const [catalogCursor,setCatalogCursor]=useState(null);
   const [requirements,setRequirements]=useState(null);
-  // Whether the server said requirements remain past the ones in the selector. Both evidence collections
+  // The cursor of the next page of requirements for the selector. Both evidence collections
   // returned every row with no LIMIT until 2026-08-01, so a tenant with ten thousand evidence files
   // rendered ten thousand table rows and the requirement dropdown was filled the same way.
-  const [requirementsMore,setRequirementsMore]=useState(false);
+  const [requirementsCursor,setRequirementsCursor]=useState(null);
   const [requirementId,setRequirementId]=useState('');
   const [file,setFile]=useState(null);
   const [evidence,setEvidence]=useState(null);
-  const [evidenceMore,setEvidenceMore]=useState(false);
+  const [evidenceCursor,setEvidenceCursor]=useState(null);
   const [assessment,setAssessment]=useState(null);
   const [rules,setRules]=useState(null);
   // The count shown in the permanent notice on the assessment and dossier screens (1.1.1). `undefined` means
@@ -170,20 +182,28 @@ export function CommunityWorkbench({initialLocale}){
   const [rulesSummary,setRulesSummary]=useState(undefined);
   const [ruleCollisions,setRuleCollisions]=useState([]);
   const [rulePackages,setRulePackages]=useState(null);
+  const [impactFor,setImpactFor]=useState(null);
   const [rulePackagePayload,setRulePackagePayload]=useState('');
   const [rulePackageFile,setRulePackageFile]=useState(null);
   // Rules as the API reports them, for the article shown beside a result; and the register a result link asks for.
   const [ruleItems,setRuleItems]=useState([]);
   const [registerFocus,setRegisterFocus]=useState(null);
   const [gaps,setGaps]=useState(null);
-  // `/v1/gaps` has reported `hasMore` since pagination was added to it; this screen discarded it.
-  const [gapsMore,setGapsMore]=useState(false);
+  // `/v2/gaps` answers a cursor when more rows exist; the screen keeps it and offers more.
+  const [gapsCursor,setGapsCursor]=useState(null);
+  // The filter of the gaps table. `gapDraft` is what the person typed; `gapFilter` is what the table was last loaded with, so
+  // "load more" continues the same query and not the one being typed.
+  const [gapDraft,setGapDraft]=useState({...EMPTY_SUBJECT_FILTER,ruleId:'',status:'',sort:''});
+  const [gapFilter,setGapFilter]=useState({...EMPTY_SUBJECT_FILTER,ruleId:'',status:'',sort:''});
+  const [gapIgnored,setGapIgnored]=useState([]);
   const [ownerId,setOwnerId]=useState('');
   const [ownerEdited,setOwnerEdited]=useState(false);
   const [remediationNotes,setRemediationNotes]=useState('');
   const [recycledContent,setRecycledContent]=useState('');
   const [scanJobs,setScanJobs]=useState(null);
   const [snapshot,setSnapshot]=useState(null);
+  // Fingerprints of the snapshot and of the checksum manifest of its dossier; shown at the archive download (ManifestAnchor).
+  const [anchor,setAnchor]=useState(null);
   const [artifacts,setArtifacts]=useState(null);
   const [identity,setIdentity]=useState(null);
   const [signInState,setSignInState]=useState('idle');
@@ -201,7 +221,7 @@ export function CommunityWorkbench({initialLocale}){
     // The body is read on every path, including the 404 that a deployment without demonstration
     // sign-in returns. An unread body leaves the request open in the browser until the connection is
     // torn down, which holds a connection open for nothing and never settles the network.
-    fetch('/v1/demo/accounts').then(async(response)=>{
+    fetch('/v2/demo/accounts').then(async(response)=>{
       const text=await response.text();
       if(!response.ok)return null;
       try{return JSON.parse(text);}catch{return null;}
@@ -212,62 +232,101 @@ export function CommunityWorkbench({initialLocale}){
   useEffect(()=>{
     if(!identity){setRulesSummary(undefined);return undefined;}
     let active=true;
-    fetchOrNetworkError('/v1/rules',{headers}).then(parseResponse).then((result)=>{if(active)setRulesSummary(summarizeRules(result.items));}).catch(()=>{if(active)setRulesSummary(null);});
+    fetchOrNetworkError('/v2/rules',{headers}).then(parseResponse).then((result)=>{if(active)setRulesSummary(summarizeRules(result.items));}).catch(()=>{if(active)setRulesSummary(null);});
     return()=>{active=false;};
   },[identity,headers,assessment]);
+  // An action may read the view again inside itself (`await loadGaps()`), and that read is an `act` of its own. Such a nested read does not speak for itself:
+  // when it fails the action was still saved, and the outer `act` reports "saved, but the view is out of date" (kind `stale`) with a button to read again and one
+  // automatic second attempt after the Retry-After the server asked for. Without this the nested failure was overwritten by the success of the outer action.
+  const actDepth=useRef(0);
+  const failedReads=useRef([]);
+  const [stale,setStale]=useState(null);
   const act=async(label,operation)=>{
+    const nested=actDepth.current>0;
+    actDepth.current+=1;
     setBusy(true);
-    try{const result=await operation();setActivity({kind:'done',label,result});return result;}
+    if(!nested)failedReads.current=[];
+    try{
+      const result=await operation();
+      if(!nested){
+        const settled=settleAction({actionFailed:false,failedReads:failedReads.current});
+        if(settled.kind==='stale'){
+          const reads=failedReads.current;failedReads.current=[];
+          setActivity({kind:'stale',label,result});
+          setStale({label,reads,delayMs:settled.retryInMs,auto:true});
+        }else{setStale(null);setActivity({kind:'done',label,result});}
+      }
+      return result;
+    }
     catch(error){
       // A credential that stops working mid-session must return the user to the sign-in state
       // rather than leaving an authenticated-looking workbench that silently fails.
       if(error.status===401){setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}
+      if(nested&&error.status!==401){failedReads.current.push({label,operation,retryAfter:error.retryAfter});return null;}
       setActivity({kind:'error',label,message:describeError(locale,{code:error.code,status:error.status}),correlationId:error.correlationId,result:error.body||{error:{code:'CLIENT_ERROR',message:error.message}}});
       return null;
     }
-    finally{setBusy(false);}
+    finally{actDepth.current-=1;if(actDepth.current===0)setBusy(false);}
   };
-  const rawFetch=(path,options={})=>fetchOrNetworkError(path,{...options,headers:{...headers,...options.headers}});
-  const api=(path,options={})=>fetchOrNetworkError(path,{...options,headers:{...headers,...options.headers}}).then(parseResponse);
-  const ensureRules=()=>{api('/v1/rules').then((result)=>setRuleItems(result.items||[])).catch(()=>{});};
+  // The reads that failed behind a saved action, run again: by the button, or once by itself.
+  const refreshStale=async()=>{
+    const held=stale;
+    if(!held)return;
+    setStale(null);
+    for(const read of held.reads)await act(read.label,read.operation);
+  };
+  useEffect(()=>{
+    if(!stale?.auto)return undefined;
+    const timer=setTimeout(()=>{setStale((current)=>current&&{...current,auto:false});refreshRef.current();},stale.delayMs);
+    return()=>clearTimeout(timer);
+  },[stale]);
+  const refreshRef=useRef(()=>{});
+  refreshRef.current=refreshStale;
+  // Stable between renders: the panels load their data in effects that depend on `api`, and a function made anew on every render made each of them
+  // read again on every state change of the workbench (a button press toggles `busy`, which rendered the whole screen and fired every read once more). That
+  // storm used up the read limit of the tenant, and the next answer was 429.
+  const rawFetch=useCallback((path,options={})=>fetchOrNetworkError(path,{...options,headers:{...headers,...options.headers}}),[headers]);
+  const api=useCallback((path,options={})=>rawFetch(path,options).then(parseResponse),[rawFetch]);
+  const ensureRules=()=>{api('/v2/rules').then((result)=>setRuleItems(result.items||[])).catch(()=>{});};
   const openRegister=(registerId,packagingId)=>{setRegisterFocus({registerId,packagingId,nonce:Date.now()});};
   const goStep=(id)=>{document.getElementById(id)?.scrollIntoView?.({block:'start'});};
   const [exchangeFocus,setExchangeFocus]=useState(null);
   const openExchange=(tab)=>{setExchangeFocus({tab,nonce:Date.now()});goStep('exchange');};
   const ruleLookup=useMemo(()=>ruleIndex(ruleItems),[ruleItems]);
-  const loadCatalog=()=>act(t('loadCatalog'),async()=>{const result=await api('/v1/catalog/summary');setCatalog(result);return result;});
-  const loadCatalogResource=(resource)=>act(t(resource),async()=>{const result=await api(pagePath(`/v1/catalog/${resource}`));setCatalogResource(resource);setCatalogItems(result.items);setCatalogMore(Boolean(result.hasMore));return result;});
-  // The offset is the number of rows already held, so pressing this repeatedly walks to the end of the
+  const loadCatalog=()=>act(t('loadCatalog'),async()=>{const result=await api('/v2/catalog/summary');setCatalog(result);return result;});
+  const loadCatalogResource=(resource)=>act(t(resource),async()=>{const result=await api(pagePath(`/v2/catalog/${resource}`));setCatalogResource(resource);setCatalogItems(result.items);setCatalogCursor(nextCursorOf(result));return result;});
+  // The cursor is the one the previous page returned, so pressing this repeatedly walks to the end of the
   // resource rather than re-reading the same page.
-  const loadMoreCatalog=()=>act(t('loadMore'),async()=>{const result=await api(pagePath(`/v1/catalog/${catalogResource}`,{offset:(catalogItems||[]).length}));setCatalogItems((rows)=>appendPage(rows,result.items));setCatalogMore(Boolean(result.hasMore));return result;});
+  const loadMoreCatalog=()=>act(t('loadMore'),async()=>{const result=await api(pagePath(`/v2/catalog/${catalogResource}`,{cursor:catalogCursor}));setCatalogItems((rows)=>appendPage(rows,result.items));setCatalogCursor(nextCursorOf(result));return result;});
   // The selector asks for the largest page the API serves rather than the table page size — see
   // SELECT_PAGE_SIZE in paging.js for why a chooser must not truncate on the same terms a table may.
-  const loadRequirements=()=>act(t('loadRequirements'),async()=>{const result=await api(pagePath('/v1/evidence-requirements',{limit:SELECT_PAGE_SIZE}));setRequirements(result.items);setRequirementsMore(Boolean(result.hasMore));setRequirementId((value)=>value || result.items[0]?.id || '');return result;});
-  const loadMoreRequirements=()=>act(t('loadMoreRequirements'),async()=>{const result=await api(pagePath('/v1/evidence-requirements',{limit:SELECT_PAGE_SIZE,offset:(requirements||[]).length}));setRequirements((rows)=>appendPage(rows,result.items));setRequirementsMore(Boolean(result.hasMore));return result;});
+  const loadRequirements=()=>act(t('loadRequirements'),async()=>{const result=await api(pagePath('/v2/evidence-requirements',{limit:SELECT_PAGE_SIZE}));setRequirements(result.items);setRequirementsCursor(nextCursorOf(result));setRequirementId((value)=>value || result.items[0]?.id || '');return result;});
+  const loadMoreRequirements=()=>act(t('loadMoreRequirements'),async()=>{const result=await api(pagePath('/v2/evidence-requirements',{limit:SELECT_PAGE_SIZE,cursor:requirementsCursor}));setRequirements((rows)=>appendPage(rows,result.items));setRequirementsCursor(nextCursorOf(result));return result;});
   const loadEvidence=()=>act(t('refreshEvidence'),async()=>{
-    const result=await api(pagePath('/v1/evidence'));
+    const result=await api(pagePath('/v2/evidence'));
     setEvidence(withCurrency(result.items));
-    setEvidenceMore(Boolean(result.hasMore));
+    setEvidenceCursor(nextCursorOf(result));
     return result;
   });
-  // The offset is the number of rows already held, so pressing this repeatedly walks to the end of the
+  // The cursor is the one the previous page returned, so pressing this repeatedly walks to the end of the
   // collection rather than re-reading the same page. Currency is re-derived over the accumulated rows,
   // not over the page just fetched: a page can carry the newer version of a row that is already on
   // screen, and marking that row current for ever would be the same defect the badge exists to prevent.
   const loadMoreEvidence=()=>act(t('loadMore'),async()=>{
-    const result=await api(pagePath('/v1/evidence',{offset:(evidence||[]).length}));
+    const result=await api(pagePath('/v2/evidence',{cursor:evidenceCursor}));
     setEvidence((rows)=>withCurrency(appendPage(rows,result.items)));
-    setEvidenceMore(Boolean(result.hasMore));
+    setEvidenceCursor(nextCursorOf(result));
     return result;
   });
-  const loadGaps=()=>act(t('loadGaps'),async()=>{ensureRules();const result=await api(pagePath('/v1/gaps'));setGaps(result.items);setGapsMore(Boolean(result.hasMore));return result;});
-  const loadMoreGaps=()=>act(t('loadMore'),async()=>{const result=await api(pagePath('/v1/gaps',{offset:(gaps||[]).length}));setGaps((rows)=>appendPage(rows,result.items));setGapsMore(Boolean(result.hasMore));return result;});
+  const gapsPath=(filter)=>{const {query,ignored}=subjectQuery(filter);setGapIgnored(ignored);return withQuery('/v2/gaps',{...query,ruleId:filter.ruleId,status:filter.status,sort:filter.sort==='newest'?'newest':''});};
+  const loadGaps=()=>act(t('loadGaps'),async()=>{ensureRules();setGapFilter(gapDraft);const result=await api(pagePath(gapsPath(gapDraft)));setGaps(result.items);setGapsCursor(nextCursorOf(result));return result;});
+  const loadMoreGaps=()=>act(t('loadMore'),async()=>{const result=await api(pagePath(gapsPath(gapFilter),{cursor:gapsCursor}));setGaps((rows)=>appendPage(rows,result.items));setGapsCursor(nextCursorOf(result));return result;});
   const loadScanJobs=()=>act(t('loadScanJobs'),async()=>{
-    const result=await api('/v1/scan-jobs');
+    const result=await api('/v2/scan-jobs');
     setScanJobs(result.items.map((job)=>({id:job.jobId,evidence_id:job.evidenceId,status:job.status,attempts:job.attempts,last_error_code:job.lastErrorCode,requiresAttention:job.requiresAttention})));
     return result;
   });
-  const requeue=(job)=>act(t('requeue'),async()=>{const result=await api(`/v1/scan-jobs/${job.id}/requeue`,{method:'POST'});await loadScanJobs();return result;});
+  const requeue=(job)=>act(t('requeue'),async()=>{const result=await api(`/v2/scan-jobs/${job.id}/requeue`,{method:'POST'});await loadScanJobs();return result;});
   // A file chosen from the Downloads page fills the payload box, so a visitor never has to open it elsewhere and copy it. The format
   // follows the extension and the idempotency key follows the file, so two different files are never mistaken for one.
   const [importFileState,setImportFileState]=useState(null);
@@ -276,13 +335,25 @@ export function CommunityWorkbench({initialLocale}){
     try{const text=await file.text();if(text.trim()===''){setImportFileState({error:'exImportFileEmpty'});return;}
       setPayload(text);setImportType(/\.csv$/iu.test(file.name)?'text/csv':'application/json');setImportKey(`${file.name.replace(/\.[^.]*$/u,'').replace(/[^A-Za-z0-9._-]/gu,'-')}-${file.size}`);
       setImportFileState({name:file.name,bytes:file.size});}catch{setImportFileState({error:'exImportFileUnreadable'});}};
-  const submitImport=()=>act(t('runImport'),()=>api('/v1/imports',{method:'POST',headers:{'content-type':importType,'idempotency-key':importKey},body:payload}));
-  const submitEvidence=()=>act(t('upload'),async()=>{const requirement=(requirements||[]).find((item)=>item.id===requirementId);const form=new FormData();form.set('requirementId',requirement.id);form.set('supplierId',requirement.supplier_id);form.set('evidenceType',requirement.evidence_type);form.set('file',file);const result=await api('/v1/evidence',{method:'POST',body:form});await loadEvidence();return result;});
-  const review=(id,decision)=>act(t(decision==='accepted'?'accept':'reject'),async()=>{const result=await api(`/v1/evidence/${id}/review`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision})});await loadEvidence();return result;});
+  // A refused import (422) names its run in `Location`: the rows and the reasons are there, not in the refusal. The activity panel shows both.
+  const submitImport=()=>act(t('runImport'),async()=>{
+    const response=await rawFetch(importRequest('master-data','apply'),{method:'POST',headers:{'content-type':importType,'idempotency-key':importKey},body:payload});
+    const location=response.headers.get('location');
+    try{return await parseResponse(response);}
+    catch(error){
+      if(error.status===422&&location){
+        const run=await rawFetch(location).then(parseResponse).catch(()=>null);
+        if(run)error.body={...(error.body||{}),run};
+      }
+      throw error;
+    }
+  });
+  const submitEvidence=()=>act(t('upload'),async()=>{const requirement=(requirements||[]).find((item)=>item.id===requirementId);const form=new FormData();form.set('requirementId',requirement.id);form.set('supplierId',requirement.supplier_id);form.set('evidenceType',requirement.evidence_type);form.set('file',file);const result=await api('/v2/evidence',{method:'POST',body:form});await loadEvidence();return result;});
+  const review=(id,decision)=>act(t(decision==='accepted'?'accept':'reject'),async()=>{const result=await api(`/v2/evidence/${id}/review`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision})});await loadEvidence();return result;});
   // A reviewer who cannot read the document is not reviewing it. The endpoint existed and was
   // documented; nothing in the browser called it, so accept and reject were pressed sight-unseen.
   const downloadEvidence=(row)=>act(`${t('viewEvidence')} · ${row.normalized_filename||row.evidence_type}`,async()=>{
-    const response=await fetchOrNetworkError(`/v1/evidence/${row.id}/download`,{headers});
+    const response=await fetchOrNetworkError(`/v2/evidence/${row.id}/download`,{headers});
     if(!response.ok)await parseResponse(response);
     const blob=await response.blob();
     const link=document.createElement('a');
@@ -292,16 +363,17 @@ export function CommunityWorkbench({initialLocale}){
     URL.revokeObjectURL(link.href);
     return {downloaded:row.normalized_filename,bytes:row.size_bytes,sha256:row.sha256};
   });
-  const runAssessment=()=>act(t('runAssessment'),async()=>{const result=await api('/v1/assessments/run',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});setAssessment(result);return result;});
+
   // The rule rows are reshaped to the column names this table already has labels for, and `in_force` is
   // rendered through the enum labels so a Polish screen does not read "true".
   const loadRules=()=>act(t('loadRules'),async()=>{
-    const result=await api('/v1/rules');
+    const result=await api('/v2/rules');
     setRules(result.items.map((rule)=>({
       id:`${rule.ruleId}@${rule.version}`,
       rule_id:rule.ruleId,
       version:rule.version,
       status:rule.lifecycleStatus,
+      subject_kind:t(`subjectKind_${rule.subjectKind}`),
       in_force:rule.inForce?'yes':'no',
       legal_basis:rule.legalBasis?.article??null,
       package_id:rule.packageId,
@@ -310,11 +382,12 @@ export function CommunityWorkbench({initialLocale}){
     return result;
   });
   const loadRulePackages=()=>act(t('loadRulePackages'),async()=>{
-    const result=await api('/v1/rule-packages');
+    const result=await api('/v2/rule-packages');
     setRulePackages(result.items.map((item)=>({
       id:`${item.packageId}@${item.packageVersion}`,
       package_id:item.packageId,
       version:item.packageVersion,
+      schema_version:item.schemaVersion,
       issuer:item.issuer,
       signature_state:item.signatureState,
       supported_until:item.state,
@@ -329,9 +402,10 @@ export function CommunityWorkbench({initialLocale}){
     if(read.ok){setRulePackagePayload(read.text);setRulePackageFile({name:chosen.name,bytes:read.bytes});}
     else setRulePackageFile({error:read.reason==='too-large'?'rulePackFileTooLarge':'rulePackFileFailed'});
   };
-  const submitRulePackage=()=>act(t('loadRulePackage'),async()=>{const result=await api('/v1/rule-packages',{method:'POST',headers:{'content-type':'application/json'},body:rulePackagePayload});await loadRules();await loadRulePackages();return result;});
-  const withdrawRule=(row)=>act(t('withdrawRule'),async()=>{const result=await api(`/v1/rules/${encodeURIComponent(row.rule_id)}/versions/${encodeURIComponent(row.version)}/withdraw`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});await loadRules();return result;});
-  const assign=(gap)=>act(t('assign'),async()=>{const result=await api(`/v1/gaps/${gap.id}/assign`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ownerId})});await loadGaps();return result;});
+  const [rulePackageWarnings,setRulePackageWarnings]=useState([]);
+  const submitRulePackage=()=>act(t('loadRulePackage'),async()=>{setRulePackageWarnings([]);const result=await api('/v2/rule-packages',{method:'POST',headers:{'content-type':'application/json'},body:rulePackagePayload});setRulePackageWarnings(Array.isArray(result.warnings)?result.warnings:[]);await loadRules();await loadRulePackages();return result;});
+  const withdrawRule=(row)=>act(t('withdrawRule'),async()=>{const result=await api(`/v2/rules/${encodeURIComponent(row.rule_id)}/versions/${encodeURIComponent(row.version)}/withdraw`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});await loadRules();return result;});
+  const assign=(gap)=>act(t('assign'),async()=>{const result=await api(`/v2/gaps/${gap.id}/assign`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ownerId})});await loadGaps();return result;});
   // Both values are the operator's, and neither is invented here any more. This posted a fixed
   // `recycledContentPct: 40` and the literal note "Synthetic browser remediation": on a real
   // deployment that overwrote the operator's own recycled-content figure and wrote an English
@@ -339,28 +413,30 @@ export function CommunityWorkbench({initialLocale}){
   // recycled-content field sends no packaging patch at all, so recording a remediation no longer
   // implies changing the packaging record.
   const remediate=(gap)=>act(t('remediate'),async()=>{
-    const packagingPatch=recycledContent===''||!acceptsRecycledPatch(gap.rule_id)?{}:{recycledContentPct:Number(recycledContent)};
-    const result=await api(`/v1/gaps/${gap.id}/remediate`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:remediationNotes,packagingPatch})});
+    const packagingPatch=recycledContent===''||!acceptsRecycledPatch(gap.ruleId)?{}:{recycledContentPct:Number(recycledContent)};
+    const result=await api(`/v2/gaps/${gap.id}/remediate`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:remediationNotes,packagingPatch})});
     await loadGaps();
     return result;
   });
-  const reassess=(gap)=>act(t('reassess'),async()=>{const result=await api(`/v1/gaps/${gap.id}/reassess`,{method:'POST'});await loadGaps();return result;});
-  const freeze=()=>act(t('freeze'),async()=>{const result=await api('/v1/review-snapshots',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({locale})});setSnapshot(result);return result;});
+  // Reassessing a gap starts a run (202); the table is read again when the run is seen on the assessment panel, so the answer here is the run itself.
+  const reassess=(gap)=>act(t('reassess'),async()=>{const result=await api(`/v2/gaps/${gap.id}/reassess`,{method:'POST'});await loadGaps();return result;});
+
   // An auditor who signs in after the dossier was produced needs a route to it. Without this the
   // artifacts existed only in the memory of the session that generated them.
   const loadDossiers=()=>act(t('loadDossiers'),async()=>{
-    const result=await api('/v1/review-snapshots');
+    const result=await api('/v2/review-snapshots');
     const latest=result.items[0];
     setSnapshot(latest?{id:latest.id,frozenAt:latest.frozenAt}:null);
+    setAnchor(latest?.manifestSha256?{snapshotSha256:latest.snapshotSha256||null,manifestSha256:latest.manifestSha256}:null);
     setArtifacts(latest?.artifacts||[]);
     return result;
   });
-  const generate=()=>act(t('generate'),async()=>{const result=await api(`/v1/review-snapshots/${snapshot.id}/dossier`,{method:'POST'});setArtifacts(result.artifacts);return result;});
+  const generate=()=>act(t('generate'),async()=>{const result=await api(`/v2/review-snapshots/${snapshot.id}/dossier`,{method:'POST'});setArtifacts(result.artifacts);setAnchor(result.manifestSha256?{snapshotSha256:result.snapshotSha256||null,manifestSha256:result.manifestSha256}:null);return result;});
   // Routed through act() like every other operation. Previously this threw into an unhandled
   // promise, so a refused download produced no visible result at all — the user saw the artifact
   // listed with its size and clicking simply did nothing.
   const download=(artifact)=>act(`${t('download')} · ${artifactLabel(t,artifact.artifactType)}`,async()=>{
-    const response=await fetchOrNetworkError(`/v1/dossiers/${artifact.id}/download`,{headers});
+    const response=await fetchOrNetworkError(`/v2/dossiers/${artifact.id}/download`,{headers});
     if(!response.ok)await parseResponse(response);
     const blob=await response.blob();
     const link=document.createElement('a');
@@ -372,7 +448,7 @@ export function CommunityWorkbench({initialLocale}){
   });
   // The working report: incomplete by name, never a dossier. Routed through act() like every other download, so a refusal is shown.
   const downloadWorkingReport=(format,filters={})=>act(t('wrTitle'),async()=>{
-    const response=await fetchOrNetworkError('/v1/working-reports',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(workingReportRequest({format,locale,packagingId:filters?.packagingId,ruleId:filters?.ruleId}))});
+    const response=await fetchOrNetworkError(workingReportPath(format),{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(workingReportRequest({locale,packagingId:filters?.packagingId,ruleId:filters?.ruleId,subjectKind:filters?.subjectKind,country:filters?.country}))});
     if(!response.ok)await parseResponse(response);
     const blob=await response.blob();
     const link=document.createElement('a');
@@ -388,11 +464,11 @@ export function CommunityWorkbench({initialLocale}){
   // events were verified and which period they cover. The payload stays available behind the
   // technical-details disclosure, as with every other operation.
   const verifyAudit=()=>act(t('verifyAudit'),async()=>{
-    const result=await api('/v1/audit/verify');
+    const result=await api('/v2/audit/verify');
     setAuditResult(result);
     return result;
   });
-  // `/v1/session` returns `actorId`, and it always did. Nothing in the interface ever showed it, so
+  // `/v2/session` returns `actorId`, and it always did. Nothing in the interface ever showed it, so
   // step 05 asked the user for an identity UUID that could only be obtained by reading the bootstrap
   // identities file on the server. It is the sensible default owner in any case: the person resolving
   // a gap they just found is usually the person looking at it.
@@ -403,7 +479,7 @@ export function CommunityWorkbench({initialLocale}){
     if(!token)return;
     setSignInState('verifying');setSignInError(null);
     try{
-      const result=await api('/v1/session');
+      const result=await api('/v2/session');
       adoptIdentity(result);
     }catch(error){
       setIdentity(null);setSignInState('error');
@@ -416,10 +492,10 @@ export function CommunityWorkbench({initialLocale}){
     if(!email||!password)return;
     setSignInState('verifying');setSignInError(null);
     try{
-      const response=await fetchOrNetworkError('/v1/login',{method:'POST',headers:{'content-type':'application/json','accept-language':locale},body:JSON.stringify({email,password})});
+      const response=await fetchOrNetworkError('/v2/login',{method:'POST',headers:{'content-type':'application/json','accept-language':locale},body:JSON.stringify({email,password})});
       const session=await parseResponse(response);
       setToken(session.token);
-      const result=await fetchOrNetworkError('/v1/session',{headers:{authorization:`Bearer ${session.token}`,'accept-language':locale}}).then(parseResponse);
+      const result=await fetchOrNetworkError('/v2/session',{headers:{authorization:`Bearer ${session.token}`,'accept-language':locale}}).then(parseResponse);
       adoptIdentity(result);setPassword('');
     }catch(error){
       setIdentity(null);setSignInState('error');
@@ -429,7 +505,7 @@ export function CommunityWorkbench({initialLocale}){
   const resetEnvironment=()=>{
     if(!globalThis.confirm(t('resetConfirm')))return null;
     return act(t('resetAction'),async()=>{
-      const result=await api('/v1/demo/reset',{method:'POST'});
+      const result=await api('/v2/demo/reset',{method:'POST'});
       clearWorkspace();setAuditResult(null);
       return result;
     });
@@ -440,15 +516,15 @@ export function CommunityWorkbench({initialLocale}){
   // on screen — including after a back navigation, since none of it was ever persisted.
   const clearWorkspace=()=>{
     setCatalog(null);setCatalogItems(null);setRequirements(null);setRequirementId('');setEvidence(null);
-    setAssessment(null);setGaps(null);setOwnerId('');setSnapshot(null);setArtifacts(null);setPayload('');setFile(null);
+    setAssessment(null);setGaps(null);setOwnerId('');setSnapshot(null);setArtifacts(null);setAnchor(null);setPayload('');setFile(null);
     setRemediationNotes('');setRecycledContent('');setRuleItems([]);setRegisterFocus(null);setRulePackageFile(null);setScanJobs(null);setOwnerEdited(false);
-    setCatalogMore(false);setGapsMore(false);setRequirementsMore(false);setEvidenceMore(false);
+    setCatalogCursor(null);setGapsCursor(null);setRequirementsCursor(null);setEvidenceCursor(null);
   };
   const signOut=async()=>{
     if(token){
       // A failure here must not strand the user in a signed-in interface holding a credential they
       // asked to discard, so the local state is cleared either way and the outcome is reported.
-      try{await fetch('/v1/logout',{method:'POST',headers});}catch{/* reported by state reset below */}
+      try{await fetch('/v2/logout',{method:'POST',headers});}catch{/* reported by state reset below */}
     }
     setToken('');setIdentity(null);setSignInState('idle');setSignInError(null);setActivity(null);
     setEmail('');setPassword('');setAuditResult(null);clearWorkspace();
@@ -461,7 +537,7 @@ export function CommunityWorkbench({initialLocale}){
   // defects reached users: the interface offered actions the role could never perform.
   const can=(permission)=>Boolean(identity?.permissions?.includes(permission));
   // The read routes accept either grant. `read-own` is the supplier's narrowed form of `read`, so a
-  // supplier user may list their own requirements, evidence and gaps — but `/v1/catalog/*` requires
+  // supplier user may list their own requirements, evidence and gaps — but `/v2/catalog/*` requires
   // `read` outright and answers a supplier user with 404, which is why the catalog button is gated
   // separately below rather than on `ready` alone.
   const canRead=can('read')||can('read-own');
@@ -472,7 +548,7 @@ export function CommunityWorkbench({initialLocale}){
   // workbench role would be missing; a supplier user holds `read-own` and never reaches this.
   const needsRead=canRead?null:permissionLabel(locale,'read');
   // The recycled-content figure is a remediation input only for gaps of rules that read the stored figure.
-  const recycledApplies=(gaps||[]).some((gap)=>acceptsRecycledPatch(gap.rule_id));
+  const recycledApplies=(gaps||[]).some((gap)=>acceptsRecycledPatch(gap.ruleId));
   // Every workflow control carries the same two conditions, so they are supplied once here rather than
   // repeated twenty-three times — which is how twenty-two of them came to have no explanation at all.
   const lock=(options={})=>lockOf({signedOut:!ready,busy,...options});
@@ -561,10 +637,10 @@ export function CommunityWorkbench({initialLocale}){
               routes that a mapped deployment redirects away from. They are offered here because here
               is where the reader is looking at an empty box and a disabled button. */}
           <SampleDownloads locale={locale} variant="inline"/></section>
-        {/* `read`, not `ready`. A supplier user holds `read-own`, which `/v1/catalog/summary` does not
+        {/* `read`, not `ready`. A supplier user holds `read-own`, which `/v2/catalog/summary` does not
             accept, so this button was offered to a role that could only ever receive 404 from it. */}
-        <section id="catalog"><SectionHead number="02" title={t('catalogTitle')} help={t('catalogHelp')}/><Locked t={t} id="load-catalog" lock={lock({permission:needs('read')})} onClick={loadCatalog}>{t('loadCatalog')}</Locked>{catalog&&<><div className="catalog-counts">{['packaging','materials','components','boms','suppliers'].map((key)=><button className="quiet" key={key} onClick={()=>loadCatalogResource(key)}><small>{t(key)}</small><strong>{catalog[key]}</strong></button>)}</div><DataTable t={t} locale={locale} name="catalog" empty={t('emptyCatalog')} columns={catalogColumns[catalogResource]} rows={catalogItems} actions={()=>null}/><TableFooter t={t} locale={locale} name="catalog" shown={catalogItems?.length} total={catalog[catalogResource]} hasMore={catalogMore} busy={busy} onMore={loadMoreCatalog}/></>}</section>
-        <section id="evidence"><SectionHead number="03" title={t('evidenceTitle')} help={t('evidenceHelp')}/><div className="actions"><Locked t={t} id="load-requirements" lock={lock({permission:needsRead})} onClick={loadRequirements}>{t('loadRequirements')}</Locked><Locked t={t} id="refresh-evidence" className="quiet" lock={lock({permission:needsRead})} onClick={loadEvidence}>{t('refreshEvidence')}</Locked></div><div className="form-grid"><label>{t('requirement')}<select data-testid="requirement" value={requirementId} onChange={(event)=>setRequirementId(event.target.value)}>{(requirements||[]).map((item)=><option key={item.id} value={item.id}>{item.packaging_id} · {item.supplier_id}</option>)}</select></label><label>{t('file')}<input data-testid="evidence-file" type="file" onChange={(event)=>setFile(event.target.files[0])}/></label></div>{requirements&&!requirements.length&&<p className="table-empty" data-testid="requirements-empty" role="status">{t('emptyRequirements')}</p>}<RequirementsFooter t={t} hasMore={requirementsMore} busy={busy} onMore={loadMoreRequirements}/><Locked t={t} id="upload-evidence" lock={lock({permission:needs('evidence:upload'),precondition:!requirementId?'lockNeedsRequirement':!file&&'lockNeedsFile'})} onClick={submitEvidence}>{t('upload')}</Locked>
+        <section id="catalog"><SectionHead number="02" title={t('catalogTitle')} help={t('catalogHelp')}/><Locked t={t} id="load-catalog" lock={lock({permission:needs('read')})} onClick={loadCatalog}>{t('loadCatalog')}</Locked>{catalog&&<><div className="catalog-counts">{['packaging','materials','components','boms','suppliers'].map((key)=><button className="quiet" key={key} onClick={()=>loadCatalogResource(key)}><small>{t(key)}</small><strong>{catalog[key]}</strong></button>)}</div><DataTable t={t} locale={locale} name="catalog" empty={t('emptyCatalog')} columns={catalogColumns[catalogResource]} rows={catalogItems} actions={()=>null} extra={catalogResource==='packaging'?[{key:'markets',header:t('catalogMarkets'),render:(row)=><span data-testid={`catalog-markets-${row.id}`}>{Array.isArray(row.markets)&&row.markets.length>0?<>{row.markets.map((market)=><code key={market.countryCode}>{market.countryCode}</code>)}{row.marketsTotal>row.markets.length?<small> +{row.marketsTotal-row.markets.length}</small>:null}</>:'—'}</span>}]:[]}/>{catalogResource==='packaging'&&catalogItems&&catalogItems.length>0&&<p className="field-help" data-testid="catalog-legacy-note" role="note">{t('catalogLegacyNote')}</p>}<TableFooter t={t} locale={locale} name="catalog" shown={catalogItems?.length} total={catalog[catalogResource]} hasMore={Boolean(catalogCursor)} busy={busy} onMore={loadMoreCatalog}/></>}</section>
+        <section id="evidence"><SectionHead number="03" title={t('evidenceTitle')} help={t('evidenceHelp')}/><div className="actions"><Locked t={t} id="load-requirements" lock={lock({permission:needsRead})} onClick={loadRequirements}>{t('loadRequirements')}</Locked><Locked t={t} id="refresh-evidence" className="quiet" lock={lock({permission:needsRead})} onClick={loadEvidence}>{t('refreshEvidence')}</Locked></div><div className="form-grid"><label>{t('requirement')}<select data-testid="requirement" value={requirementId} onChange={(event)=>setRequirementId(event.target.value)}>{(requirements||[]).map((item)=><option key={item.id} value={item.id}>{item.packaging_id} · {item.supplier_id}</option>)}</select></label><label>{t('file')}<input data-testid="evidence-file" type="file" onChange={(event)=>setFile(event.target.files[0])}/></label></div>{requirements&&!requirements.length&&<p className="table-empty" data-testid="requirements-empty" role="status">{t('emptyRequirements')}</p>}<RequirementsFooter t={t} hasMore={Boolean(requirementsCursor)} busy={busy} onMore={loadMoreRequirements}/><Locked t={t} id="upload-evidence" lock={lock({permission:needs('evidence:upload'),precondition:!requirementId?'lockNeedsRequirement':!file&&'lockNeedsFile'})} onClick={submitEvidence}>{t('upload')}</Locked>
           {/* An action the role cannot perform is absent, not disabled — and accepting a document
               whose scan is not clean is refused by the server with 409, so it is not offered either.
               Rejecting one is legitimate and stays available. */}
@@ -575,25 +651,29 @@ export function CommunityWorkbench({initialLocale}){
               <Locked t={t} id={`reject-${row.id}`} className="quiet" lock={lockOf({busy})} onClick={()=>review(row.id,'rejected')}>{t('reject')}</Locked>
             </>}
           </>}/>
-          {/* No total: `/v1/evidence` reports `hasMore` and no count, so the line states what is shown
+          {/* No total: `/v2/evidence` returns a cursor and no count, so the line states what is shown
               rather than inventing a denominator — the same choice the gaps table already makes. */}
-          <TableFooter t={t} locale={locale} name="evidence" shown={evidence?.length} hasMore={evidenceMore} busy={busy} onMore={loadMoreEvidence}/></section>
+          <TableFooter t={t} locale={locale} name="evidence" shown={evidence?.length} hasMore={Boolean(evidenceCursor)} busy={busy} onMore={loadMoreEvidence}/></section>
         <section id="rules"><SectionHead number="" title={t('rulesTitle')} help={t('rulesHelp')}/>
           <div className="actions"><Locked t={t} id="load-rules" lock={lock({permission:needs('read')})} onClick={loadRules}>{t('loadRules')}</Locked><Locked t={t} id="load-rule-packages" className="quiet" lock={lock({permission:needs('read')})} onClick={loadRulePackages}>{t('loadRulePackages')}</Locked></div>
           {/* Reported rather than resolved in silence: selection is deterministic, but a deployment whose
               rules overlap should be told which version lost and why there was a choice at all. */}
           {ruleCollisions.length>0&&<p className="table-empty" data-testid="rules-collision" role="status">{t('rulesCollision')} {ruleCollisions.map((item)=>`${item.ruleId}: ${item.selectedVersion}`).join(', ')}</p>}
-          <DataTable t={t} locale={locale} name="rules" empty={t('emptyRules')} columns={['rule_id','version','status','in_force','legal_basis','package_id']} rows={rules} actions={(row)=><Locked t={t} id={`withdraw-${row.id}`} className="quiet" lock={lock({permission:needs('rules:manage'),precondition:row.status==='withdrawn'&&'lockNeedsPayload'})} onClick={()=>withdrawRule(row)}>{t('withdrawRule')}</Locked>}/>
-          <DataTable t={t} locale={locale} name="rule-packages" empty={t('emptyRulePackages')} columns={['package_id','version','issuer','signature_state','supported_until']} rows={rulePackages} actions={()=>null}/>
+          <DataTable t={t} locale={locale} name="rules" empty={t('emptyRules')} columns={['rule_id','version','status','in_force','subject_kind','legal_basis','package_id']} rows={rules} actions={(row)=><Locked t={t} id={`withdraw-${row.id}`} className="quiet" lock={lock({permission:needs('rules:manage'),precondition:row.status==='withdrawn'&&'lockNeedsPayload'})} onClick={()=>withdrawRule(row)}>{t('withdrawRule')}</Locked>}/>
+          <DataTable t={t} locale={locale} name="rule-packages" empty={t('emptyRulePackages')} columns={['package_id','version','schema_version','issuer','signature_state','supported_until']} rows={rulePackages} actions={(row)=><button type="button" className="quiet" data-testid={`rule-package-impact-${row.package_id}`} onClick={()=>setImpactFor({id:row.package_id,version:row.version})}>{t('impactShow')}</button>}/>
+          {impactFor&&<ImpactPanel key={`${impactFor.id}@${impactFor.version}`} locale={locale} api={api} packageId={impactFor.id} version={impactFor.version} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/>}
           <p className="rule-pack-draft" data-testid="rule-pack-draft" role="note">{t('rulePackDraft')}</p>
           <p><a data-testid="rule-pack-download" href={RULE_PACKAGE_DOWNLOAD.href} download={RULE_PACKAGE_DOWNLOAD.filename}>{t('rulePackDownload')}</a><br/><small className="field-help">{t('rulePackDownloadHelp')}</small></p>
+          <p><a data-testid="rule-pack-2-download" href={RULE_PACKAGE_2_DOWNLOAD.href} download={RULE_PACKAGE_2_DOWNLOAD.filename}>{t('rulePack2Download')}</a><br/><small className="field-help">{t('rulePack2DownloadHelp')}</small></p>
           <p><a data-testid="rule-pack-demo-download" href={DEMONSTRATION_PACKAGE_DOWNLOAD.href} download={DEMONSTRATION_PACKAGE_DOWNLOAD.filename}>{t('rulePackDemoDownload')}</a><br/><small className="field-help">{t('rulePackDemoDownloadHelp')}</small></p>
+          <p><a data-testid="rule-pack-guide-download" href={GUIDE_RULE_DOWNLOAD.href} download={GUIDE_RULE_DOWNLOAD.filename}>{t('rulePackGuideDownload')}</a><br/><small className="field-help">{t('rulePackGuideDownloadHelp')}</small></p>
           {(!ready||can('rules:manage'))&&<><div className="rule-file-picker"><label>{t('rulePackFile')}<input data-testid="rule-package-file" type="file" accept=".json,application/json" onChange={chooseRulePackageFile}/></label>
             {rulePackageFile&&<small className="field-help" role="status" data-testid="rule-package-file-state">{rulePackageFile.error?t(rulePackageFile.error):t('rulePackFileRead').replace('{name}',rulePackageFile.name).replace('{bytes}',String(rulePackageFile.bytes))}</small>}</div>
           <label>{t('rulePackagePayload')}<textarea data-testid="rule-package-payload" value={rulePackagePayload} onChange={(event)=>setRulePackagePayload(event.target.value)} rows="6"/></label>
-          <Locked t={t} id="load-rule-package" lock={lock({permission:needs('rules:manage'),precondition:!rulePackagePayload&&'lockNeedsPayload'})} onClick={submitRulePackage}>{t('loadRulePackage')}</Locked></>}
+          <Locked t={t} id="load-rule-package" lock={lock({permission:needs('rules:manage'),precondition:!rulePackagePayload&&'lockNeedsPayload'})} onClick={submitRulePackage}>{t('loadRulePackage')}</Locked>
+          {rulePackageWarnings.length>0&&<aside className="results-notice" role="status" data-testid="rule-package-warnings">{rulePackageWarnings.map((warning)=>warning.code==='RULE_PACKAGE_FORMAT_1_NEEDS_REMOVED_FIELDS'?<p key={warning.code} data-testid="rule-package-warning-needs-removed-fields">{fill(t('rulePackNeedsRemovedFields'),{count:warning.ruleCount})}</p>:warning.code==='RULE_PACKAGE_FORMAT_1_READ_AS_PACKAGING'?<p key={warning.code}>{t('rulePackFormat1Notice')}</p>:null)}</aside>}</>}
         </section>
-        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><Locked t={t} id="run-assessment" lock={lock({permission:needs('assessment:run')})} onClick={runAssessment}>{t('runAssessment')}</Locked>{assessment&&assessment.status==='NO_RULES_IN_FORCE'&&<p className="table-empty" data-testid="assessment-no-rules" role="status">{t('assessmentNoRules')}</p>}{assessment&&assessment.status!=='NO_RULES_IN_FORCE'&&<div className="verdicts">{Object.entries(assessment.outcomes).map(([key,value])=><span key={key} data-outcome={key}>{enumLabel(locale,key)}<strong>{value}</strong></span>)}</div>}
+        <section id="assessment"><SectionHead number="04" title={t('assessmentTitle')} help={t('assessmentHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><AssessmentRunPanel locale={locale} api={api} lock={lock({permission:needs('assessment:run')})} busy={busy} onFinished={setAssessment}/>
           <ResultsPanel onOpenExchange={openExchange} key={identity?.actorId||'signed-out'} locale={locale} ready={ready} canRead={canRead} api={api} busy={busy} rules={ruleLookup} ensureRules={ensureRules} onOpenRegister={openRegister} onGoStep={goStep} onDownloadWorkingReport={downloadWorkingReport}/></section>
         <section id="gaps"><SectionHead number="05" title={t('gapsTitle')} help={t('gapsHelp')}/>
           <div className="form-grid">
@@ -604,6 +684,14 @@ export function CommunityWorkbench({initialLocale}){
             </div>
           </div>
           <small className="field-help">{t('ownerHelp')}</small>
+          <SubjectFilters locale={locale} value={gapDraft} onChange={(next)=>setGapDraft({...gapDraft,...next})} idPrefix="gaps-filter" testPrefix="gaps-filter"/>
+          <div className="form-grid">
+            <label htmlFor="gaps-filter-rule">{t('resultsFilterRule')}<input id="gaps-filter-rule" data-testid="gaps-filter-rule" value={gapDraft.ruleId} onChange={(event)=>setGapDraft({...gapDraft,ruleId:event.target.value})} autoComplete="off"/></label>
+            <label htmlFor="gaps-filter-status">{t('gapFilterStatus')}<select id="gaps-filter-status" data-testid="gaps-filter-status" value={gapDraft.status} onChange={(event)=>setGapDraft({...gapDraft,status:event.target.value})}><option value="">{t('resultsFilterAny')}</option>{['open','assigned','remediated','closed'].map((value)=><option key={value} value={value}>{enumLabel(locale,value)}</option>)}</select></label>
+            <label htmlFor="gaps-filter-sort">{t('gapSortLabel')}<select id="gaps-filter-sort" data-testid="gaps-filter-sort" value={gapDraft.sort} onChange={(event)=>setGapDraft({...gapDraft,sort:event.target.value})}><option value="">{t('gapSortId')}</option><option value="newest">{t('gapSortNewest')}</option></select></label>
+          </div>
+          <small className="field-help">{t('subjectOneItem')}</small>
+          <IgnoredNote locale={locale} ignored={gapIgnored} testId="gaps-ignored"/>
           {/* What the remediation writes is stated by the operator. It used to be a constant in this
               file, and that constant landed in the packaging record, the audit chain and the dossier. */}
           {(!ready||can('gap:manage'))&&<>
@@ -614,19 +702,26 @@ export function CommunityWorkbench({initialLocale}){
             <small className="field-help">{t('remediationNotesHelp')} {recycledApplies?t('recycledContentHelp'):''}</small>
             <small className="field-help" data-testid="gaps-fix-path">{t('gapsFixPath')}{recycledApplies?` ${t('gapsRecycledScope')}`:''}</small>
           </>}
-          <DataTable t={t} locale={locale} name="gaps" empty={t('emptyGaps')} columns={['packaging_id','deduplication_key','status','owner_id']} extra={[
+          <DataTable t={t} locale={locale} name="gaps" empty={t('emptyGaps')} columns={['status']} extra={[
+            {key:'gapSubject',header:t('subjectColumn'),render:(row)=><SubjectCell locale={locale} row={row}/>},
+            {key:'gapDedup',header:t('gapsColDedup'),render:(row)=><code>{row.deduplicationKey??'—'}</code>},
+            {key:'gapOwner',header:t('gapsColOwner'),render:(row)=><code>{row.ownerId??'—'}</code>},
             {key:'gapRule',header:t('gapsColRule'),render:(row)=><RuleCell locale={locale} row={row} rules={ruleLookup}/>},
             {key:'gapReason',header:t('gapsColReason'),render:(row)=><><ReasonCell locale={locale} row={row}/><MissingCell locale={locale} row={row}/></>},
-            {key:'gapFix',header:t('gapsColFix'),render:(row)=>row.status==='closed'?<span>—</span>:<FixLinks locale={locale} ruleId={row.rule_id} packagingId={row.packaging_id} onOpenRegister={openRegister} onGoStep={goStep} onOpenExchange={openExchange} testId={`gap-fix-${row.id}`}/>},
+            {key:'gapFix',header:t('gapsColFix'),render:(row)=>row.status==='closed'?<span>—</span>:<FixLinks locale={locale} ruleId={row.ruleId} packagingId={row.packagingId} onOpenRegister={openRegister} onGoStep={goStep} onOpenExchange={openExchange} testId={`gap-fix-${row.id}`}/>},
           ]} rows={gaps} actions={can('gap:manage')?(row)=><>
             {row.status!=='closed'&&<Locked t={t} id={`assign-${row.id}`} lock={lockOf({precondition:!ownerId&&'lockNeedsOwnerId',busy})} onClick={()=>assign(row)}>{t('assign')}</Locked>}
-            {row.status!=='closed'&&<Locked t={t} id={`remediate-${row.id}`} lock={lockOf({precondition:!row.owner_id?'lockNeedsGapOwner':!remediationNotes&&'lockNeedsNote',busy})} onClick={()=>remediate(row)}>{t('remediate')}</Locked>}
+            {row.status!=='closed'&&<Locked t={t} id={`remediate-${row.id}`} lock={lockOf({precondition:!row.ownerId?'lockNeedsGapOwner':!remediationNotes&&'lockNeedsNote',busy})} onClick={()=>remediate(row)}>{t('remediate')}</Locked>}
             {row.status==='remediated'&&<Locked t={t} id={`reassess-${row.id}`} lock={lockOf({busy})} onClick={()=>reassess(row)}>{t('reassess')}</Locked>}
           </>:()=>null}/>
-          <TableFooter t={t} locale={locale} name="gaps" shown={gaps?.length} hasMore={gapsMore} busy={busy} onMore={loadMoreGaps}/></section>
+          <TableFooter t={t} locale={locale} name="gaps" shown={gaps?.length} hasMore={Boolean(gapsCursor)} busy={busy} onMore={loadMoreGaps}/></section>
         <section id="registers"><SectionHead number="" title={t('regTitle')} help={t('regHelp')}/><RegistersPanel locale={locale} identity={identity} api={api} rawFetch={rawFetch} focus={registerFocus} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
+        <section id="views"><ViewsPanel locale={locale} api={api} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
         <section id="exchange"><SectionHead number="" title={t('exTitle')} help={t('exHelp')}/><ExchangePanel focus={exchangeFocus} locale={locale} identity={identity} api={api} rawFetch={rawFetch} busy={busy} onSessionEnded={(error)=>{setIdentity(null);setSignInState('error');setSignInError({code:error.code,status:error.status,correlationId:error.correlationId});}}/></section>
-        {/* The documented day-30 operator remedy. `GET /v1/scan-jobs` and the requeue that follows it
+        {can('credential:rotate')&&<section id="accounts"><Accounts t={t} identity={identity} api={api} busy={busy}/></section>}
+        {(can('survey:manage')||can('survey:review'))&&<section id="surveys"><Surveys t={t} identity={identity} api={api}/></section>}
+        {can('survey:answer')&&<section id="supplier-surveys"><SupplierSurveys t={t} identity={identity} api={api}/></section>}
+        {/* The documented day-30 operator remedy. `GET /v2/scan-jobs` and the requeue that follows it
             existed, were documented and were reachable only with curl: the interface told the tenant
             administrator they could requeue a stalled scan and then gave them nothing to press. */}
         {(!ready||can('scan:requeue'))&&<section id="scan-queue">
@@ -637,7 +732,7 @@ export function CommunityWorkbench({initialLocale}){
             :null}/>
         </section>}
         <ResetPanel t={t} identity={identity} demo={demoAccounts} busy={busy} onReset={resetEnvironment}/>
-        <section id="dossier"><SectionHead number="06" title={t('dossierTitle')} help={t('dossierHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><div className="actions"><Locked t={t} id="freeze" lock={lock({permission:needs('review:freeze')})} onClick={freeze}>{t('freeze')}</Locked>{/* The step-order defect, stated. `dossier:generate` is held by the compliance manager, so nothing
+        <section id="dossier"><SectionHead number="06" title={t('dossierTitle')} help={t('dossierHelp')}/><ResultsNotice t={t} summary={rulesSummary}/><div className="actions"><FreezeRunPanel locale={locale} api={api} lock={lock({permission:needs('review:freeze')})} busy={busy} ready={ready} canRead={canRead} onDownloadWorkingReport={downloadWorkingReport} onFrozen={(run)=>setSnapshot({id:run.snapshotId})}/>{/* The step-order defect, stated. `dossier:generate` is held by the compliance manager, so nothing
             about the role explains this button being grey — the snapshot does, and the reason names the
             control that produces one. */}<Locked t={t} id="generate" lock={lock({permission:needs('dossier:generate'),precondition:!snapshot&&'lockNeedsSnapshot'})} onClick={generate}>{t('generate')}</Locked><Locked t={t} id="load-dossiers" className="quiet" lock={lock({permission:needs('dossier:download')})} onClick={loadDossiers}>{t('loadDossiers')}</Locked>{(!ready||can('audit:verify'))&&<Locked t={t} id="verify-audit" className="quiet" lock={lock({permission:needs('audit:verify')})} onClick={verifyAudit}>{t('verifyAudit')}</Locked>}</div>
           {/* The other half of the same incident, and it is not a disabled state: the freeze button is
@@ -645,7 +740,7 @@ export function CommunityWorkbench({initialLocale}){
               READY_FOR_REVIEW_BLOCKED while any blocking gap is open. The client cannot know that in
               advance without asking, so the expectation is set here and the refusal itself is now
               explained in the user's language rather than as a generic conflict. */}
-          <small className="field-help">{t('freezeBlockedNote')}</small>{activity?.kind==='error'&&activity.label===t('freeze')&&<ReadinessNotice locale={locale} readiness={readinessOf(activity.result)} ready={ready} canRead={canRead} busy={busy} onDownloadWorkingReport={downloadWorkingReport}/>}{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
+          <small className="field-help">{t('freezeBlockedNote')}</small>{artifacts&&!artifacts.length&&<p className="table-empty" data-testid="artifacts-empty" role="status">{t('emptyArtifacts')}</p>}{artifacts?.length>0&&<><ManifestAnchor t={t} anchor={anchor}/><p className="artifact-intro">{t('artifactIntro')}</p><ul className="artifact-list">{artifacts.map((artifact)=><li key={artifact.id}>
           <div className="artifact-meta">
             <strong>{artifactLabel(t,artifact.artifactType)}</strong>
             <small>{artifactFilename(artifact.artifactType)} · {formatBytes(artifact.sizeBytes)}{artifact.sha256?` · SHA-256 ${artifact.sha256.slice(0,12)}…`:''}</small>
@@ -667,6 +762,7 @@ export function CommunityWorkbench({initialLocale}){
           <strong>{activity.label}</strong>
           {/* A failure is explained in the user's language first. The raw payload stays available
               for support but is never the primary experience. */}
+          {activity.kind==='stale'&&<div className="activity-message" data-testid="activity-stale" role="alert"><p><strong>{t('staleTitle')}</strong> {t('staleBody')}</p>{stale&&<Locked t={t} id="refresh-view" className="quiet" lock={lockOf({busy})} onClick={refreshStale}>{t('staleRefresh')}</Locked>}</div>}
           {activity.kind==='error'&&<p className="activity-message" data-testid="activity-message" role="alert">{activity.message}</p>}
           {activity.correlationId&&<p className="activity-reference"><small>{t('supportReference')}: <code>{activity.correlationId}</code></small></p>}
           <details className="activity-details">
@@ -681,21 +777,23 @@ export function CommunityWorkbench({initialLocale}){
 
 // Whether this deployment, this role and this endpoint can actually perform a demonstration reset.
 //
-// `POST /v1/demo/reset` requires all three of: demonstration sign-in enabled, the maintenance
+// `POST /v2/demo/reset` requires all three of: demonstration sign-in enabled, the maintenance
 // credential present, and the caller holding `scan:requeue` — a permission only `tenant_admin` is
 // granted. The panel was gated on being signed in alone, so on an ordinary self-hosted installation it
 // showed a red destructive button to every user under a heading stating that it "restores the
 // demonstration environment" — a claim about their production deployment that is not true — and
 // pressing it produced only "The resource does not exist or is not available to your role".
 //
-// The first two conditions are read from `/v1/demo/accounts`: that route answers only where
+// The first two conditions are read from `/v2/demo/accounts`: that route answers only where
 // demonstration sign-in is enabled, and it now reports whether the reset endpoint is wired as well. One
 // precondition remains invisible to any client — the reset function refuses unless the installer
 // declared this deployment a demonstration, which is a database fact no endpoint reports — so a
 // demonstration provisioned without that declaration will still be offered the panel and refused. That
 // is a narrower and more honest failure than offering it to everyone.
 export function canResetEnvironment({identity,demo}={}){
-  return Boolean(identity&&identity.permissions?.includes('scan:requeue')&&demo?.resetAvailable);
+  // Strictly `true`: any other answer (absent, false, a string, a number) is "this installation does not run the reset", so the button
+  // is not drawn. D-AI-105: a production installation never shows it.
+  return Boolean(identity&&identity.permissions?.includes('scan:requeue')&&demo?.resetAvailable===true);
 }
 
 export function ResetPanel({t,identity,demo,busy,onReset}){

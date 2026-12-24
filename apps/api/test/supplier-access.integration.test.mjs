@@ -38,12 +38,12 @@ before(async () => {
 });
 after(async () => { await h?.stop(); });
 
-const live = async (token, path = '/v1/evidence-requirements') => (await h.raw(path, { token })).status;
+const live = async (token, path = '/v2/evidence-requirements') => (await h.raw(path, { token })).status;
 const identityRow = async (id) => (await h.admin('SELECT role, supplier_id, active, token_hash, display_name FROM identities WHERE tenant_id = $1 AND id = $2', [h.tenantId, id])).rows[0];
 const auditOf = async (action) => (await h.admin('SELECT payload FROM audit_events WHERE tenant_id = $1 AND action = $2 ORDER BY sequence', [h.tenantId, action])).rows;
 
 test('create: the credential is shown once, only its hash is stored, and the account works at once', async () => {
-  const created = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Warehouse team of supplier one', validDays: 30 } });
+  const created = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Warehouse team of supplier one', validDays: 30 } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal(created.body.role, 'supplier_user');
   assert.equal(created.body.shownOnce, true);
@@ -57,7 +57,7 @@ test('create: the credential is shown once, only its hash is stored, and the acc
   assert.equal(row.token_hash, tokenHash(accounts.one.token));
   assert.notEqual(row.token_hash, accounts.one.token, 'the credential itself is never stored');
 
-  const list = await h.json('/v1/suppliers/SUP-1/accounts', { as: 'tenant_admin' });
+  const list = await h.json('/v2/suppliers/SUP-1/accounts', { as: 'tenant_admin' });
   assert.equal(list.status, 200);
   assert.equal(list.body.items.length, 1);
   assert.equal(list.body.items[0].status, 'active');
@@ -72,7 +72,7 @@ test('create: the credential is shown once, only its hash is stored, and the acc
   assert.equal(text.includes('Warehouse'), false, 'no free text copied into the immutable chain');
 
   // The new account is a supplier account in every respect: it reads its own supplier's requirements and nobody else's.
-  const own = await h.json('/v1/evidence-requirements', { token: accounts.one.token });
+  const own = await h.json('/v2/evidence-requirements', { token: accounts.one.token });
   assert.equal(own.status, 200);
   assert.ok(own.body.items.length >= 3);
   assert.ok(own.body.items.every((item) => (item.supplierId ?? item.supplier_id) === 'SUP-1'), 'only the own supplier');
@@ -81,12 +81,12 @@ test('create: the credential is shown once, only its hash is stored, and the acc
 test('negative: an attempt to grant another role, or any other field, is rejected', async () => {
   const before_ = Number((await h.admin('SELECT count(*) AS n FROM identities WHERE tenant_id = $1', [h.tenantId])).rows[0].n);
   for (const field of ['role', 'supplierId', 'tenantId', 'active', 'token', 'permissions']) {
-    const attempt = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Escalation', [field]: field === 'role' ? 'tenant_admin' : 'x' } });
+    const attempt = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Escalation', [field]: field === 'role' ? 'tenant_admin' : 'x' } });
     assert.equal(attempt.status, 422, field);
     assert.equal(attempt.body.error.code, 'SUPPLIER_ACCESS_FIELD_UNKNOWN', field);
   }
   const invalid = [{}, { displayName: '' }, { displayName: 'x'.repeat(121) }, { displayName: 'a\nb' }, { displayName: 'ok', validDays: 0 }, { displayName: 'ok', validDays: 366 }, { displayName: 'ok', validDays: 1.5 }, { displayName: 7 }];
-  for (const body of invalid) assert.equal((await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body })).status, 422, JSON.stringify(body));
+  for (const body of invalid) assert.equal((await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body })).status, 422, JSON.stringify(body));
   assert.equal(Number((await h.admin('SELECT count(*) AS n FROM identities WHERE tenant_id = $1', [h.tenantId])).rows[0].n), before_, 'nothing was created');
   assert.equal((await h.admin(`SELECT count(*) AS n FROM identities WHERE tenant_id = $1 AND display_name = 'Escalation'`, [h.tenantId])).rows[0].n, '0');
 });
@@ -94,13 +94,13 @@ test('negative: an attempt to grant another role, or any other field, is rejecte
 test('negative: only the tenant administrator can create, block or renew; suppliers and staff are refused', async () => {
   const body = { displayName: 'Not allowed' };
   for (const role of ['compliance_manager', 'packaging_editor', 'evidence_reviewer', 'read_only_auditor', 'supplier_user']) {
-    assert.equal((await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: role, body })).status, 404, role);
-    assert.equal((await h.json(`/v1/supplier-accounts/${accounts.one.id}/block`, { method: 'POST', as: role })).status, 404, role);
-    assert.equal((await h.json(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: role, body: {} })).status, 404, role);
-    assert.equal((await h.json('/v1/suppliers/SUP-1/accounts', { as: role })).status, 404, role);
+    assert.equal((await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: role, body })).status, 404, role);
+    assert.equal((await h.json(`/v2/supplier-accounts/${accounts.one.id}/block`, { method: 'POST', as: role })).status, 404, role);
+    assert.equal((await h.json(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: role, body: {} })).status, 404, role);
+    assert.equal((await h.json('/v2/suppliers/SUP-1/accounts', { as: role })).status, 404, role);
   }
   // A supplier account cannot mint a sibling for itself.
-  assert.equal((await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', token: accounts.one.token, body })).status, 404);
+  assert.equal((await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', token: accounts.one.token, body })).status, 404);
   assert.equal((await identityRow(accounts.one.id)).active, true);
   // The database refuses on its own as well, whatever the route lets through: an ordinary user's credential does nothing.
   const direct = await h.supplierAccessPool.query('SELECT * FROM provision_openppwr_supplier_identity($1,$2,$3,30)', [tokenHash(h.identities.compliance_manager.token), 'SUP-1', 'Direct']).catch((e) => e);
@@ -110,53 +110,53 @@ test('negative: only the tenant administrator can create, block or renew; suppli
 });
 
 test('negative: no supplier of another tenant, none that does not exist, none that is not active', async () => {
-  const missing = await h.json('/v1/suppliers/NO-SUCH/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } });
+  const missing = await h.json('/v2/suppliers/NO-SUCH/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } });
   assert.equal(missing.status, 404);
   // Tenant B's administrator naming tenant A's supplier reads exactly like an unknown supplier.
-  const cross = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', token: h.other.token, body: { displayName: 'x' } });
+  const cross = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', token: h.other.token, body: { displayName: 'x' } });
   assert.equal(cross.status, 404);
   assert.deepEqual(cross.body.error.code, missing.body.error.code);
-  assert.equal((await h.json('/v1/suppliers/SUP-1/accounts', { token: h.other.token })).status, 404);
+  assert.equal((await h.json('/v2/suppliers/SUP-1/accounts', { token: h.other.token })).status, 404);
   // Tenant A's administrator naming tenant B's supplier or identity.
-  assert.equal((await h.json('/v1/suppliers/OTHER-SUP/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } })).status, 404);
-  const otherAccount = await h.json('/v1/suppliers/OTHER-SUP/accounts', { method: 'POST', token: h.other.token, body: { displayName: 'Other supplier user' } });
+  assert.equal((await h.json('/v2/suppliers/OTHER-SUP/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } })).status, 404);
+  const otherAccount = await h.json('/v2/suppliers/OTHER-SUP/accounts', { method: 'POST', token: h.other.token, body: { displayName: 'Other supplier user' } });
   assert.equal(otherAccount.status, 201, JSON.stringify(otherAccount.body));
-  assert.equal((await h.json(`/v1/supplier-accounts/${otherAccount.body.identityId}/block`, { method: 'POST', as: 'tenant_admin' })).status, 404);
-  assert.equal((await h.json(`/v1/supplier-accounts/${otherAccount.body.identityId}/renew`, { method: 'POST', as: 'tenant_admin', body: {} })).status, 404);
+  assert.equal((await h.json(`/v2/supplier-accounts/${otherAccount.body.identityId}/block`, { method: 'POST', as: 'tenant_admin' })).status, 404);
+  assert.equal((await h.json(`/v2/supplier-accounts/${otherAccount.body.identityId}/renew`, { method: 'POST', as: 'tenant_admin', body: {} })).status, 404);
   assert.equal(await live(otherAccount.body.credential), 200, 'tenant B\'s account is untouched');
   // Only a `supplier_user` can be the target: an administrator's own identity cannot be blocked through this route.
-  assert.equal((await h.json(`/v1/supplier-accounts/${h.identities.tenant_admin.id}/block`, { method: 'POST', as: 'tenant_admin' })).status, 404);
-  assert.equal((await h.json(`/v1/supplier-accounts/${h.identities.compliance_manager.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} })).status, 404);
-  assert.equal(await live(h.identities.tenant_admin.token, '/v1/gaps'), 200);
+  assert.equal((await h.json(`/v2/supplier-accounts/${h.identities.tenant_admin.id}/block`, { method: 'POST', as: 'tenant_admin' })).status, 404);
+  assert.equal((await h.json(`/v2/supplier-accounts/${h.identities.compliance_manager.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} })).status, 404);
+  assert.equal(await live(h.identities.tenant_admin.token, '/v2/gaps'), 200);
   // A supplier switched off cannot receive new accounts.
   await h.admin(`UPDATE suppliers SET status = 'inactive' WHERE tenant_id = $1 AND id = 'SUP-2'`, [h.tenantId]);
-  assert.equal((await h.json('/v1/suppliers/SUP-2/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } })).status, 404);
+  assert.equal((await h.json('/v2/suppliers/SUP-2/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'x' } })).status, 404);
   await h.admin(`UPDATE suppliers SET status = 'active' WHERE tenant_id = $1 AND id = 'SUP-2'`, [h.tenantId]);
 });
 
 test('a blocked account loses access at once; blocking again is harmless', async () => {
-  const created = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'To be blocked' } });
+  const created = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'To be blocked' } });
   const target = { id: created.body.identityId, token: created.body.credential };
   assert.equal(await live(target.token), 200);
-  const blocked = await h.json(`/v1/supplier-accounts/${target.id}/block`, { method: 'POST', as: 'tenant_admin' });
+  const blocked = await h.json(`/v2/supplier-accounts/${target.id}/block`, { method: 'POST', as: 'tenant_admin' });
   assert.equal(blocked.status, 200, JSON.stringify(blocked.body));
   assert.equal(blocked.body.blocked, true);
   assert.equal(await live(target.token), 401, 'the very next request is refused');
   assert.equal((await identityRow(target.id)).active, false);
   // Negative control: the other account of the same supplier is untouched.
   assert.equal(await live(accounts.one.token), 200);
-  const again = await h.json(`/v1/supplier-accounts/${target.id}/block`, { method: 'POST', as: 'tenant_admin' });
+  const again = await h.json(`/v2/supplier-accounts/${target.id}/block`, { method: 'POST', as: 'tenant_admin' });
   assert.equal(again.status, 200);
   assert.equal(again.body.blocked, false, 'already blocked: nothing changed');
   assert.equal((await auditOf('supplier_access.blocked')).length, 1, 'one event for one change');
-  const list = await h.json('/v1/suppliers/SUP-1/accounts', { as: 'tenant_admin' });
+  const list = await h.json('/v2/suppliers/SUP-1/accounts', { as: 'tenant_admin' });
   assert.deepEqual(list.body.items.map((item) => item.status).sort(), ['active', 'blocked']);
   accounts.blocked = target;
 });
 
 test('renew: a new credential, the old one dead, a blocked account switched back on', async () => {
   const old = accounts.blocked.token;
-  const renewed = await h.json(`/v1/supplier-accounts/${accounts.blocked.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { validDays: 10 } });
+  const renewed = await h.json(`/v2/supplier-accounts/${accounts.blocked.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { validDays: 10 } });
   assert.equal(renewed.status, 200, JSON.stringify(renewed.body));
   assert.equal(renewed.body.wasBlocked, true);
   assert.match(renewed.body.credential, /^opp_sup_[0-9a-f]{48}$/u);
@@ -170,18 +170,18 @@ test('renew: a new credential, the old one dead, a blocked account switched back
   assert.equal(text.includes(renewed.body.credential), false);
   assert.equal(text.includes(old), false);
   // Renewing an active account replaces its credential as well.
-  const second = await h.json(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} });
+  const second = await h.json(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} });
   assert.equal(second.body.wasBlocked, false);
   assert.equal(await live(accounts.one.token), 401);
   accounts.one.token = second.body.credential;
   assert.equal(await live(accounts.one.token), 200);
-  assert.equal((await h.json(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { validDays: 0 } })).status, 422);
-  assert.equal((await h.json(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { role: 'tenant_admin' } })).status, 422);
+  assert.equal((await h.json(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { validDays: 0 } })).status, 422);
+  assert.equal((await h.json(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: { role: 'tenant_admin' } })).status, 422);
   assert.equal((await identityRow(accounts.one.id)).role, 'supplier_user');
 });
 
 test('an expired credential stops working without any administrator action', async () => {
-  const created = await h.json('/v1/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Short lived', validDays: 1 } });
+  const created = await h.json('/v2/suppliers/SUP-1/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: 'Short lived', validDays: 1 } });
   assert.equal(await live(created.body.credential), 200);
   await h.admin(`UPDATE identities SET token_expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND id = $2`, [h.tenantId, created.body.identityId]);
   assert.equal(await live(created.body.credential), 401);
@@ -190,7 +190,7 @@ test('an expired credential stops working without any administrator action', asy
 test('the number of active accounts per supplier is bounded', async () => {
   let reached = null;
   for (let i = 0; i < 30 && reached === null; i += 1) {
-    const result = await h.json('/v1/suppliers/SUP-2/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: `Account ${i}` } });
+    const result = await h.json('/v2/suppliers/SUP-2/accounts', { method: 'POST', as: 'tenant_admin', body: { displayName: `Account ${i}` } });
     if (result.status !== 201) reached = { i, result };
   }
   assert.ok(reached, 'the cap must trigger');
@@ -199,8 +199,9 @@ test('the number of active accounts per supplier is bounded', async () => {
   assert.equal(reached.result.body.error.code, 'SUPPLIER_ACCESS_LIMIT_REACHED');
 });
 
+// The CSV and the text are the routes .csv and .txt of /v2 (v1 took ?format=); the strict query refuses a language it does not know with 400, as before.
 test('missing evidence: what is outstanding, as JSON, CSV and a request text in three languages; a supplier sees its own only', async () => {
-  const list = await h.json('/v1/suppliers/SUP-1/evidence-requests', { as: 'compliance_manager' });
+  const list = await h.json('/v2/suppliers/SUP-1/evidence-requests', { as: 'compliance_manager' });
   assert.equal(list.status, 200);
   // aDecl: nothing provided. aCert: accepted file, not missing. cDecl: a rejected file, still missing. bDecl belongs to SUP-2.
   // (The catalogue import adds requirements of its own; the assertions name the ones this test seeded.)
@@ -208,7 +209,7 @@ test('missing evidence: what is outstanding, as JSON, CSV and a request text in 
   assert.deepEqual(seeded, [['PKG-A', 'declaration', 'not_provided'], ['PKG-C', 'declaration', 'rejected_or_expired']]);
   assert.ok(list.body.items.every((item) => item.supplier_id === 'SUP-1'));
 
-  const csv = await h.raw('/v1/suppliers/SUP-1/evidence-requests?format=csv', { as: 'compliance_manager' });
+  const csv = await h.raw('/v2/suppliers/SUP-1/evidence-requests.csv', { as: 'compliance_manager' });
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /^text\/csv/u);
   const rows = splitCsv(await csv.text()).filter((row) => row.length > 1);
@@ -216,17 +217,17 @@ test('missing evidence: what is outstanding, as JSON, CSV and a request text in 
   assert.equal(rows[0][0], 'supplier_id');
 
   for (const [lang, expected] of [['en', /Documents we need/u], ['pl', /Dokumenty potrzebne/u], ['de', /Benötigte Unterlagen/u]]) {
-    const text = await (await h.raw(`/v1/suppliers/SUP-1/evidence-requests?format=text&lang=${lang}`, { as: 'compliance_manager' })).text();
+    const text = await (await h.raw(`/v2/suppliers/SUP-1/evidence-requests.txt?lang=${lang}`, { as: 'compliance_manager' })).text();
     assert.match(text, expected, lang);
     assert.match(text, /PKG-A/u);
     assert.equal(text.includes('opp_'), false);
   }
-  assert.equal((await h.raw('/v1/suppliers/SUP-1/evidence-requests?format=text&lang=fr', { as: 'compliance_manager' })).status, 400);
+  assert.equal((await h.raw('/v2/suppliers/SUP-1/evidence-requests.txt?lang=fr', { as: 'compliance_manager' })).status, 400);
 
   // Supplier one sees its own list, not supplier two's; the other supplier's list answers as an unknown supplier does.
-  assert.equal((await h.json('/v1/suppliers/SUP-1/evidence-requests', { token: accounts.one.token })).body.items.length, list.body.items.length);
-  assert.equal((await h.json('/v1/suppliers/SUP-2/evidence-requests', { token: accounts.one.token })).status, 404);
-  assert.equal((await h.json('/v1/suppliers/SUP-1/evidence-requests', { token: h.other.token })).status, 404);
+  assert.equal((await h.json('/v2/suppliers/SUP-1/evidence-requests', { token: accounts.one.token })).body.items.length, list.body.items.length);
+  assert.equal((await h.json('/v2/suppliers/SUP-2/evidence-requests', { token: accounts.one.token })).status, 404);
+  assert.equal((await h.json('/v2/suppliers/SUP-1/evidence-requests', { token: h.other.token })).status, 404);
 });
 
 // --- the principal ------------------------------------------------------------------------------------------------------
@@ -293,15 +294,15 @@ test('without the supplier access credential the routes answer 404, with it they
       ...init, headers: { authorization: `Bearer ${h.identities.tenant_admin.token}`, 'content-type': 'application/json' },
     });
     const before = (await h.admin('SELECT count(*)::int AS n FROM identities WHERE tenant_id = $1', [h.tenantId])).rows[0].n;
-    assert.equal((await call('/v1/suppliers/SUP-1/accounts', { method: 'POST', body: JSON.stringify({ displayName: 'Nobody' }) })).status, 404);
-    assert.equal((await call(`/v1/supplier-accounts/${accounts.one.id}/block`, { method: 'POST' })).status, 404);
-    assert.equal((await call(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', body: '{}' })).status, 404);
+    assert.equal((await call('/v2/suppliers/SUP-1/accounts', { method: 'POST', body: JSON.stringify({ displayName: 'Nobody' }) })).status, 404);
+    assert.equal((await call(`/v2/supplier-accounts/${accounts.one.id}/block`, { method: 'POST' })).status, 404);
+    assert.equal((await call(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', body: '{}' })).status, 404);
     assert.equal((await h.admin('SELECT count(*)::int AS n FROM identities WHERE tenant_id = $1', [h.tenantId])).rows[0].n, before);
   } finally {
     server.closeAllConnections?.();
     await new Promise((done) => server.close(done));
   }
   // The positive twin: the full application, mounted with the credential, renews an account.
-  const renewed = await h.json(`/v1/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} });
+  const renewed = await h.json(`/v2/supplier-accounts/${accounts.one.id}/renew`, { method: 'POST', as: 'tenant_admin', body: {} });
   assert.equal(renewed.status, 200, JSON.stringify(renewed.body));
 });

@@ -13,8 +13,7 @@ import { createPool, migrate, tokenHash } from '@openppwr/database';
 import { createRateLimiter, DEFAULT_RATE_LIMIT_RULES } from '@openppwr/security';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
-import { registerBulkRoutes } from '../src/bulk-routes.mjs';
-import { registerMasterDataRoutes } from '../src/master-data-routes.mjs';
+import { exportKind, importCatalog, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -22,6 +21,8 @@ let server;
 let baseUrl;
 let identities;
 let tenantId;
+let client;
+let assessor;
 let storageRoot;
 const supplierTokens = { 'SUP-1': `sup1-${randomUUID()}`, 'SUP-2': `sup2-${randomUUID()}`, 'SUP-3': `sup3-${randomUUID()}` };
 const q = (text, params = []) => database.admin.query(text, params);
@@ -56,7 +57,7 @@ const upload = (token, requirement) => {
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([Buffer.from(`%PDF-1.4\nSynthetic ${randomUUID()}\n`)], { type: 'application/pdf' }), 'declaration.pdf');
-  return fetch(`${baseUrl}/v1/evidence`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form });
+  return fetch(`${baseUrl}/v2/evidence`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form });
 };
 const packagingIds = (items) => [...new Set(items.map((item) => item.packaging_id ?? item.packagingId))].sort();
 
@@ -68,33 +69,38 @@ before(async () => {
   const big = [{ dimension: 'subject', windowMs: 60_000, max: 1_000_000 }];
   const bootstrapSecret = `boot-${randomUUID()}-${randomUUID()}`;
   const app = createApp({
-    pool, bootstrapToken: bootstrapSecret, storageRoot, routeModules: [registerBulkRoutes, registerMasterDataRoutes],
+    pool, bootstrapToken: bootstrapSecret, storageRoot,
     rateLimiterFactory: ({ pool: limiterPool }) => createRateLimiter({ pool: limiterPool, rules: { ...DEFAULT_RATE_LIMIT_RULES, read: big, import: big, ruleManage: big, assessmentRun: big, bulkExport: big, evidenceUpload: big } }),
   });
   await new Promise((done) => { server = app.listen(0, '127.0.0.1', done); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { ...json, 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { ...json, 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
   tenantId = (await q('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
-  const imported = await call('/v1/imports', { method: 'POST', token: identities.packaging_editor.token, body: CATALOGUE, headers: { ...json, 'idempotency-key': 'change-access-catalogue' } });
-  assert.equal(imported.status, 201, JSON.stringify(imported.body));
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  // /v2 answers 200 with the run (v1 answered 201); the file is converted to the /v2 shape by importCatalog.
+  const imported = await importCatalog(client, CATALOGUE, { key: 'change-access-catalogue', as: 'packaging_editor' });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
-  const loaded = await call('/v1/rule-packages', { method: 'POST', token: identities.tenant_admin.token, body: k1, headers: json });
+  const loaded = await call('/v2/rule-packages', { method: 'POST', token: identities.tenant_admin.token, body: k1, headers: json });
+  // /v2 answers 201 (a package was created), v1 answered 200.
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
   // The response says how many requirements loading the package created (wiring: evidenceRequirementsCreated).
   assert.ok(loaded.body.evidenceRequirementsCreated > 0, JSON.stringify(loaded.body));
   for (const [supplierId, token] of Object.entries(supplierTokens)) {
     await q(`INSERT INTO identities (tenant_id,id,display_name,role,supplier_id,token_hash) VALUES ($1,$2,$3,'supplier_user',$4,$5)`, [tenantId, randomUUID(), `account of ${supplierId}`, supplierId, tokenHash(token)]);
   }
-  const run = await call('/v1/assessments/run', { method: 'POST', body: {}, headers: json });
-  assert.equal(run.status, 201, JSON.stringify(run.body));
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body).slice(0, 400));
 });
 
 after(async () => {
   server?.closeAllConnections?.();
   await new Promise((done) => server?.close(done));
+  await assessor?.stop();
   await pool?.end();
   await database?.stop();
   await rm(storageRoot, { recursive: true, force: true });
@@ -105,10 +111,10 @@ test('a supplier of a component sees its own requirements and files and nothing 
   const components = ['SUP-2', 'SUP-3'];
 
   // Positive control: the packaging supplier sees results, gaps and both exports, and the K1 run raised gaps on the packaging.
-  assert.deepEqual(packagingIds((await call('/v1/assessments?limit=200', { token: owner })).body.items), ['PKG-ONE']);
-  assert.ok(packagingIds((await call('/v1/gaps?limit=200', { token: owner })).body.items).includes('PKG-ONE'));
-  assert.match((await call('/v1/bulk/exports/assessments?format=csv', { token: owner })).body, /PKG-ONE/u);
-  assert.match((await call('/v1/bulk/exports/gaps?format=csv', { token: owner })).body, /PKG-ONE/u);
+  assert.deepEqual(packagingIds((await call('/v2/assessments?limit=200', { token: owner })).body.items), ['PKG-ONE']);
+  assert.ok(packagingIds((await call('/v2/gaps?limit=200', { token: owner })).body.items).includes('PKG-ONE'));
+  assert.match((await exportKind(client, 'assessments', { format: 'csv', token: owner })).body, /PKG-ONE/u);
+  assert.match((await exportKind(client, 'gaps', { format: 'csv', token: owner })).body, /PKG-ONE/u);
 
   // Each component supplier holds requirements of its own for the packaging (the premise of the decision).
   const own = {};
@@ -119,21 +125,21 @@ test('a supplier of a component sees its own requirements and files and nothing 
 
   for (const supplier of components) {
     const token = supplierTokens[supplier];
-    const assessments = await call('/v1/assessments?limit=200', { token });
-    const gaps = await call('/v1/gaps?limit=200', { token });
+    const assessments = await call('/v2/assessments?limit=200', { token });
+    const gaps = await call('/v2/gaps?limit=200', { token });
     assert.equal(assessments.status, 200);
     assert.deepEqual(assessments.body.items, [], `${supplier}: no results of the packaging`);
     assert.deepEqual(gaps.body.items, [], `${supplier}: no gaps of the packaging`);
     for (const resource of ['assessments', 'gaps']) {
-      const exported = await call(`/v1/bulk/exports/${resource}?format=csv`, { token });
+      const exported = await exportKind(client, resource, { format: 'csv', token });
       assert.ok(!/PKG-ONE/u.test(String(exported.body)), `${supplier}: the ${resource} export names nothing of the packaging`);
     }
     // Not scoped resources (the BOM, components, packaging masters) stay out of reach.
     for (const resource of ['packaging', 'components', 'bom-lines']) {
-      assert.equal((await call(`/v1/bulk/exports/${resource}?format=csv`, { token })).status, 404, `${supplier}: ${resource} export`);
+      assert.equal((await exportKind(client, resource, { format: 'csv', token })).status, 404, `${supplier}: ${resource} export`);
     }
     // Its own requirements and files, and only those.
-    const requirements = (await call('/v1/evidence-requirements', { token })).body.items;
+    const requirements = (await call('/v2/evidence-requirements', { token })).body.items;
     assert.deepEqual(requirements.map((row) => row.supplier_id ?? row.supplierId), requirements.map(() => supplier));
     assert.equal(requirements.length, own[supplier].length, `${supplier}: its own requirements`);
     // Positive control: it can deliver evidence for its own requirement.
@@ -141,7 +147,7 @@ test('a supplier of a component sees its own requirements and files and nothing 
     assert.equal(delivered.status, 202, `${supplier}: own upload`);
   }
   // The files of one component supplier are invisible to the other.
-  const filesOf = async (supplier) => (await call('/v1/evidence?limit=200', { token: supplierTokens[supplier] })).body.items.map((row) => row.supplier_id ?? row.supplierId);
+  const filesOf = async (supplier) => (await call('/v2/evidence?limit=200', { token: supplierTokens[supplier] })).body.items.map((row) => row.supplier_id ?? row.supplierId);
   assert.deepEqual([...new Set(await filesOf('SUP-2'))], ['SUP-2']);
   assert.deepEqual([...new Set(await filesOf('SUP-3'))], ['SUP-3']);
   // And neither may upload against the other's requirement.

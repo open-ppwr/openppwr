@@ -10,15 +10,33 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 const root = new URL('../../../', import.meta.url);
 
+// `clause` is what follows the table name in a DELETE: empty (everything goes) or WHERE allowed_principal = '<p>' [AND action_pattern IN ('a', 'b') | = 'a'].
+// A clause of any other shape is refused rather than guessed at, so that a migration written differently makes this test fail instead of drift.
+export function deleteFromRegistry(registry, clause, file = '') {
+  const where = clause.trim();
+  if (where === '') return new Set();
+  const match = /^WHERE\s+allowed_principal\s*=\s*'([^']+)'(?:\s+AND\s+action_pattern\s*(?:=\s*'([^']+)'|IN\s*\(([^)]*)\)))?$/iu.exec(where.replace(/\s+/gu, ' '));
+  assert.ok(match, `the reader does not understand this DELETE in ${file}: ${where}`);
+  const patterns = match[2] !== undefined ? [match[2]] : match[3] !== undefined ? [...match[3].matchAll(/'([^']+)'/gu)].map((item) => item[1]) : null;
+  const kept = new Set();
+  for (const pair of registry) {
+    const [principal, action] = pair.split('|');
+    if (principal === match[1] && (patterns === null || patterns.includes(action))) continue;
+    kept.add(pair);
+  }
+  return kept;
+}
+
 export function registryOfMigrations(directory = new URL('packages/database/migrations/', root)) {
   let registry = new Set();
   for (const file of readdirSync(directory).filter((name) => name.endsWith('.sql')).sort()) {
     const sql = readFileSync(new URL(file, directory), 'utf8');
-    // Statements in file order: a bare DELETE empties the registry, an INSERT adds pairs.
-    const statements = [...sql.matchAll(/DELETE FROM audit_action_registry\s*;|INSERT INTO audit_action_registry[^;]*?VALUES([\s\S]*?)(?:ON CONFLICT|;)/giu)];
+    // Statements in file order: a bare DELETE empties the registry, a DELETE with a WHERE removes the pairs it names (migration 115 moves the
+    // assessor's closing actions to the verifier), an INSERT adds pairs. The state is the one after all migrations, as the database holds it.
+    const statements = [...sql.matchAll(/DELETE FROM audit_action_registry([^;]*);|INSERT INTO audit_action_registry[^;]*?VALUES([\s\S]*?)(?:ON CONFLICT|;)/giu)];
     for (const statement of statements) {
-      if (statement[1] === undefined) { registry = new Set(); continue; }
-      for (const pair of statement[1].matchAll(/\(\s*'([^']+)'\s*,\s*'([^']+)'\s*\)/gu)) registry.add(`${pair[2]}|${pair[1]}`);
+      if (statement[2] === undefined) { registry = deleteFromRegistry(registry, statement[1], file); continue; }
+      for (const pair of statement[2].matchAll(/\(\s*'([^']+)'\s*,\s*'([^']+)'\s*\)/gu)) registry.add(`${pair[2]}|${pair[1]}`);
     }
   }
   return registry;
@@ -54,6 +72,17 @@ test('negative control: an action missing from the census, and an invented one, 
   assert.deepEqual([...registered].filter((pair) => !withoutOne.has(pair)), ['openppwr_app|working_report.generated']);
   const withInvented = new Set(listed); withInvented.add('openppwr_app|invented.action');
   assert.deepEqual([...withInvented].filter((pair) => !registered.has(pair)), ['openppwr_app|invented.action']);
+});
+
+test('the reader understands a DELETE with a WHERE (migration 115), and refuses one it does not understand', () => {
+  const before = new Set(['openppwr_assessor|a.done', 'openppwr_assessor|b.done', 'openppwr_verifier|a.done', 'openppwr_app|c.done']);
+  assert.deepEqual([...deleteFromRegistry(before, " WHERE allowed_principal = 'openppwr_assessor'\n AND action_pattern IN ('a.done')")].sort(), ['openppwr_app|c.done', 'openppwr_assessor|b.done', 'openppwr_verifier|a.done']);
+  assert.deepEqual([...deleteFromRegistry(before, " WHERE allowed_principal = 'openppwr_assessor'")].sort(), ['openppwr_app|c.done', 'openppwr_verifier|a.done']);
+  assert.equal(deleteFromRegistry(before, '').size, 0);
+  assert.throws(() => deleteFromRegistry(before, " WHERE action_pattern LIKE 'a%'"), /does not understand/u);
+  // The real state: the assessor no longer holds the closing actions, the verifier does.
+  const registered = registryOfMigrations();
+  assert.ok(!registered.has('openppwr_assessor|assessment_run.completed') && registered.has('openppwr_verifier|assessment_run.completed'));
 });
 
 test('the reader of the migrations clears the registry at a bare DELETE (migration 027), so the retired worker actions are not expected', () => {

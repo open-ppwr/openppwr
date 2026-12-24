@@ -4,6 +4,7 @@
 // body limit the existing registers use.
 
 import { fail } from './append-only-register.mjs';
+import { describeRegisterPath, registerRouteDescriptor } from './v2-shapes.mjs';
 
 const camel = (column) => column.replace(/_([a-z0-9])/gu, (_, letter) => letter.toUpperCase());
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -14,22 +15,21 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 // permission  the permission that records and corrects; reading needs `read`
 export function registerAppendOnlyRoutes(app, deps, { path, register, scopeOf, permission = 'packaging:write' }) {
   const { express, pool, rateLimit, asyncRoute, requirePermission, parsePagination } = deps;
-  app.get(path, rateLimit('read'), asyncRoute(async (request, response) => {
+  const where = describeRegisterPath(path);
+  const list = asyncRoute(async (request, response) => {
     requirePermission(request.identity, 'read');
     const { limit, offset } = parsePagination(request.query);
     response.json(await register.list(pool, request.identity, scopeOf(request), { limit, offset, current: request.query?.current === 'true', query: request.query }));
-  }));
-  app.post(path, rateLimit('gapWrite'), express.json({ limit: '16kb' }), asyncRoute(async (request, response) => {
+  });
+  // The `/v2` mirror (v2-mirror.mjs) reads what a route answers from the handler: the shape of a register is its own description.
+  list.mirror = registerRouteDescriptor(register, { kind: 'list', permission: 'read', ...where });
+  app.get(path, rateLimit('read'), list);
+  const record = asyncRoute(async (request, response) => {
     requirePermission(request.identity, permission);
     response.status(201).json(await register.record(pool, request.identity, scopeOf(request), request.body));
-  }));
-  for (const method of ['put', 'delete']) {
-    app[method](path, rateLimit('gapWrite'), asyncRoute(async (request) => {
-      requirePermission(request.identity, permission);
-      scopeOf(request);
-      throw register.rejectRewrite();
-    }));
-  }
+  });
+  record.mirror = registerRouteDescriptor(register, { kind: 'record', permission, ...where });
+  app.post(path, rateLimit('gapWrite'), express.json({ limit: '16kb' }), record);
 }
 
 // `?at=YYYY-MM-DD` lets a reader see a result as of a day (the duties start on fixed dates); without it, now.

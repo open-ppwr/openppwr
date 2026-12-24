@@ -10,26 +10,34 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { startHarness } from './bulk-harness.mjs';
+import { freezeReview, runAssessment, startTestAssessor } from './v2-client.mjs';
 import { staleAgainstRecomputation } from '../src/dossier-service.mjs';
 import { createVerifiedContext } from '../src/app.mjs';
 import { withTenantTransaction } from '@openppwr/database';
 
 let h;
+let assessor;
 const json = { 'content-type': 'application/json' };
 const sql = (text, values = []) => h.admin(text, values);
 before(async () => {
   delete process.env.OPENPPWR_BOOTSTRAP_TEST_FIXTURE_RULE;
   h = await startHarness('api-freeze-recomputation');
+  assessor = startTestAssessor(h.database);
+  // The rule of this file (format 1) reads the legacy columns of the packaging; the /v2 import no longer writes them, so they are set
+  // the way a database upgraded from 1.4.0 carries them (the figures of the harness catalogue).
+  await h.admin("UPDATE packaging SET recycled_content_pct = 40, packaging_type = 'sales' WHERE tenant_id = $1", [h.tenantId]);
   const demo = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'demonstration-rule-package.json'), 'utf8'));
   const rule = { ...demo.rules[0], ruleId: 'T-RECYCLED-MIN', requiredInputs: ['recycledContentPct'], requiredEvidence: [], applicability: { countries: [], packagingTypes: ['sales'] },
     checks: [{ id: 'minimum', input: 'recycledContentPct', operator: 'gte', value: 30, explanationKey: 'assessment.recycled_content.minimum' }], explanationKeys: ['assessment.recycled_content.minimum'] };
-  const loaded = await h.json('/v1/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'freeze-recomputation', rules: [rule] }, headers: json });
+  const loaded = await h.json('/v2/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'freeze-recomputation', rules: [rule] }, headers: json });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
 });
-after(async () => { await h?.stop(); });
+after(async () => { await assessor?.stop(); await h?.stop(); });
 
-const run = async () => { const result = await h.json('/v1/assessments/run', { method: 'POST', body: {}, headers: json }); assert.equal(result.status, 201, JSON.stringify(result.body)); return result.body; };
-const freeze = () => h.json('/v1/review-snapshots', { method: 'POST', body: { locale: 'en' }, headers: json });
+// The run is a job of the assessor (v1 answered synchronously with 201); the figures are read from its results.
+const run = async () => { const result = await runAssessment(h.client, assessor); assert.equal(result.status, 201, JSON.stringify(result.body)); return result.body; };
+// The freeze is a job too: a refusal is the refusal of the job, its readiness report parsed in `body.readiness`.
+const freeze = () => freezeReview(h.client, assessor, { locale: 'en' });
 async function fresh() { const out = await run(); assert.equal(out.outcomes.PASS, 3, JSON.stringify(out.outcomes)); }
 // What the bypass leaves behind: no marker newer than the assessment, as if no trigger had seen the change.
 const forgetMarkers = () => sql('DELETE FROM assessment_input_changes WHERE tenant_id = $1', [h.tenantId]);
@@ -37,7 +45,7 @@ async function assertRefused(label, packaging) {
   const result = await freeze();
   assert.equal(result.status, 409, `${label}: ${JSON.stringify(result.body).slice(0, 200)}`);
   assert.equal(result.body.error.code, 'READY_FOR_REVIEW_STALE', label);
-  assert.ok(result.body.error.readiness.staleAssessments.items.some((item) => item.packagingId === packaging), `${label}: names ${packaging}`);
+  assert.ok(result.body.readiness.staleAssessments.items.some((item) => item.packagingId === packaging), `${label}: names ${packaging}`);
 }
 
 test('positive control: nothing changed, markers or no markers, the recomputation agrees and the review freezes', async () => {
@@ -98,7 +106,7 @@ test('bypass 5: a file that expired after the assessment (time passing, no write
   await sql(`UPDATE rule_versions SET effective_to = current_date - 1 WHERE tenant_id = $1 AND rule_id = 'T-RECYCLED-MIN'`, [h.tenantId]);
   const rule = { ...demo.rules[0], ruleId: 'T-NEEDS-FILE', requiredInputs: ['recycledContentPct'], requiredEvidence: ['SUPPLIER_STATEMENT'], applicability: { countries: [], packagingTypes: ['sales'] },
     checks: [{ id: 'minimum', input: 'recycledContentPct', operator: 'gte', value: 30, explanationKey: 'assessment.recycled_content.minimum' }], explanationKeys: ['assessment.recycled_content.minimum'] };
-  const loaded = await h.json('/v1/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'freeze-recomputation-file', rules: [rule] }, headers: json });
+  const loaded = await h.json('/v2/rule-packages', { method: 'POST', as: 'tenant_admin', body: { ...demo, packageId: 'freeze-recomputation-file', rules: [rule] }, headers: json });
   assert.equal(loaded.status, 201, JSON.stringify(loaded.body));
   await run();                                  // creates the requirements (UNKNOWN: no file yet)
   const requirements = (await sql(`SELECT id, supplier_id FROM evidence_requirements WHERE tenant_id = $1 AND rule_id = 'T-NEEDS-FILE' AND status <> 'superseded'`, [h.tenantId])).rows;

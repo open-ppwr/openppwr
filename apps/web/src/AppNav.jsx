@@ -20,6 +20,7 @@ const WORKFLOW_ANCHORS = [
 export function AppNav({ locale, onLocaleChange, identity, build, onSignOut, busy }) {
   const t = (key) => translate(locale, key);
   const [open, setOpen] = useState(false);
+  const has = (permission) => Boolean(identity?.permissions?.includes(permission));
   return <header className="app-nav" data-testid="app-nav">
     {/* The site-level navigation, above the workbench's own. The workbench is one surface of a
         product whose other surfaces were reachable only from the marketing header, so a user working
@@ -42,6 +43,8 @@ export function AppNav({ locale, onLocaleChange, identity, build, onSignOut, bus
       <div className={`app-nav-panels${open ? ' open' : ''}`} id="app-nav-panels">
         <nav aria-label={t('navPrimary')} className="app-nav-primary">
           {WORKFLOW_ANCHORS.map(([anchor, key]) => <a key={anchor} href={`#${anchor}`}>{t(key)}</a>)}
+          {has('credential:rotate') && <a href="#accounts">{t('accNavLabel')}</a>}
+          {(has('survey:manage') || has('survey:review') || has('survey:answer')) && <a href={has('survey:answer') ? '#supplier-surveys' : '#surveys'}>{t('svTitle')}</a>}
         </nav>
         <nav aria-label={t('navProduct')} className="app-nav-product">
           <a href="#roles">{t('navRoles')}</a>

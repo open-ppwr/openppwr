@@ -12,10 +12,12 @@ import { after, before, test } from 'node:test';
 import { createPool, migrate, tokenHash, withTenantTransaction } from '@openppwr/database';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
-import { runAssessments } from '../src/assessment-service.mjs';
+import { createAssessmentRuns } from '../src/assessment-run-service.mjs';
 import { requiredPoints } from '../../../packages/packaging-master/src/reuse-systems.mjs';
+import { drive } from './assessment-runs-harness.mjs';
+import { catalogueV2, makeClient, startTestAssessor } from './v2-client.mjs';
 
-let database; let pool; let server; let baseUrl; let identity; let tenantId; let results;
+let database; let pool; let server; let baseUrl; let identity; let tenantId; let results; let assessor; let client; let runs;
 const storageRoot = resolve('.runtime-test', `rules2-${randomUUID()}`);
 const recordedBy = randomUUID();
 const sql = (text, params = []) => database.admin.query(text, params);
@@ -46,19 +48,23 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot });
   await new Promise((done) => { server = app.listen(0, '127.0.0.1', done); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const body = await created.json();
   assert.equal(created.status, 201, JSON.stringify(body));
   tenantId = body.tenantId;
+  client = makeClient({ baseUrl, tokenOf: (role) => body.identities[role].token });
+  assessor = startTestAssessor(database);
+  runs = createAssessmentRuns({ pool, withTenantTransaction });
   identity = { tenantId, actorId: body.identities.compliance_manager.id, credentialHash: tokenHash(body.identities.compliance_manager.token) };
-  const imported = await fetch(`${baseUrl}/v1/imports`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'rules2-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'rules2-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   const k1 = JSON.parse(await readFile(resolve('..', '..', 'docs', 'examples', 'ppwr-k1-rule-package.json'), 'utf8'));
-  const loaded = await fetch(`${baseUrl}/v1/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
+  const loaded = await fetch(`${baseUrl}/v2/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
   assert.equal(loaded.status, 201, JSON.stringify(await loaded.json()));
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((done) => server?.close(done));
   await pool?.end();
@@ -179,7 +185,21 @@ async function build() {
   await request('RQ-DIST-MIXED', 'distributor', { on: '2030-05-05', completeness: 'partial' });
   await evidenceFor('SUP-LIVE', null);
   await evidenceFor('SUP-OLD', 'superseded', 'SUP-2');
-  const out = await runAssessments(pool, identity, { packagingIds: IDS, at: new Date('2030-06-01T12:00:00.000Z') });
+  // The run is a job of the assessor in v2. Its basis date (the instant the deadlines of this file are judged at) cannot be named in a request, so the job is
+  // created through the service, as the equivalence test of the runs does, and its results are read from the route.
+  const created = await runs.create(identity, { kind: 'selection', packagingIds: IDS }, { basisAt: '2030-06-01T12:00:00.000Z' });
+  await drive(assessor);
+  const done = await client.send(`/v2/assessment-runs/${created.id}`, { as: 'compliance_manager' });
+  assert.equal(done.body.status, 'succeeded', JSON.stringify(done.body));
+  const items = [];
+  let cursor = null;
+  do {
+    const page = await client.send(`/v2/assessment-runs/${created.id}/results?limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { as: 'compliance_manager' });
+    assert.equal(page.status, 200, JSON.stringify(page.body).slice(0, 200));
+    items.push(...page.body.items);
+    cursor = page.body.nextCursor ?? null;
+  } while (cursor);
+  const out = { results: items };
   results = new Map(out.results.map((item) => [`${item.packagingId}|${item.ruleId}`, item]));
 }
 

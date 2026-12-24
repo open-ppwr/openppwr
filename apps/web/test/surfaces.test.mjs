@@ -188,13 +188,17 @@ test('a redirect never points at the host that issued it, so no loop can form', 
 });
 
 test('the API host serves the API and nothing else', () => {
-  assert.equal(isApiOnlyPath('/v1/version'), true);
+  assert.equal(isApiOnlyPath('/v2/version'), true);
+  assert.equal(isApiOnlyPath('/v2/accounts'), true);
+  assert.equal(isApiOnlyPath('/v3/accounts'), false);
   assert.equal(isApiOnlyPath('/health'), true);
   assert.equal(isApiOnlyPath('/'), false);
   assert.equal(isApiOnlyPath('/en'), false);
   assert.equal(isApiOnlyPath('/assets/index.js'), false);
-  // "/v1" without a trailing path is not an API call; it must not open the HTML fallback either.
-  assert.equal(isApiOnlyPath('/v1'), false);
+  // A request under the retired version still reaches the API, which answers it; it never gets the document shell.
+  assert.equal(isApiOnlyPath(`/v${1}/gaps`), true);
+  assert.equal(isApiOnlyPath('/v2'), false);
+  assert.equal(isApiOnlyPath('/v22/gaps'), false);
 });
 
 test('cross-surface links are correct in both deployment shapes', async () => {

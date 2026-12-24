@@ -1,11 +1,13 @@
 {
   "name": "@openppwr/dossier",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Attentus sp. z o.o. (https://attentus.pl)",
   "type": "module",
   "exports": {
     ".": "./src/index.mjs",
+    "./verify": "./src/verify/index.mjs",
     "./technical-documentation": "./src/technical-documentation.mjs",
     "./declaration-of-conformity": "./src/declaration-of-conformity.mjs",
     "./annex-pdf": "./src/annex-pdf.mjs",
@@ -13,7 +15,7 @@
     "./working-report-isolated": "./src/working-report-isolated.mjs"
   },
   "dependencies": {
-    "@openppwr/evidence": "1.4.0",
+    "@openppwr/evidence": "2.0.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "pdfkit": "^0.19.1"
   },
@@ -21,6 +23,7 @@
     "lint": "node ../../scripts/validation/syntax-check.mjs src",
     "typecheck": "node ../../scripts/validation/syntax-check.mjs src",
     "test:unit": "node ../../scripts/testing/run-unit-tests.mjs test",
+    "verify": "node src/verify-cli.mjs",
     "build": "node ../../scripts/validation/syntax-check.mjs src",
     "test:integration": "node ../../scripts/testing/run-integration-tests.mjs dossier test/*.integration.test.mjs"
   }

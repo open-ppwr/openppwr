@@ -25,7 +25,7 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot: resolve('.runtime-test', `session-${randomUUID()}`) });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
 });
 
@@ -37,27 +37,27 @@ after(async () => {
 });
 
 test('a request with no credential is rejected as AUTHENTICATION_REQUIRED', async () => {
-  const { response, body } = await jsonRequest('/v1/session');
+  const { response, body } = await jsonRequest('/v2/session');
   assert.equal(response.status, 401);
   assert.equal(body.error.code, 'AUTHENTICATION_REQUIRED');
 });
 
 test('an invalid credential is rejected as AUTHENTICATION_FAILED — the exact failure reported from /pl/app', async () => {
-  const { response, body } = await jsonRequest('/v1/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token' } });
+  const { response, body } = await jsonRequest('/v2/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token' } });
   assert.equal(response.status, 401);
   assert.equal(body.error.code, 'AUTHENTICATION_FAILED');
 });
 
 test('the failure message is localized so the interface can explain it in the user language', async () => {
-  const { body } = await jsonRequest('/v1/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token', 'accept-language': 'pl' } });
+  const { body } = await jsonRequest('/v2/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token', 'accept-language': 'pl' } });
   assert.equal(body.error.message, 'Uwierzytelnienie nie powiodło się.');
-  const german = await jsonRequest('/v1/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token', 'accept-language': 'de' } });
+  const german = await jsonRequest('/v2/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token', 'accept-language': 'de' } });
   assert.notEqual(german.body.error.message, body.error.message);
 });
 
 test('every role can establish a session and sees only its own identity', async () => {
   for (const [role, identity] of Object.entries(identities)) {
-    const { response, body } = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identity.token}` } });
+    const { response, body } = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identity.token}` } });
     assert.equal(response.status, 200, `${role} could not establish a session`);
     assert.equal(body.role, role);
     assert.equal(body.actorId, identity.id);
@@ -66,7 +66,7 @@ test('every role can establish a session and sees only its own identity', async 
 });
 
 test('the session response carries no secret material', async () => {
-  const { body } = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const { body } = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   // Pinned deliberately: any new field here is a deliberate disclosure decision, not an accident.
   // "permissions" lets the interface stop offering actions the server will refuse, and "expiresAt"
   // lets it show how long the session has left. Both describe the caller's own session and neither
@@ -83,9 +83,9 @@ test('the session response carries no secret material', async () => {
 });
 
 test('establishing a session grants no privilege by itself — authorization is still enforced per operation', async () => {
-  const auditorSession = await jsonRequest('/v1/session', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
+  const auditorSession = await jsonRequest('/v2/session', { headers: { authorization: `Bearer ${identities.read_only_auditor.token}` } });
   assert.equal(auditorSession.response.status, 200);
-  const denied = await jsonRequest('/v1/imports', {
+  const denied = await jsonRequest('/v2/imports?kind=master-data&mode=apply', {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.read_only_auditor.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ schemaVersion: '1.0', packaging: [] }),
@@ -94,13 +94,13 @@ test('establishing a session grants no privilege by itself — authorization is 
 });
 
 test('a correlation ID is returned so a user-visible failure can be traced without exposing internals', async () => {
-  const { response } = await jsonRequest('/v1/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token' } });
+  const { response } = await jsonRequest('/v2/session', { headers: { authorization: 'Bearer opp_test_not_a_real_token' } });
   assert.match(response.headers.get('x-correlation-id') || '', /^[A-Za-z0-9._:-]{1,128}$/);
 });
 
 test('no session response sets a cookie, so the bearer-only CSRF assessment still holds', async () => {
-  const anonymous = await fetch(`${baseUrl}/v1/session`);
-  const authenticated = await fetch(`${baseUrl}/v1/session`, { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const anonymous = await fetch(`${baseUrl}/v2/session`);
+  const authenticated = await fetch(`${baseUrl}/v2/session`, { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(anonymous.headers.get('set-cookie'), null);
   assert.equal(authenticated.headers.get('set-cookie'), null);
 });

@@ -36,13 +36,13 @@ async function fetchText(path, headers = {}) {
 }
 
 // 1. The API is the source of truth: it reports what the running process was built from.
-const versionResponse = await fetchText('/v1/version');
+const versionResponse = await fetchText('/v2/version');
 if (!versionResponse.response.ok) {
-  findings.push(`/v1/version returned ${versionResponse.response.status}`);
+  findings.push(`/v2/version returned ${versionResponse.response.status}`);
 } else {
   let build;
   try { build = JSON.parse(versionResponse.text); } catch { build = null; }
-  if (!build) findings.push('/v1/version did not return JSON');
+  if (!build) findings.push('/v2/version did not return JSON');
   else {
     checks.push(`api version=${build.version} revision=${build.revisionShort} channel=${build.channel} migrations=${build.migrationLevel}`);
     if (build.version !== expected.version) findings.push(`version: expected ${expected.version}, running ${build.version}`);

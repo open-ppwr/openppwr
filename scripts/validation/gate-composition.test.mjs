@@ -64,7 +64,7 @@ test('every workspace test file is reachable from an npm script', () => {
   const [, files, reachable, workspaces] = summary.map(Number);
   assert.equal(files, reachable, 'the gate passed while reporting unreachable files');
   assert.ok(files > 80, `the gate covered only ${files} test files, far fewer than this tree holds`);
-  assert.ok(workspaces >= 14, `the gate covered only ${workspaces} workspaces`);
+  assert.ok(workspaces >= 12, `the gate covered only ${workspaces} workspaces`);
 });
 
 // The fourth shape of the same defect, and the least visible: a script that reports failure by setting

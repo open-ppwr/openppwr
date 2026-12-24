@@ -28,9 +28,12 @@ test('web runtime serves SPA and streams API through the private origin',async()
     const page=await fetch(`http://127.0.0.1:${webPort}/en/community`);
     assert.equal(page.status,200);
     assert.match(await page.text(),/<div id="root"><\/div>/);
-    const proxied=await fetch(`http://127.0.0.1:${webPort}/v1/catalog/summary`,{headers:{authorization:'Bearer synthetic'}});
+    const proxied=await fetch(`http://127.0.0.1:${webPort}/v2/catalog/summary`,{headers:{authorization:'Bearer synthetic'}});
     assert.deepEqual(await proxied.json(),{proxied:true});
     assert.equal(forwardedAuthorization,'Bearer synthetic');
+    const proxiedV2=await fetch(`http://127.0.0.1:${webPort}/v2/accounts`,{headers:{authorization:'Bearer synthetic-v2'}});
+    assert.deepEqual(await proxiedV2.json(),{proxied:true});
+    assert.equal(forwardedAuthorization,'Bearer synthetic-v2');
   }finally{
     child.kill('SIGTERM');
     await new Promise((resolve)=>child.once('exit',resolve));
@@ -88,17 +91,19 @@ test('with a host map the runtime serves each hostname its own surface and refus
     // The API hostname serves the API and nothing else.
     assert.equal((await as('api.openppwr.eu','/en/pricing')).status,404);
     assert.equal((await as('api.openppwr.eu','/')).status,404);
-    assert.deepEqual(await (await as('api.openppwr.eu','/v1/catalog/summary')).json(),{proxied:true});
+    assert.deepEqual(await (await as('api.openppwr.eu','/v2/catalog/summary')).json(),{proxied:true});
+    assert.deepEqual(await (await as('api.openppwr.eu','/v2/accounts')).json(),{proxied:true});
 
     // Documentation, status and community never hold a credential, so they cannot reach the API.
     for(const hostname of ['docs.openppwr.eu','status.openppwr.eu','community.openppwr.eu']){
-      const denied=await as(hostname,'/v1/catalog/summary');
+      const denied=await as(hostname,'/v2/catalog/summary');
       assert.equal(denied.status,404,`${hostname} must not proxy to the API`);
+      assert.equal((await as(hostname,'/v2/accounts')).status,404,`${hostname} must not proxy /v2 to the API`);
     }
     // The application and demonstration surfaces must keep working, because their pages call the
     // API same-origin.
     for(const hostname of ['app.openppwr.eu','demo.openppwr.eu']){
-      assert.deepEqual(await (await as(hostname,'/v1/catalog/summary')).json(),{proxied:true},`${hostname} must proxy to the API`);
+      assert.deepEqual(await (await as(hostname,'/v2/catalog/summary')).json(),{proxied:true},`${hostname} must proxy to the API`);
     }
 
     // Cross-host redirects, and no loop back to the issuing host. The `/app` segment survives the
@@ -155,7 +160,7 @@ test('with a host map the runtime serves each hostname its own surface and refus
     }
     // The alias is not a second API origin, and a request that must not be silently repeated is refused
     // rather than redirected.
-    assert.equal((await as('www.openppwr.eu','/v1/catalog/summary')).status,404);
+    assert.equal((await as('www.openppwr.eu','/v2/catalog/summary')).status,404);
     assert.equal((await as('www.openppwr.eu','/en/pricing',{method:'POST'})).status,404);
   }finally{
     child.kill('SIGTERM');

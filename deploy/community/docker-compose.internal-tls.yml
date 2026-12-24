@@ -41,6 +41,16 @@ services:
       OPENPPWR_WORKER_HEALTH_HOST: "127.0.0.1"
     volumes: *internal-ca-mount
 
+  # The assessor and the verifier (2.0.0) are PostgreSQL clients like the worker: on a host whose database accepts TLS only they must require it and trust the
+  # internal CA, or the database rejects them and no run ever completes. They have no listener but the health endpoint on their own loopback, so no sidecar.
+  assessor:
+    environment: *internal-tls-client
+    volumes: *internal-ca-mount
+
+  verifier:
+    environment: *internal-tls-client
+    volumes: *internal-ca-mount
+
   web:
     environment:
       OPENPPWR_API_ORIGIN: "https://api:3001"

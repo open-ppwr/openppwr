@@ -19,6 +19,7 @@ import { staleAgainstRecomputation } from '../src/dossier-service.mjs';
 import { runAssessments } from '../src/assessment-service.mjs';
 import { ROUTE_MODULES } from '../src/route-modules.mjs';
 import { requiredPoints } from '../../../packages/packaging-master/src/reuse-systems.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database; let pool; let server; let baseUrl; let identity; let tenantId; let results;
 const storageRoot = resolve('.runtime-test', `k1round2-${randomUUID()}`);
@@ -53,16 +54,19 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: secret, storageRoot, routeModules: ROUTE_MODULES });
   await new Promise((done) => { server = app.listen(0, '127.0.0.1', done); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const body = await created.json();
   assert.equal(created.status, 201, JSON.stringify(body));
   tenantId = body.tenantId;
   tokensByRole = Object.fromEntries(Object.entries(body.identities).map(([role, value]) => [role, value.token]));
   identity = { tenantId, actorId: body.identities.compliance_manager.id, credentialHash: tokenHash(body.identities.compliance_manager.token) };
-  const imported = await fetch(`${baseUrl}/v1/imports`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'k1round2-catalogue' }, body: JSON.stringify(catalogue) });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'k1round2-catalogue' }, body: JSON.stringify(catalogueV2(catalogue)) });
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
+  // Version 2 does not take `country`; the country the 1.4.0 file stated is set the way a tenant updated from 1.4.0 holds it (the legacy country is a market).
+  await database.admin.query(`UPDATE packaging SET country = 'DE'`);
+  for (const packaging of catalogue.packaging) await database.admin.query('UPDATE packaging SET packaging_type = $2, recycled_content_pct = $3 WHERE id = $1', [packaging.id, packaging.packagingType, packaging.recycledContentPct]);
   const k1 = JSON.parse(await readFile(fileURLToPath(new URL('../../../docs/examples/ppwr-k1-rule-package.json', import.meta.url)), 'utf8'));
-  const loaded = await fetch(`${baseUrl}/v1/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
+  const loaded = await fetch(`${baseUrl}/v2/rule-packages`, { method: 'POST', headers: { authorization: `Bearer ${body.identities.tenant_admin.token}`, 'content-type': 'application/json' }, body: JSON.stringify(k1) });
   assert.equal(loaded.status, 201, JSON.stringify(await loaded.json()));
 });
 
@@ -258,15 +262,15 @@ test('Articles 18(6) and 19(5): the days since the non-conformity was identified
   assert.equal(outcome('M18-UNK', R.IMP_MEASURE), 'UNKNOWN', 'no verdict from the count');
   const token = (await tokens()).compliance_manager;
   // The run for the time before 2030 comes last in this file and supersedes the one at AT, so the row is chosen by its date.
-  const listed = await (await fetch(`${baseUrl}/v1/assessments?packagingId=M18-UNK&ruleId=${R.IMP_MEASURE}&limit=100`, { headers: { authorization: `Bearer ${token}` } })).json();
-  assert.equal(listed.items.find((item) => item.evaluated_at === AT.toISOString())?.days_since_identified, Number(expected), 'the assessment list sends the count to the screen');
-  const gaps = await (await fetch(`${baseUrl}/v1/gaps?packagingId=M18-UNK&ruleId=${R.IMP_MEASURE}`, { headers: { authorization: `Bearer ${token}` } })).json();
-  const current = (await sql("SELECT (input_snapshot->>'derived.importerCorrectiveMeasureDaysSinceIdentified')::int AS days FROM assessments WHERE id = $1", [gaps.items[0].current_assessment_id])).rows[0].days;
-  assert.ok('days_since_identified' in gaps.items[0], 'the gap list has the field');
-  assert.equal(gaps.items[0].days_since_identified, current, 'and it is the count of the assessment the gap points to');
-  const other = await (await fetch(`${baseUrl}/v1/assessments?packagingId=M18-UNK&limit=100`, { headers: { authorization: `Bearer ${token}` } })).json();
-  assert.ok(other.items.some((item) => !item.rule_id.startsWith('PPWR-ART18-6-')), 'premise: other rules are listed');
-  for (const item of other.items) if (!/^PPWR-ART(18-6|19-5)-/u.test(item.rule_id)) assert.equal(item.days_since_identified, null, item.rule_id);
+  const listed = await (await fetch(`${baseUrl}/v2/assessments?packagingId=M18-UNK&ruleId=${R.IMP_MEASURE}&current=false&limit=100`, { headers: { authorization: `Bearer ${token}` } })).json();
+  assert.equal(listed.items.find((item) => item.evaluatedAt === AT.toISOString())?.daysSinceIdentified, Number(expected), 'the assessment list sends the count to the screen');
+  const gaps = await (await fetch(`${baseUrl}/v2/gaps?packagingId=M18-UNK&ruleId=${R.IMP_MEASURE}`, { headers: { authorization: `Bearer ${token}` } })).json();
+  const current = (await sql("SELECT (input_snapshot->>'derived.importerCorrectiveMeasureDaysSinceIdentified')::int AS days FROM assessments WHERE id = $1", [gaps.items[0].currentAssessmentId])).rows[0].days;
+  assert.ok('daysSinceIdentified' in gaps.items[0], 'the gap list has the field');
+  assert.equal(gaps.items[0].daysSinceIdentified, current, 'and it is the count of the assessment the gap points to');
+  const other = await (await fetch(`${baseUrl}/v2/assessments?packagingId=M18-UNK&limit=100`, { headers: { authorization: `Bearer ${token}` } })).json();
+  assert.ok(other.items.some((item) => !item.ruleId.startsWith('PPWR-ART18-6-')), 'premise: other rules are listed');
+  for (const item of other.items) if (!/^PPWR-ART(18-6|19-5)-/u.test(item.ruleId)) assert.equal(item.daysSinceIdentified, null, item.ruleId);
   // The count grows with the calendar. A review on the next day is not refused for that alone.
   await runAssessments(pool, identity, { packagingIds: IDS, at: AT });
   const nextDay = new Date(AT.getTime() + 86400000);
@@ -304,12 +308,12 @@ test('Articles 29(2) and 29(3) are not in force before 1 January 2030', async ()
 test('the register takes the two statements of Article 29(13) through the API and the informational route shows the exemption', async () => {
   await build();
   const token = (await tokens()).compliance_manager;
-  const post = await fetch(`${baseUrl}/v1/packaging/T-SALES/transport-classifications`, {
+  const post = await fetch(`${baseUrl}/v2/packaging/T-SALES/transport-classifications`, {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ flowKind: 'between_own_sites', transportFormat: 'plastic_crate', transportUse: true, dangerousGoods: false, customDesignedMachinery: false, microEnterprise: true, atMostOneThousandKg: true, statedOn: '2026-12-01' }),
   });
   assert.equal(post.status, 201, await post.text());
-  const view = await fetch(`${baseUrl}/v1/packaging/T-SALES/reuse-targets?at=2026-12-22`, { headers: { authorization: `Bearer ${token}` } });
+  const view = await fetch(`${baseUrl}/v2/packaging/T-SALES/reuse-targets?at=2026-12-22`, { headers: { authorization: `Bearer ${token}` } });
   const body = await view.json();
   assert.equal(view.status, 200, JSON.stringify(body));
   assert.equal(body.results[0].scope, 'exempt_art_29_13');

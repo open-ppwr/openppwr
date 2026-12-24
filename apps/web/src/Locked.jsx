@@ -52,7 +52,7 @@ export function lockMessage(t,lock){
 // reader announces it with the control instead of reaching a silent dead button.
 //
 // It deliberately cannot leak object existence. The three things it can say are "you are not signed in",
-// "this role does not hold this permission" — the registry is unauthenticated at `/v1/permissions` and
+// "this role does not hold this permission" — the registry is unauthenticated at `/v2/permissions` and
 // the role matrix renders all of it — and "this step comes first". None of them states whether a
 // particular record exists, which is the distinction `requirePermission` protects by answering 404
 // rather than 403.

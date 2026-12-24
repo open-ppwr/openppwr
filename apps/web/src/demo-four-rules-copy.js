@@ -10,9 +10,9 @@ const ul = (items) => ({ kind: 'ul', items });
 const h = (text) => ({ kind: 'h', text });
 const line = (counts) => `${counts.PASS} PASS, ${counts.FAIL} FAIL, ${counts.UNKNOWN} UNKNOWN, ${counts.NOT_APPLICABLE} NOT APPLICABLE`;
 const WAY = {
-  en: { remediate: 'Remediate the gap on the gaps step and enter the recycled content', masterData: 'Data exchange, Update master data: correct the figures' },
-  pl: { remediate: 'Działanie naprawcze do luki w kroku luk, z podaniem zawartości recyklatu', masterData: 'Wymiana danych, Aktualizacja danych podstawowych: popraw wartości' },
-  de: { remediate: 'Lücke im Schritt Lücken beheben und den Rezyklatanteil angeben', masterData: 'Datenaustausch, Stammdaten aktualisieren: Werte korrigieren' },
+  en: { remediate: 'Remediate the gap on the gaps step and enter the recycled content', masterData: 'Data exchange, Update master data: correct the figures', materials: 'Data exchange, Update master data: import the material correction file acme-correction-materials.json and confirm the decision' },
+  pl: { remediate: 'Działanie naprawcze do luki w kroku luk, z podaniem zawartości recyklatu', masterData: 'Wymiana danych, Aktualizacja danych podstawowych: popraw wartości', materials: 'Wymiana danych, Aktualizacja danych podstawowych: zaimportuj plik poprawki materiałów acme-correction-materials.json i potwierdź decyzję' },
+  de: { remediate: 'Lücke im Schritt Lücken beheben und den Rezyklatanteil angeben', masterData: 'Datenaustausch, Stammdaten aktualisieren: Werte korrigieren', materials: 'Datenaustausch, Stammdaten aktualisieren: Korrekturdatei für Materialien acme-correction-materials.json importieren und die Entscheidung bestätigen' },
 };
 const gapLines = (locale) => FOUR_RULES.gaps.map((gap) => `${gap.id}, ${gap.rule}: ${WAY[locale][gap.way]} (${gap.value}).`);
 

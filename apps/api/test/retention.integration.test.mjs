@@ -21,10 +21,10 @@ import { access, copyFile, mkdir, readdir, rename, rm, writeFile } from 'node:fs
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
-import { createAcmeValidJsonImport } from '@openppwr/testing';
 import { VerdictStubScanner, cleanupRetainedEvidence, processNextScanJob } from '@openppwr/worker';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp, createVerifiedContext } from '../src/app.mjs';
+import { loadLegacyDemoCatalogue, makeClient } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -51,7 +51,7 @@ async function upload(requirement, bytes, { filename = 'declaration.pdf', mime =
   form.set('supplierId', requirement.supplier_id);
   form.set('evidenceType', requirement.evidence_type);
   form.set('file', new Blob([bytes], { type: mime }), filename);
-  const result = await jsonRequest('/v1/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
+  const result = await jsonRequest('/v2/evidence', { method: 'POST', headers: { authorization: `Bearer ${identities.evidence_contributor.token}` }, body: form });
   assert.equal(result.response.status, 202, `upload failed: ${JSON.stringify(result.body)}`);
   return result.body;
 }
@@ -108,7 +108,7 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((listening) => { server = app.listen(0, '127.0.0.1', listening); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', {
+  const created = await jsonRequest('/v2/bootstrap', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret },
     body: '{}',
@@ -116,13 +116,11 @@ before(async () => {
   assert.equal(created.response.status, 201);
   identities = created.body.identities;
   tenantId = created.body.tenantId;
-  const imported = await jsonRequest('/v1/imports', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'retention-catalog' },
-    body: JSON.stringify(createAcmeValidJsonImport()),
-  });
-  assert.equal(imported.response.status, 201);
-  requirements = (await jsonRequest('/v1/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } })).body.items;
+  // The demonstration rule (format 1) reads the legacy columns, which a file of /v2 no longer writes: loadLegacyDemoCatalogue sets them the way a database
+  // upgraded from 1.4.0 carries them, so the requirements of the rule exist (they follow the data).
+  const imported = await loadLegacyDemoCatalogue(makeClient({ baseUrl, tokenOf: (role) => identities[role].token }), database, { key: 'retention-catalog' });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  requirements = (await jsonRequest('/v2/evidence-requirements', { headers: { authorization: `Bearer ${identities.evidence_contributor.token}` } })).body.items;
   assert.ok(requirements.length >= 4);
   worker = await createVerifiedContext(pool, identities.worker.token);
 });
@@ -262,7 +260,7 @@ test('the sweep deletes only evidence that was never accepted', async () => {
   const scanned = await processNextScanJob({ pool: workerPool, identity: worker, storageRoot, scanner: new VerdictStubScanner({ runtime: 'test' }) });
   assert.equal(scanned.evidenceId, clean.id);
   assert.equal(scanned.scanStatus, 'clean');
-  const reviewed = await jsonRequest(`/v1/evidence/${clean.id}/review`, {
+  const reviewed = await jsonRequest(`/v2/evidence/${clean.id}/review`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.evidence_reviewer.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ decision: 'accepted' }),
@@ -290,7 +288,7 @@ test('every deletion appends exactly one audit event and the chain still verifie
   const deleted = await database.admin.query(`SELECT count(*)::int AS count FROM evidence_files WHERE retention_status='deleted'`);
   assert.equal(events.rowCount, deleted.rows[0].count, 'one event per deleted item, no more and no fewer');
   for (const row of events.rows) assert.ok(row.payload.cutoff, 'the event records the cutoff it acted on');
-  const verified = await jsonRequest('/v1/audit/verify', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
+  const verified = await jsonRequest('/v2/audit/verify', { headers: { authorization: `Bearer ${identities.tenant_admin.token}` } });
   assert.equal(verified.body.valid, true);
 });
 

@@ -136,6 +136,17 @@ function floorPercent(numerator, denominator, places) {
   return Number(`${(scaled / factor).toString()}.${(scaled % factor).toString().padStart(places, '0')}`);
 }
 
+// What is known of the weight of an undetermined packaging, so that the effect it could have on an average can be bounded: the plastic mass of the
+// pieces made and, when the recycled mass is established, the recycled mass of them. Null when the figure is not known.
+function knownMasses(profile, units) {
+  const plastic = profile ? parseDecimal(profile.plasticMassG) : null;
+  const recycled = profile ? parseDecimal(profile.recycledPlasticMassG) : null;
+  return {
+    weightedPlasticMassG: plastic !== null && plastic > 0n && units !== null ? formatDecimal(plastic * units) : null,
+    weightedRecycledMassG: recycled !== null && units !== null ? formatDecimal(recycled * units) : null,
+  };
+}
+
 export function computePlantYearAverage({ plantCode, calendarYear, production = [], profiles = {} } = {}) {
   const profileOf = (id) => (profiles instanceof Map ? profiles.get(id) : profiles[id]);
   const rows = production.filter((row) => row.plantCode === plantCode && Number(row.calendarYear) === Number(calendarYear));
@@ -145,18 +156,19 @@ export function computePlantYearAverage({ plantCode, calendarYear, production = 
   for (const row of rows) {
     const units = intOf(row.unitsProduced);
     const profile = profileOf(row.packagingId);
-    if (units === null) { undetermined.push({ packagingId: row.packagingId, reason: 'units_not_a_positive_whole_number' }); continue; }
-    if (profile === undefined || profile === null) { undetermined.push({ packagingId: row.packagingId, reason: 'packaging_profile_missing' }); continue; }
+    if (units === null) { undetermined.push({ packagingId: row.packagingId, reason: 'units_not_a_positive_whole_number', ...knownMasses(null, null) }); continue; }
+    if (profile === undefined || profile === null) { undetermined.push({ packagingId: row.packagingId, reason: 'packaging_profile_missing', ...knownMasses(null, units) }); continue; }
     if (isExcluded(profile.category)) { excluded.push({ packagingId: row.packagingId, reason: profile.category }); continue; }
-    if (profile.category === null || profile.category === undefined) { undetermined.push({ packagingId: row.packagingId, reason: profile.categoryReason ?? 'category_not_established' }); continue; }
+    if (profile.category === null || profile.category === undefined) { undetermined.push({ packagingId: row.packagingId, reason: profile.categoryReason ?? 'category_not_established', ...knownMasses(profile, units) }); continue; }
     // Every plastic part is below 5 % of the unit (Article 7(5)(b)) or the packaging holds no plastic: nothing of it is in the average.
     if (profile.noQualifyingPlastic === true) { excluded.push({ packagingId: row.packagingId, reason: 'no_plastic_part_of_five_percent_or_more' }); continue; }
     const plastic = parseDecimal(profile.plasticMassG);
     const recycled = parseDecimal(profile.recycledPlasticMassG);
-    if (plastic === null || recycled === null || plastic <= 0n) { undetermined.push({ packagingId: row.packagingId, reason: profile.massReason ?? 'plastic_mass_not_established' }); continue; }
+    if (plastic === null || recycled === null || plastic <= 0n) { undetermined.push({ packagingId: row.packagingId, reason: profile.massReason ?? 'plastic_mass_not_established', ...knownMasses(profile, units) }); continue; }
     const key = `${profile.category}|${profile.annexIICategory ?? ''}`;
-    const group = groups.get(key) ?? { category: profile.category, annexIICategory: profile.annexIICategory ?? null, packagingIds: [], units: 0n, plasticMass: 0n, recycledMass: 0n };
+    const group = groups.get(key) ?? { category: profile.category, annexIICategory: profile.annexIICategory ?? null, packagingIds: [], members: [], units: 0n, plasticMass: 0n, recycledMass: 0n };
     group.packagingIds.push(row.packagingId);
+    group.members.push({ packagingId: row.packagingId, weightedPlasticMassG: formatDecimal(plastic * units), weightedRecycledMassG: formatDecimal(recycled * units) });
     group.units += units;
     group.plasticMass += plastic * units;
     group.recycledMass += recycled * units;
@@ -171,6 +183,8 @@ export function computePlantYearAverage({ plantCode, calendarYear, production = 
       categoryPoint: RECYCLED_CONTENT_CATEGORIES[group.category] ?? null,
       annexIICategory: group.annexIICategory,
       packagingIds: group.packagingIds.sort(),
+      // The packagings of the group one by one (masses weighted by the pieces made), for the bound that must treat each packaging on its own.
+      members: group.members.sort((a, b) => a.packagingId.localeCompare(b.packagingId)),
       units: group.units.toString(),
       weightedPlasticMassG: formatDecimal(group.plasticMass),
       weightedRecycledMassG: formatDecimal(group.recycledMass),
@@ -205,4 +219,64 @@ export function derivePlantAverageInput({ packagingId, category, annexIICategory
   const lowest = Math.min(...known);
   if (unknown === 0) return { value: lowest, reason: null };
   return lowest < thresholdPercent ? { value: lowest, reason: null } : { value: null, reason: 'a_plant_average_is_not_established' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The shortfall that no completion of the data can lift.
+//
+// A packaging of the plant whose group of Table 1 of Annex II, category, mass or share is not established could land in any group of the plant, or in a
+// group of its own, or (when its category is not established) outside the category altogether. A verdict may stand on incomplete data only in one
+// direction: a shortfall that exists in EVERY such completion. A figure above the minimum is never a PASS then, however it was computed.
+//
+// Every group is judged by the sign of  excess = recycled * 100 - minimum * plastic  (exact, no division). The excess of a group is the sum of the excess of
+// its packagings, so a partition of the packagings into groups always leaves the sum of the excess of all groups as it was, whatever the partition.
+//   - A group whose excess stays negative even when every packaging that could join it brings its best excess (a packaging that is not established joins
+//     with its recorded recycled mass, or with 100 % of its plastic when that is not recorded) is below the minimum in every completion.
+//   - If the excess of all established groups, of the packagings of an undetermined group (each of them counted, they are in the category) and of the
+//     best excess of the packagings that may lie outside the category is negative, some group is below the minimum in every completion, because the
+//     excess of the groups adds up to that sum.
+// A packaging whose plastic mass is not known has no bound: nothing is certain then.
+//
+//   groups     [{ plasticMassG, recycledMassG }]  established groups (decimal texts of `computePlantYearAverage`, weighted by the pieces made)
+//   free       [{ plasticMassG, recycledMassG }]  packagings of the category whose group of Annex II is not recorded, one by one
+//   unknowns   [{ weightedPlasticMassG, weightedRecycledMassG }]  packagings that may belong to the category or lie outside it
+//   minimum    the minimum in percent, a number with at most six decimals
+// Returns { certain, floorValue }: `floorValue` is the figure to compare, cut off at six decimals, below the minimum, when `certain` is true.
+export function certainShortfall({ groups = [], free = [], unknowns = [], minimum }) {
+  if (typeof minimum !== 'number') throw new TypeError('minimum is required');
+  const none = { certain: false, floorValue: null };
+  const limit = BigInt(Math.round(minimum * 1_000_000));
+  const excessOf = (plastic, recycled) => recycled * 100_000_000n - limit * plastic;
+  let lift = 0n; // what the packagings that could join a group bring at best
+  let pooledPlastic = 0n;
+  let pooledRecycled = 0n;
+  let pooledExcess = 0n;
+  for (const item of free) {
+    const plastic = parseDecimal(item.plasticMassG);
+    const recycled = parseDecimal(item.recycledMassG);
+    if (plastic === null || recycled === null || plastic <= 0n) return none;
+    const excess = excessOf(plastic, recycled);
+    if (excess > 0n) lift += excess;
+    pooledPlastic += plastic; pooledRecycled += recycled; pooledExcess += excess;
+  }
+  for (const item of unknowns) {
+    const plastic = parseDecimal(item.weightedPlasticMassG);
+    if (plastic === null || plastic <= 0n) return none;
+    const known = parseDecimal(item.weightedRecycledMassG);
+    const recycled = known === null || known > plastic ? plastic : known;
+    const excess = excessOf(plastic, recycled);
+    if (excess > 0n) { lift += excess; pooledPlastic += plastic; pooledRecycled += recycled; pooledExcess += excess; }
+  }
+  const figures = [];
+  for (const group of groups) {
+    const plastic = parseDecimal(group.plasticMassG);
+    const recycled = parseDecimal(group.recycledMassG);
+    if (plastic === null || recycled === null || plastic <= 0n) return none;
+    const excess = excessOf(plastic, recycled);
+    pooledPlastic += plastic; pooledRecycled += recycled; pooledExcess += excess;
+    if (excess + lift < 0n) figures.push(floorPercent(recycled, plastic, 6));
+  }
+  if (pooledExcess < 0n && pooledPlastic > 0n) figures.push(floorPercent(pooledRecycled, pooledPlastic, 6));
+  const usable = figures.filter((figure) => typeof figure === 'number');
+  return usable.length === 0 ? none : { certain: true, floorValue: Math.min(...usable) };
 }

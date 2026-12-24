@@ -27,7 +27,7 @@ const ALERT_VARIABLES = [
 // A path that carries an identifier, so the assertion below is about a real one rather than a shape.
 const REJECTED_CREDENTIAL_VALUE = 'opp_live_integration_value_x9';
 const EVIDENCE_ID = '00000000-0000-4000-8000-0000000000ff';
-const REFUSED_PATH = `/v1/evidence/${EVIDENCE_ID}/download`;
+const REFUSED_PATH = `/v2/evidence/${EVIDENCE_ID}/download`;
 
 let database;
 let pool;

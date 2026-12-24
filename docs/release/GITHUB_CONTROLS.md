@@ -99,7 +99,7 @@ right and not an implied consequence of publishing the image.
 
 ## Refusing to overwrite a published tag
 
-The publish step inspects `ghcr.io/open-ppwr/openppwr:1.4.0` and refuses to proceed if it resolves, and
+The publish step inspects `ghcr.io/open-ppwr/openppwr:2.0.0` and refuses to proceed if it resolves, and
 it refuses equally if the inspection fails in a way that does not prove absence. This is a check followed
 by an act, not registry-enforced immutability, and the distinction matters: between the inspection and
 the push, nothing in the registry itself prevents the tag appearing. What actually closes that window is

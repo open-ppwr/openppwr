@@ -89,19 +89,17 @@ test('every code of the new registers and routes has an EN, PL and DE text; the 
   assert.ok(Object.keys(EPR_REGISTRATION_MESSAGES.en).length > 30);
 });
 
-test('the module mounts the routes of the table, answers 405 on rewrite, and mounts nothing else', () => {
+test('the module mounts the routes of the table and mounts nothing else (no PUT and no DELETE: a correction is a new row, and a rewrite is a path nothing answers)', () => {
   const mounted = [];
   const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map((method) => [method, (path) => mounted.push(`${method.toUpperCase()} ${path}`)]));
   const noop = () => undefined;
   registerEprRegistrationRoutes(app, {
-    express: { json: noop }, pool: {}, rateLimit: () => noop, asyncRoute: noop, requirePermission: noop, requirePkgId: noop, requireUuid: noop, parsePagination: noop,
+    express: { json: noop }, pool: {}, rateLimit: () => noop, asyncRoute: () => () => undefined, requirePermission: noop, requirePkgId: noop, requireUuid: noop, parsePagination: noop,
   });
   assert.deepEqual(mounted.sort(), [
-    'DELETE /v1/economic-operators/:id/epr-report-submissions', 'DELETE /v1/epr-simplified-thresholds', 'DELETE /v1/national-producer-registers',
-    'GET /v1/economic-operators/:id/epr-report-submissions', 'GET /v1/epr-simplified-thresholds', 'GET /v1/epr/report-variant', 'GET /v1/national-producer-registers',
-    'GET /v1/packaging/:id/epr-registration-inputs',
-    'POST /v1/economic-operators/:id/epr-report-submissions', 'POST /v1/epr-simplified-thresholds', 'POST /v1/national-producer-registers',
-    'PUT /v1/economic-operators/:id/epr-report-submissions', 'PUT /v1/epr-simplified-thresholds', 'PUT /v1/national-producer-registers',
+    'GET /v2/economic-operators/:id/epr-report-submissions', 'GET /v2/epr-simplified-thresholds', 'GET /v2/epr/report-variant', 'GET /v2/national-producer-registers',
+    'GET /v2/packaging/:id/epr-registration-inputs',
+    'POST /v2/economic-operators/:id/epr-report-submissions', 'POST /v2/epr-simplified-thresholds', 'POST /v2/national-producer-registers',
   ].sort());
 });
 

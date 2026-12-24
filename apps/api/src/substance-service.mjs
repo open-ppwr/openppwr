@@ -889,14 +889,3 @@ export async function getContactPoint(pool, identity, operatorId) {
     return { operatorId, current: items.length ? items[items.length - 1] : null, history: items };
   });
 }
-
-// ---------------------------------------------------------------------------------------------------
-// Append-only enforcement at the route
-
-// The refusal for PUT and DELETE on a result collection. A result is never changed or removed: the runtime
-// principal holds no UPDATE and no DELETE on the two result tables (047), and the route says so with a status
-// that names the reason (405) instead of leaving the caller to an unmatched route. A correction is a new result
-// that names the one it replaces.
-export function rejectResultRewrite() {
-  return fail('SUBSTANCE_RESULT_IMMUTABLE', 'A recorded result is not changed or removed; a corrected result is recorded as a new result that names the result it replaces.', 405);
-}

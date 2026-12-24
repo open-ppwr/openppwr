@@ -1,5 +1,7 @@
 import { selectApplicableRules } from '@openppwr/rule-packages';
 import { ruleSelectionCandidate } from './assessment-service.mjs';
+import { loadSubjectUniverse } from './subject-inputs.mjs';
+import { linkNeedsRule } from './subject-inputs-operator.mjs';
 
 // Readiness of a tenant for a frozen review, measured against the rules IN FORCE today.
 //
@@ -18,6 +20,11 @@ import { ruleSelectionCandidate } from './assessment-service.mjs';
 //   * no gap is open for a rule in force (a gap counts as open until it is closed, `remediated` included, as
 //     before: a correction is not proof until the reassessment closes the gap).
 //
+// A rule has a subject (a packaging, a packaging on a market, a producer, a producer on a market, in a year). The set a rule needs is the set of
+// subjects of its kind that exist in the data, and every one of them needs a current non-blocking assessment: one producer with an open gap
+// blocks the review, whatever the number of its packagings. A packaging that belongs to no subject of the kind (no market, no producer linked) is
+// not skipped: it is expected to hold the UNKNOWN result about the packaging that names the missing link, which blocks until the link is recorded.
+//
 // Results and gaps under rules that are no longer in force (withdrawn, replaced by a newer version, expired)
 // do not block, and they do not disappear: they are carried into the snapshot labelled as historical, with a
 // warning per rule that the dossier prints in the snapshot's language.
@@ -29,12 +36,11 @@ import { ruleSelectionCandidate } from './assessment-service.mjs';
 
 export const READINESS_LIST_LIMIT = 20;
 
-const BLOCKING_OUTCOMES = new Set(['FAIL', 'UNKNOWN']);
 const pairKey = (ruleId, version) => `${ruleId}\u0000${version}`;
+const subjectPairKey = (kind, key, ruleId, version) => `${kind}\u0000${key}\u0000${pairKey(ruleId, version)}`;
+const aboutSubject = (kind, subject) => (kind === 'packaging' ? {} : { subjectKind: kind, subject });
 
 const day = (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value ?? null);
-
-export const HISTORICAL_REASONS = Object.freeze(['withdrawn', 'superseded', 'expired', 'not_yet_in_force', 'unknown_rule']);
 
 // Why a rule version is not in force today. `withdrawn` wins over `superseded`: an operator withdrew it.
 function historicalReason(row, inForceVersions, today) {
@@ -45,23 +51,28 @@ function historicalReason(row, inForceVersions, today) {
   return 'expired';
 }
 
+// Whether a rule version is in force on `today`, and if not why. `inForce` is [{ ruleId, version }], `rows` the rule versions.
+export function standingResolver(inForce, rows, today) {
+  const inForceVersions = new Map(inForce.map((rule) => [rule.ruleId, rule.version]));
+  const ruleByPair = new Map(rows.map((row) => [pairKey(row.rule_id, row.version), row]));
+  return (ruleId, version) => {
+    if (inForceVersions.get(ruleId) === version) return { standing: 'in_force', reason: null, supersededBy: null };
+    const reason = historicalReason(ruleByPair.get(pairKey(ruleId, version)), inForceVersions, today);
+    return { standing: 'historical', reason, supersededBy: reason === 'superseded' ? inForceVersions.get(ruleId) : null };
+  };
+}
+
 export async function reviewReadiness(client, { at = new Date() } = {}) {
   const today = at.toISOString().slice(0, 10);
   // Sequential on purpose: one client runs one statement at a time.
   const packagingRows = await client.query('SELECT id FROM packaging ORDER BY id');
   const ruleRows = await client.query('SELECT * FROM rule_versions');
-  const assessmentRows = await client.query(`SELECT a.id,a.packaging_id,a.rule_id,a.rule_version,r.outcome
-                  FROM assessments a JOIN assessment_results r ON r.tenant_id=a.tenant_id AND r.assessment_id=a.id
-                  WHERE a.status='completed' ORDER BY a.packaging_id,a.rule_id,a.id`);
-  const gapRows = await client.query('SELECT id,packaging_id,rule_id,rule_version,status FROM gaps ORDER BY id');
-  // R2-02: a current assessment recorded before a change that reaches its packaging (any table that feeds an assessment, see
-  // migration 085), or before a file of one of its suppliers expired, describes data that is no longer the data.
-  const staleRows = await client.query(`SELECT a.packaging_id, a.rule_id, a.rule_version FROM assessments a
-      WHERE a.status = 'completed' AND (
-        EXISTS (SELECT 1 FROM assessment_input_changes c WHERE c.tenant_id = a.tenant_id AND c.packaging_id IN (a.packaging_id, '') AND c.changed_at > a.recorded_at)
-        OR EXISTS (SELECT 1 FROM evidence_files f WHERE f.tenant_id = a.tenant_id AND f.expires_at > a.recorded_at AND f.expires_at <= $1
-                    AND f.supplier_id IN (SELECT r.supplier_id FROM evidence_requirements r WHERE r.tenant_id = a.tenant_id AND r.packaging_id = a.packaging_id)))
-      ORDER BY a.packaging_id, a.rule_id`, [at.toISOString()]);
+  const assessmentRows = await client.query(`SELECT subject_kind,subject_key,rule_id,rule_version FROM assessments WHERE status='completed' ORDER BY subject_kind,subject_key,rule_id,id`);
+  // What blocks (a FAIL or UNKNOWN, an open gap, a result older than the data or with a rejected proposal against it) is decided by one function of the
+  // database, which also refuses the insert of a review snapshot (migration 119).
+  const blockers = (await client.query(
+    `SELECT kind,id,packaging_id,subject_kind,subject,rule_id,rule_version,detail FROM openppwr_review_blockers(openppwr_current_tenant(), $1::timestamptz)
+      ORDER BY kind, CASE WHEN kind = 'gap' THEN id END, subject_kind, subject_key, rule_id, id`, [at.toISOString()])).rows;
 
   const inForce = selectApplicableRules(ruleRows.rows.map(ruleSelectionCandidate), { at })
     .map((candidate) => ({ ruleId: candidate.ruleId, version: candidate.version }));
@@ -76,40 +87,89 @@ export async function reviewReadiness(client, { at = new Date() } = {}) {
     : inForce;
   const requiredKeys = new Set(required.map((rule) => pairKey(rule.ruleId, rule.version)));
   const requiredRuleIds = new Set(required.map((rule) => rule.ruleId));
+  const kindOfPair = new Map(required.map((rule) => [pairKey(rule.ruleId, rule.version), ruleByPair.get(pairKey(rule.ruleId, rule.version))?.subject_kind ?? 'packaging']));
+
+  // What exists to be judged, for the kinds the required rules are about (other than a packaging, whose set is the packaging records).
+  const otherKinds = [...new Set(kindOfPair.values())].filter((kind) => kind !== 'packaging');
+  const tenantId = (await client.query("SELECT current_setting('openppwr.tenant_id', true) AS tenant_id")).rows[0]?.tenant_id ?? null;
+  const universe = otherKinds.length ? await loadSubjectUniverse(client, tenantId, otherKinds, { at }) : null;
+  // The subjects each required rule expects a current result for: { kind, key, subject, packagingId }.
+  const expectedOf = new Map();
+  for (const rule of required) {
+    const kind = kindOfPair.get(pairKey(rule.ruleId, rule.version));
+    if (kind === 'packaging') {
+      expectedOf.set(pairKey(rule.ruleId, rule.version), packagingRows.rows.map((row) => ({ kind: 'packaging', key: row.id, subject: { packagingId: row.id }, packagingId: row.id })));
+      continue;
+    }
+    const set = universe.sets[kind];
+    const own = set.subjects.map((item) => ({ kind, key: item.key, subject: item.subject, packagingId: item.subject.packagingId ?? null }));
+    // A packaging the rule is not about on the market it has no producer on (`notFor`) is not waited for: the assessment writes no result for it.
+    const unassigned = [...new Set(set.unassigned.filter((item) => linkNeedsRule(item, rule.ruleId)).map((item) => item.packagingId))].sort()
+      .map((packagingId) => ({ kind: 'packaging', key: packagingId, subject: { packagingId }, packagingId }));
+    expectedOf.set(pairKey(rule.ruleId, rule.version), [...own, ...unassigned]);
+  }
 
   const currentByKey = new Map();
-  for (const row of assessmentRows.rows) currentByKey.set(`${row.packaging_id}\u0000${pairKey(row.rule_id, row.rule_version)}`, row);
+  for (const row of assessmentRows.rows) currentByKey.set(subjectPairKey(row.subject_kind, row.subject_key, row.rule_id, row.rule_version), row);
 
   const missing = [];
-  for (const packaging of packagingRows.rows) {
-    for (const rule of required) {
-      if (!currentByKey.has(`${packaging.id}\u0000${pairKey(rule.ruleId, rule.version)}`)) missing.push({ packagingId: packaging.id, ruleId: rule.ruleId, ruleVersion: rule.version });
+  let expectedAssessments = 0;
+  for (const rule of required) {
+    const expected = expectedOf.get(pairKey(rule.ruleId, rule.version));
+    expectedAssessments += expected.length;
+    for (const item of expected) {
+      if (!currentByKey.has(subjectPairKey(item.kind, item.key, rule.ruleId, rule.version))) {
+        missing.push({ packagingId: item.packagingId, ...aboutSubject(item.kind, item.subject), ruleId: rule.ruleId, ruleVersion: rule.version });
+      }
     }
   }
-  const blockingOutcomes = assessmentRows.rows
-    .filter((row) => requiredKeys.has(pairKey(row.rule_id, row.rule_version)) && BLOCKING_OUTCOMES.has(row.outcome))
-    .map((row) => ({ packagingId: row.packaging_id, ruleId: row.rule_id, ruleVersion: row.rule_version, outcome: row.outcome }));
-  const openGaps = gapRows.rows
-    .filter((row) => row.status !== 'closed' && requiredRuleIds.has(row.rule_id))
-    .map((row) => ({ id: row.id, packagingId: row.packaging_id, ruleId: row.rule_id, ruleVersion: row.rule_version, status: row.status }));
+  const of = (kind) => blockers.filter((row) => row.kind === kind);
+  const blockingOutcomes = of('outcome')
+    .map((row) => ({ packagingId: row.packaging_id, ...aboutSubject(row.subject_kind, row.subject), ruleId: row.rule_id, ruleVersion: row.rule_version, outcome: row.detail }));
+  const openGaps = of('gap')
+    .map((row) => ({ id: row.id, packagingId: row.packaging_id, ...aboutSubject(row.subject_kind, row.subject), ruleId: row.rule_id, ruleVersion: row.rule_version, status: row.detail }));
 
-  // Packaging whose current result for a rule in force is stale, once each; the rule pair is not shown (the remedy is one run).
-  const stale = [...new Set(staleRows.rows.filter((row) => requiredKeys.has(pairKey(row.rule_id, row.rule_version))).map((row) => row.packaging_id))]
-    .map((packagingId) => ({ packagingId }));
+  // Subjects with a result that is out of date, once each; the rule pair is not shown (the remedy is one run).
+  const staleSubjects = new Map();
+  for (const row of of('stale')) {
+    if (row.packaging_id !== null) staleSubjects.set(row.packaging_id, { packagingId: row.packaging_id });
+    else staleSubjects.set(`${row.subject_kind}\u0000${JSON.stringify(row.subject)}`, { packagingId: null, subjectKind: row.subject_kind, subject: row.subject });
+  }
+  const stale = [...staleSubjects.entries()].sort((left, right) => (left[0] < right[0] ? -1 : 1)).map(([, value]) => value);
 
-  const standingOf = (ruleId, version) => {
-    if (inForceVersions.get(ruleId) === version) return { standing: 'in_force', reason: null, supersededBy: null };
-    const reason = historicalReason(ruleByPair.get(pairKey(ruleId, version)), inForceVersions, today);
-    return { standing: 'historical', reason, supersededBy: reason === 'superseded' ? inForceVersions.get(ruleId) : null };
-  };
+  const standingOf = standingResolver(inForce, ruleRows.rows, today);
+
+  // A run that ended with pairs it could not bring up to date (the data changed under it) leaves older results in force: the review is not ready until the pairs it left are assessed.
+  // A later run clears it when it is a full run of the whole tenant, or when its scope names every packaging the incomplete run listed (and none of another kind).
+  const incomplete = (await client.query(`SELECT id, finished_at, verification_counts FROM assessment_runs WHERE status = 'incomplete' ORDER BY finished_at DESC, id DESC LIMIT 1`)).rows[0];
+  let incompleteRun = null;
+  if (incomplete) {
+    const stale = incomplete.verification_counts?.staleSubjects ?? [];
+    const later = (await client.query(`SELECT scope FROM assessment_runs WHERE status = 'succeeded' AND finished_at > $1 ORDER BY finished_at`, [incomplete.finished_at])).rows;
+    const listedAll = stale.length > 0 && stale.length >= Number(incomplete.verification_counts?.stalePairs ?? 0) && stale.every((entry) => entry.kind === 'packaging' && entry.packagingId);
+    const clears = later.some((run) => {
+      const scope = run.scope ?? {};
+      if (Object.keys(scope).length === 0) return true;
+      if (!listedAll || (scope.subjects ?? []).length || !Array.isArray(scope.packagingIds) || scope.ruleIds?.length) return false;
+      return stale.every((entry) => scope.packagingIds.includes(entry.packagingId));
+    });
+    if (!clears) incompleteRun = { runId: incomplete.id, stalePairs: Number(incomplete.verification_counts?.stalePairs ?? 0), subjects: stale.slice(0, READINESS_LIST_LIMIT) };
+  }
+
+  // A rule about a producer or a plant needs a run that has computed its subjects as they are now (the database requires it of a frozen review). When nothing else
+  // says so already, the pairs of the rule are named as missing.
+  if (!missing.length && !stale.length) {
+    for (const row of of('run')) missing.push({ packagingId: null, ruleId: row.rule_id, ruleVersion: row.rule_version });
+  }
 
   return {
     at: today,
+    incompleteRun,
     packagingCount: packagingRows.rowCount,
     inForce,
     noRulesInForce,
     required,
-    expectedAssessments: packagingRows.rowCount * required.length,
+    expectedAssessments,
     missing,
     blockingOutcomes,
     openGaps,
@@ -131,6 +191,7 @@ export function readinessRefusal(readiness) {
     blockingOutcomes: cut(readiness.blockingOutcomes),
     openGaps: cut(readiness.openGaps),
     staleAssessments: cut(readiness.stale ?? []),
+    incompleteRun: readiness.incompleteRun ?? null,
   };
 }
 
@@ -138,6 +199,7 @@ export function readinessRefusal(readiness) {
 // thing a person can act on, and the other conditions usually follow from it.
 export function readinessError(readiness) {
   if (readiness.openGaps.length) return 'READY_FOR_REVIEW_BLOCKED';
+  if (readiness.incompleteRun) return 'READY_FOR_REVIEW_INCOMPLETE';
   if (!readiness.packagingCount || readiness.missing.length || readiness.blockingOutcomes.length || !readiness.required.length) return 'READY_FOR_REVIEW_INCOMPLETE';
   if ((readiness.stale ?? []).length) return 'READY_FOR_REVIEW_STALE';
   return null;
@@ -190,7 +252,7 @@ export function labelHistoricalRules({ readiness, assessments, gaps, locale }) {
     if (item.ruleStanding !== 'historical') continue;
     const entry = group(item.rule_id, item.rule_version);
     entry.gapCount += 1;
-    if (item.status !== 'closed') entry.openGapCount += 1;
+    if (!['closed', 'superseded'].includes(item.status)) entry.openGapCount += 1;
   }
   const warnings = [...groups.values()]
     .sort((left, right) => (pairKey(left.ruleId, left.ruleVersion) < pairKey(right.ruleId, right.ruleVersion) ? -1 : 1))

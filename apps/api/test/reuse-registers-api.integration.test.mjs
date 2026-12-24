@@ -20,6 +20,7 @@ import { registerMinimisationRoutes } from '../src/minimisation-service.mjs';
 import { registerReuseSystemsRoutes } from '../src/reuse-systems-service.mjs';
 import { registerReuseTargetsRoutes } from '../src/reuse-targets-service.mjs';
 import { registerSiteDutiesRoutes } from '../src/site-duties-service.mjs';
+import { catalogueV2 } from './v2-client.mjs';
 
 let database;
 let pool;
@@ -80,18 +81,20 @@ before(async () => {
   });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await fetch(`${baseUrl}/v1/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
+  const created = await fetch(`${baseUrl}/v2/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': secret }, body: '{}' });
   const bootstrapped = await created.json();
   assert.equal(created.status, 201, JSON.stringify(bootstrapped));
   identities = bootstrapped.identities;
-  const imported = await fetch(`${baseUrl}/v1/imports`, {
+  const imported = await fetch(`${baseUrl}/v2/imports?kind=master-data&mode=apply`, {
     method: 'POST',
     headers: { authorization: `Bearer ${identities.packaging_editor.token}`, 'content-type': 'application/json', 'idempotency-key': 'reuse-registers-catalogue' },
-    body: JSON.stringify(catalogue),
+    body: JSON.stringify(catalogueV2(catalogue)),
   });
-  assert.equal(imported.status, 201, JSON.stringify(await imported.json()));
+  assert.equal(imported.status, 200, JSON.stringify(await imported.json()));
   tenantId = (await admin('SELECT id FROM tenants ORDER BY created_at LIMIT 1')).rows[0].id;
   actorId = identities.compliance_manager.id;
+  // Version 2 does not take `country`; the country the 1.4.0 file stated is set the way a tenant updated from 1.4.0 holds it.
+  await admin(`UPDATE packaging SET country = 'DE'`);
   // The market rows a deployment would hold (migration 056 copies packaging.country only when it runs).
   await admin(`INSERT INTO packaging_markets (tenant_id, id, packaging_id, country_code, origin)
                SELECT tenant_id, gen_random_uuid(), id, country, 'backfilled_from_packaging_country' FROM packaging`);
@@ -106,7 +109,7 @@ before(async () => {
   foreign.operatorId = await seedOperator(foreign.tenantId, 'Foreign Distributor', ['distributor']);
   foreign.systemId = randomUUID();
   await admin(`INSERT INTO reuse_systems (tenant_id, id, system_name, loop_type, recorded_by) VALUES ($1,$2,'Foreign pool','closed_loop',$3)`, [foreign.tenantId, foreign.systemId, actorId]);
-  const system = await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional open pool', loopType: 'open_loop' } });
+  const system = await call('/v2/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional open pool', loopType: 'open_loop' } });
   assert.equal(system.status, 201, JSON.stringify(system.body));
   context.systemId = system.body.id;
 });
@@ -124,62 +127,62 @@ after(async () => {
 
 const families = [
   {
-    name: 'system facts', table: 'reuse_system_facts', parent: () => `/v1/reuse-systems/${context.systemId}/facts`, missing: () => `/v1/reuse-systems/${randomUUID()}/facts`, foreign: () => `/v1/reuse-systems/${foreign.systemId}/facts`,
+    name: 'system facts', table: 'reuse_system_facts', parent: () => `/v2/reuse-systems/${context.systemId}/facts`, missing: () => `/v2/reuse-systems/${randomUUID()}/facts`, foreign: () => `/v2/reuse-systems/${foreign.systemId}/facts`,
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ hasSystemOperator: false, statedOn: '2026-06-01' }), correction: () => ({ hasSystemOperator: true, statedOn: '2026-06-02' }),
     invalid: () => ({ statedOn: '2026-06-01' }), invalidCode: 'REUSE_SYSTEM_FACT_STATES_NOTHING',
   },
   {
-    name: 'system markets', table: 'reuse_system_markets', parent: () => `/v1/reuse-systems/${context.systemId}/markets`, missing: () => `/v1/reuse-systems/${randomUUID()}/markets`, foreign: () => `/v1/reuse-systems/${foreign.systemId}/markets`,
+    name: 'system markets', table: 'reuse_system_markets', parent: () => `/v2/reuse-systems/${context.systemId}/markets`, missing: () => `/v2/reuse-systems/${randomUUID()}/markets`, foreign: () => `/v2/reuse-systems/${foreign.systemId}/markets`,
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ countryCode: 'DE', hasCollectionIncentive: true, incentiveDescription: 'Deposit of 0.25 EUR', statedOn: '2026-06-01' }),
     correction: () => ({ countryCode: 'DE', hasCollectionIncentive: true, statedOn: '2026-06-02' }),
     invalid: () => ({ countryCode: 'DE', hasCollectionIncentive: false, incentiveDescription: 'Deposit', statedOn: '2026-06-01' }), invalidCode: 'REUSE_SYSTEM_MARKET_FIELD_NOT_APPLICABLE',
   },
   {
-    name: 'system requirements', table: 'reuse_system_requirements', parent: () => `/v1/reuse-systems/${context.systemId}/requirements`, missing: () => `/v1/reuse-systems/${randomUUID()}/requirements`, foreign: () => `/v1/reuse-systems/${foreign.systemId}/requirements`,
+    name: 'system requirements', table: 'reuse_system_requirements', parent: () => `/v2/reuse-systems/${context.systemId}/requirements`, missing: () => `/v2/reuse-systems/${randomUUID()}/requirements`, foreign: () => `/v2/reuse-systems/${foreign.systemId}/requirements`,
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ requirementPoint: 'part_b_2_a_condition_assessment', isMet: true, statedOn: '2026-06-01' }),
     correction: () => ({ requirementPoint: 'part_b_2_a_condition_assessment', isMet: false, statedOn: '2026-06-02' }),
     invalid: () => ({ requirementPoint: 'part_b_3_cleaning_repeated', isMet: true, statedOn: '2026-06-01' }), invalidCode: 'REUSE_SYSTEM_REQUIREMENT_FIELD_INVALID',
   },
   {
-    name: 'system confirmations', table: 'reuse_system_confirmations', parent: () => `/v1/reuse-systems/${context.systemId}/confirmations`, missing: () => `/v1/reuse-systems/${randomUUID()}/confirmations`, foreign: () => `/v1/reuse-systems/${foreign.systemId}/confirmations`,
+    name: 'system confirmations', table: 'reuse_system_confirmations', parent: () => `/v2/reuse-systems/${context.systemId}/confirmations`, missing: () => `/v2/reuse-systems/${randomUUID()}/confirmations`, foreign: () => `/v2/reuse-systems/${foreign.systemId}/confirmations`,
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ participantOperatorId: operators.distributor, participantAction: 'collects', confirmationStatus: 'requested', requestedOn: '2026-06-01' }),
     correction: () => ({ participantOperatorId: operators.distributor, participantAction: 'collects', confirmationStatus: 'received', requestedOn: '2026-06-01', confirmedOn: '2026-06-10' }),
     invalid: () => ({ participantOperatorId: operators.distributor, participantAction: 'collects', confirmationStatus: 'received', requestedOn: '2026-06-01' }), invalidCode: 'REUSE_SYSTEM_CONFIRMATION_FIELD_REQUIRED',
   },
   {
-    name: 'minimisation assessments', table: 'minimisation_assessments', parent: () => '/v1/packaging/PKG-A/minimisation-assessments', missing: () => '/v1/packaging/NO-SUCH/minimisation-assessments', foreign: () => '/v1/packaging/FOREIGN-PKG/minimisation-assessments',
+    name: 'minimisation assessments', table: 'minimisation_assessments', parent: () => '/v2/packaging/PKG-A/minimisation-assessments', missing: () => '/v2/packaging/NO-SUCH/minimisation-assessments', foreign: () => '/v2/packaging/FOREIGN-PKG/minimisation-assessments',
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ assessedOn: '2026-06-01', minimumWeightG: 41.5, minimumVolumeCm3: 900, calculationDescription: 'Fictional calculation' }),
     correction: () => ({ assessedOn: '2026-06-02', minimumWeightG: 40, minimumVolumeCm3: 900 }),
     invalid: () => ({ assessedOn: '2026-06-01', perceivedVolumeFeatureDescription: 'A double wall' }), invalidCode: 'MINIMISATION_ASSESSMENT_FIELD_NOT_APPLICABLE',
   },
   {
-    name: 'minimisation criteria', table: 'minimisation_assessment_criteria', parent: () => '/v1/packaging/PKG-A/minimisation-criteria', missing: () => '/v1/packaging/NO-SUCH/minimisation-criteria', foreign: () => '/v1/packaging/FOREIGN-PKG/minimisation-criteria',
+    name: 'minimisation criteria', table: 'minimisation_assessment_criteria', parent: () => '/v2/packaging/PKG-A/minimisation-criteria', missing: () => '/v2/packaging/NO-SUCH/minimisation-criteria', foreign: () => '/v2/packaging/FOREIGN-PKG/minimisation-criteria',
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ criterion: 'logistics', reasonsDescription: 'The pallet pattern needs this wall.', statedOn: '2026-06-01' }),
     correction: () => ({ criterion: 'logistics', reasonsDescription: 'Revised.', statedOn: '2026-06-02' }),
     invalid: () => ({ criterion: 'cost', reasonsDescription: 'x', statedOn: '2026-06-01' }), invalidCode: 'MINIMISATION_CRITERION_FIELD_INVALID',
   },
   {
-    name: 'distribution sites', table: 'distribution_sites', parent: () => `/v1/economic-operators/${operators.distributor}/distribution-sites`, missing: () => `/v1/economic-operators/${randomUUID()}/distribution-sites`, foreign: () => `/v1/economic-operators/${foreign.operatorId}/distribution-sites`,
+    name: 'distribution sites', table: 'distribution_sites', parent: () => `/v2/economic-operators/${operators.distributor}/distribution-sites`, missing: () => `/v2/economic-operators/${randomUUID()}/distribution-sites`, foreign: () => `/v2/economic-operators/${foreign.operatorId}/distribution-sites`,
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ siteReference: 'SHOP-1', countryCode: 'DE', horecaSector: true, salesAreaM2: 120.5, makesBeveragesTakeAway: true, statedOn: '2026-06-01' }),
     correction: () => ({ siteReference: 'SHOP-1', countryCode: 'DE', horecaSector: true, salesAreaM2: 130, makesBeveragesTakeAway: true, statedOn: '2026-06-02' }),
     invalid: () => ({ siteReference: 'SHOP-1', countryCode: 'DE', salesAreaM2: 0, statedOn: '2026-06-01' }), invalidCode: 'DISTRIBUTION_SITE_FIELD_INVALID',
   },
   {
-    name: 'site duty statements', table: 'site_duty_statements', parent: () => `/v1/economic-operators/${operators.distributor}/site-duty-statements`, missing: () => `/v1/economic-operators/${randomUUID()}/site-duty-statements`, foreign: () => `/v1/economic-operators/${foreign.operatorId}/site-duty-statements`,
+    name: 'site duty statements', table: 'site_duty_statements', parent: () => `/v2/economic-operators/${operators.distributor}/site-duty-statements`, missing: () => `/v2/economic-operators/${randomUUID()}/site-duty-statements`, foreign: () => `/v2/economic-operators/${foreign.operatorId}/site-duty-statements`,
     writer: 'compliance_manager', denied: 'packaging_editor',
     valid: () => ({ siteReference: 'SHOP-1', dutyKind: 'art_32_1_own_container_beverages', outcome: 'fulfilled', statedOn: '2026-12-01' }),
     correction: () => ({ siteReference: 'SHOP-1', dutyKind: 'art_32_1_own_container_beverages', outcome: 'not_fulfilled', statedOn: '2026-12-02' }),
     invalid: () => ({ siteReference: 'SHOP-1', dutyKind: 'art_32_1_own_container_food', outcome: 'not_applicable', statedOn: '2026-12-01' }), invalidCode: 'SITE_DUTY_STATEMENT_OUTCOME_NOT_ACCEPTED',
   },
   {
-    name: 'transport classifications', table: 'transport_packaging_classifications', parent: () => '/v1/packaging/PKG-A/transport-classifications', missing: () => '/v1/packaging/NO-SUCH/transport-classifications', foreign: () => '/v1/packaging/FOREIGN-PKG/transport-classifications',
+    name: 'transport classifications', table: 'transport_packaging_classifications', parent: () => '/v2/packaging/PKG-A/transport-classifications', missing: () => '/v2/packaging/NO-SUCH/transport-classifications', foreign: () => '/v2/packaging/FOREIGN-PKG/transport-classifications',
     writer: 'packaging_editor', denied: 'read_only_auditor',
     valid: () => ({ flowKind: 'between_own_sites', transportFormat: 'plastic_crate', transportUse: true, statedOn: '2026-06-01' }),
     correction: () => ({ flowKind: 'between_own_sites', transportFormat: 'plastic_crate', transportUse: true, dangerousGoods: false, statedOn: '2026-06-02' }),
@@ -191,7 +194,7 @@ for (const family of families) {
   test(`${family.name}: record 201, correct 201, a second correction 409, a duplicate original 409, a refusal 422, 405 on PUT and DELETE`, async () => {
     const path = family.parent();
     if (family.table === 'site_duty_statements') {
-      const site = await call(`/v1/economic-operators/${operators.distributor}/distribution-sites`, { method: 'POST', as: 'packaging_editor', body: { siteReference: 'SHOP-1', countryCode: 'DE', statedOn: '2026-06-01' } });
+      const site = await call(`/v2/economic-operators/${operators.distributor}/distribution-sites`, { method: 'POST', as: 'packaging_editor', body: { siteReference: 'SHOP-1', countryCode: 'DE', statedOn: '2026-06-01' } });
       assert.ok([201, 409].includes(site.status), JSON.stringify(site.body));
     }
     const created = await call(path, { method: 'POST', as: family.writer, body: family.valid() });
@@ -230,8 +233,9 @@ for (const family of families) {
 
     for (const method of ['PUT', 'DELETE']) {
       const rewrite = await call(path, { method, as: family.writer, body: {} });
-      assert.equal(rewrite.status, 405, `${method}: ${JSON.stringify(rewrite.body)}`);
-      assert.match(codeOf(rewrite), /_RECORD_IMMUTABLE$/u);
+      // 2.0.0: a collection has no PUT or DELETE route, so the request is an unknown route (404 RESOURCE_NOT_FOUND) where 1.4.0 answered 405 with the register's own code; the entry is still not rewritten.
+      assert.equal(rewrite.status, 404, `${method}: ${JSON.stringify(rewrite.body)}`);
+      assert.equal(codeOf(rewrite), 'RESOURCE_NOT_FOUND');
     }
   });
 
@@ -256,12 +260,12 @@ for (const family of families) {
 // Statements that depend on a record of another register
 
 test('a duty statement names a premises the operator has recorded, and a confirmation names an operator of the tenant', async () => {
-  const unknownSite = await call(`/v1/economic-operators/${operators.distributor}/site-duty-statements`, {
+  const unknownSite = await call(`/v2/economic-operators/${operators.distributor}/site-duty-statements`, {
     method: 'POST', body: { siteReference: 'NO-SUCH-SHOP', dutyKind: 'art_33_1_reuse_option', outcome: 'fulfilled', statedOn: '2026-12-01' },
   });
   assert.equal(unknownSite.status, 422, JSON.stringify(unknownSite.body));
   assert.equal(codeOf(unknownSite), 'SITE_DUTY_STATEMENT_SITE_UNKNOWN');
-  const foreignParticipant = await call(`/v1/reuse-systems/${context.systemId}/confirmations`, {
+  const foreignParticipant = await call(`/v2/reuse-systems/${context.systemId}/confirmations`, {
     method: 'POST', as: 'packaging_editor',
     body: { participantOperatorId: foreign.operatorId, participantAction: 'fills', confirmationStatus: 'requested', requestedOn: '2026-06-01' },
   });
@@ -273,120 +277,120 @@ test('a duty statement names a premises the operator has recorded, and a confirm
 // The result routes
 
 async function declare(packagingId, systemId) {
-  const declared = await call(`/v1/packaging/${packagingId}/reuse-declarations`, { method: 'POST', as: 'packaging_editor', body: { reuseSystemId: systemId, rotationsDeclared: 10 } });
+  const declared = await call(`/v2/packaging/${packagingId}/reuse-declarations`, { method: 'POST', as: 'packaging_editor', body: { reuseSystemId: systemId, rotationsDeclared: 10 } });
   assert.equal(declared.status, 201, JSON.stringify(declared.body));
 }
 
 test('reuse-system-obligations: UNKNOWN with nothing stated, a count of markets without an incentive, and a refused confirmation', async () => {
-  const system = (await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional pool for results', loopType: 'closed_loop' } })).body.id;
+  const system = (await call('/v2/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional pool for results', loopType: 'closed_loop' } })).body.id;
   await declare('PKG-C', system);
-  const empty = await call('/v1/packaging/PKG-C/reuse-system-obligations');
+  const empty = await call('/v2/packaging/PKG-C/reuse-system-obligations');
   assert.equal(empty.status, 200, JSON.stringify(empty.body));
   assert.equal(empty.body.inputs['derived.reuseSystemLoopType'], 'closed_loop');
   assert.equal(empty.body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], null, 'nothing stated is UNKNOWN, not a failure');
   assert.equal(empty.body.inputs['derived.reuseSystemPartAUnmetCount'], null);
   assert.equal(empty.body.inputs['derived.reuseSystemConfirmationsOutstandingCount'], null, 'no request recorded: UNKNOWN');
-  const covered = await call(`/v1/reuse-systems/${system}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: true, statedOn: '2026-06-01' } });
+  const covered = await call(`/v2/reuse-systems/${system}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: true, statedOn: '2026-06-01' } });
   assert.equal(covered.status, 201, JSON.stringify(covered.body));
-  assert.equal((await call('/v1/packaging/PKG-C/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 0);
-  const none = await call(`/v1/reuse-systems/${system}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: false, usesExistingSystem: false, statedOn: '2026-06-02', supersedesId: covered.body.id } });
+  assert.equal((await call('/v2/packaging/PKG-C/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 0);
+  const none = await call(`/v2/reuse-systems/${system}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: false, usesExistingSystem: false, statedOn: '2026-06-02', supersedesId: covered.body.id } });
   assert.equal(none.status, 201, JSON.stringify(none.body));
-  const failing = await call('/v1/packaging/PKG-C/reuse-system-obligations');
+  const failing = await call('/v2/packaging/PKG-C/reuse-system-obligations');
   assert.equal(failing.body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 1);
   assert.deepEqual(failing.body.inputs['derived.reuseSystemMarketsWithoutIncentive'], ['DE']);
-  const refused = await call(`/v1/reuse-systems/${system}/confirmations`, { method: 'POST', as: 'packaging_editor', body: { participantOperatorId: operators.distributor, participantAction: 'fills', confirmationStatus: 'refused', requestedOn: '2026-06-01' } });
+  const refused = await call(`/v2/reuse-systems/${system}/confirmations`, { method: 'POST', as: 'packaging_editor', body: { participantOperatorId: operators.distributor, participantAction: 'fills', confirmationStatus: 'refused', requestedOn: '2026-06-01' } });
   assert.equal(refused.status, 201, JSON.stringify(refused.body));
   // Article 26(2) makes the manufacturer REQUEST the confirmations (packages/packaging-master/src/reuse-systems.mjs, 1f9c493): a participant's refusal is
   // shown, not counted as a breach. Once a request is recorded the count is 0; before any request (checked above on a fresh system) it is null.
-  assert.equal((await call('/v1/packaging/PKG-C/reuse-system-obligations')).body.inputs['derived.reuseSystemConfirmationsOutstandingCount'], 0);
+  assert.equal((await call('/v2/packaging/PKG-C/reuse-system-obligations')).body.inputs['derived.reuseSystemConfirmationsOutstandingCount'], 0);
   // Point 1(c) waits for the delegated act of Article 11(2): stating it moves nothing.
-  const act = await call(`/v1/reuse-systems/${system}/requirements`, { method: 'POST', as: 'packaging_editor', body: { requirementPoint: 'part_a_1_c_minimum_rotations', isMet: false, statedOn: '2026-06-01' } });
+  const act = await call(`/v2/reuse-systems/${system}/requirements`, { method: 'POST', as: 'packaging_editor', body: { requirementPoint: 'part_a_1_c_minimum_rotations', isMet: false, statedOn: '2026-06-01' } });
   assert.equal(act.status, 201, JSON.stringify(act.body));
-  const points = await call(`/v1/reuse-systems/${system}/annex-vi-points`);
+  const points = await call(`/v2/reuse-systems/${system}/annex-vi-points`);
   assert.equal(points.status, 200);
   const rotations = points.body.points.find((item) => item.point === 'part_a_1_c_minimum_rotations');
   assert.equal(rotations.status, 'UNKNOWN');
   assert.match(rotations.reason, /act_art_11_2/u);
   // A packaging that is not reusable gets no obligations.
   await declare('PKG-B', system);
-  assert.equal((await call('/v1/packaging/PKG-B/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], null);
-  assert.equal((await call('/v1/packaging/NO-SUCH/reuse-system-obligations')).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-C/reuse-system-obligations?at=2026-13-45')).status, 422);
+  assert.equal((await call('/v2/packaging/PKG-B/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], null);
+  assert.equal((await call('/v2/packaging/NO-SUCH/reuse-system-obligations')).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-C/reuse-system-obligations?at=2026-13-45')).status, 422);
 });
 
 test('a statement made on an earlier version of a system still counts after the system is corrected', async () => {
-  const first = (await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional lineage pool', loopType: 'closed_loop' } })).body;
+  const first = (await call('/v2/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional lineage pool', loopType: 'closed_loop' } })).body;
   await declare('PKG-D', first.id);
-  const market = await call(`/v1/reuse-systems/${first.id}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: true, statedOn: '2026-06-01' } });
+  const market = await call(`/v2/reuse-systems/${first.id}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: true, statedOn: '2026-06-01' } });
   assert.equal(market.status, 201);
-  const second = await call('/v1/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional lineage pool (renamed)', loopType: 'closed_loop', supersedesId: first.id } });
+  const second = await call('/v2/reuse-systems', { method: 'POST', as: 'packaging_editor', body: { systemName: 'Fictional lineage pool (renamed)', loopType: 'closed_loop', supersedesId: first.id } });
   assert.equal(second.status, 201, JSON.stringify(second.body));
-  const result = await call('/v1/packaging/PKG-D/reuse-system-obligations');
+  const result = await call('/v2/packaging/PKG-D/reuse-system-obligations');
   assert.equal(result.body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 0, 'the statement of the first version is read through the chain');
-  assert.equal((await call(`/v1/reuse-systems/${second.body.id}/markets`)).body.items.length, 0, 'the list route shows only the rows of its own identifier');
-  const newer = await call(`/v1/reuse-systems/${second.body.id}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: false, usesExistingSystem: false, statedOn: '2026-07-01' } });
+  assert.equal((await call(`/v2/reuse-systems/${second.body.id}/markets`)).body.items.length, 0, 'the list route shows only the rows of its own identifier');
+  const newer = await call(`/v2/reuse-systems/${second.body.id}/markets`, { method: 'POST', as: 'packaging_editor', body: { countryCode: 'DE', hasCollectionIncentive: false, usesExistingSystem: false, statedOn: '2026-07-01' } });
   assert.equal(newer.status, 201, JSON.stringify(newer.body));
-  assert.equal((await call('/v1/packaging/PKG-D/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 1);
+  assert.equal((await call('/v2/packaging/PKG-D/reuse-system-obligations')).body.inputs['derived.reuseSystemMarketsWithoutIncentiveCount'], 1);
 });
 
 test('minimisation: UNKNOWN until the assessment is whole, no failure before 2030, a failure from 2030 for a recorded feature without an exception', async () => {
-  const none = await call('/v1/packaging/PKG-E/minimisation?at=2030-06-01');
+  const none = await call('/v2/packaging/PKG-E/minimisation?at=2030-06-01');
   assert.equal(none.status, 200, JSON.stringify(none.body));
   assert.equal(none.body.inputs['derived.minimisationAssessmentComplete'], null);
   assert.equal(none.body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], null);
-  const stated = await call('/v1/packaging/PKG-E/minimisation-assessments', {
+  const stated = await call('/v2/packaging/PKG-E/minimisation-assessments', {
     method: 'POST', as: 'packaging_editor',
     body: { assessedOn: '2026-06-01', minimumWeightG: 20, minimumVolumeCm3: 500, perceivedVolumeFeature: true, perceivedVolumeFeatureDescription: 'A false bottom', designOrTrademarkProtected: false, geographicalIndicationOrQualityScheme: false },
   });
   assert.equal(stated.status, 201, JSON.stringify(stated.body));
-  assert.equal((await call('/v1/packaging/PKG-E/minimisation?at=2029-12-31')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], null, 'no failure before 1 January 2030');
-  assert.equal((await call('/v1/packaging/PKG-E/minimisation?at=2030-01-01')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], 1);
-  const excepted = await call('/v1/packaging/PKG-E/minimisation-assessments', {
+  assert.equal((await call('/v2/packaging/PKG-E/minimisation?at=2029-12-31')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], null, 'no failure before 1 January 2030');
+  assert.equal((await call('/v2/packaging/PKG-E/minimisation?at=2030-01-01')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], 1);
+  const excepted = await call('/v2/packaging/PKG-E/minimisation-assessments', {
     method: 'POST', as: 'packaging_editor',
     body: { assessedOn: '2026-06-02', perceivedVolumeFeature: true, geographicalIndicationOrQualityScheme: true, geographicalIndicationReference: 'PDO (fictional)', supersedesId: stated.body.id },
   });
   assert.equal(excepted.status, 201, JSON.stringify(excepted.body));
-  assert.equal((await call('/v1/packaging/PKG-E/minimisation?at=2030-01-01')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], 0);
-  assert.equal((await call('/v1/packaging/NO-SUCH/minimisation')).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-E/minimisation?at=2030-01-01')).body.inputs['derived.minimisationApparentFeatureUnexceptedCount'], 0);
+  assert.equal((await call('/v2/packaging/NO-SUCH/minimisation')).status, 404);
 });
 
 test('site duty results: UNKNOWN without a statement, FAIL from a recorded "not fulfilled" once the date has come, and the micro-enterprise exemption of Article 33(4)', async () => {
-  const sitePath = (operator) => `/v1/economic-operators/${operator}/distribution-sites`;
+  const sitePath = (operator) => `/v2/economic-operators/${operator}/distribution-sites`;
   for (const [operator, reference] of [[operators.distributor, 'SHOP-2'], [operators.micro, 'CAFE-1']]) {
     const site = await call(sitePath(operator), { method: 'POST', as: 'packaging_editor', body: { siteReference: reference, countryCode: 'DE', horecaSector: true, makesBeveragesTakeAway: true, statedOn: '2026-06-01' } });
     assert.equal(site.status, 201, JSON.stringify(site.body));
   }
-  const open = await call(`/v1/economic-operators/${operators.distributor}/site-duty-results?at=2027-03-01`);
+  const open = await call(`/v2/economic-operators/${operators.distributor}/site-duty-results?at=2027-03-01`);
   assert.equal(open.status, 200, JSON.stringify(open.body));
   assert.equal(open.body.informationOnly, true);
   const dutyOf = (site, kind) => site.duties.find((item) => [item.duty, item.dutyKind, item.kind].includes(kind));
   const shop = open.body.sites.find((item) => item.siteReference === 'SHOP-2');
   assert.equal(dutyOf(shop, 'art_32_1_own_container_beverages').status, 'UNKNOWN');
-  const statement = await call(`/v1/economic-operators/${operators.distributor}/site-duty-statements`, { method: 'POST', as: 'compliance_manager', body: { siteReference: 'SHOP-2', dutyKind: 'art_32_1_own_container_beverages', outcome: 'not_fulfilled', statedOn: '2026-12-01' } });
+  const statement = await call(`/v2/economic-operators/${operators.distributor}/site-duty-statements`, { method: 'POST', as: 'compliance_manager', body: { siteReference: 'SHOP-2', dutyKind: 'art_32_1_own_container_beverages', outcome: 'not_fulfilled', statedOn: '2026-12-01' } });
   assert.equal(statement.status, 201, JSON.stringify(statement.body));
-  const failing = (await call(`/v1/economic-operators/${operators.distributor}/site-duty-results?at=2027-03-01`)).body.sites.find((item) => item.siteReference === 'SHOP-2');
+  const failing = (await call(`/v2/economic-operators/${operators.distributor}/site-duty-results?at=2027-03-01`)).body.sites.find((item) => item.siteReference === 'SHOP-2');
   assert.equal(dutyOf(failing, 'art_32_1_own_container_beverages').status, 'FAIL');
-  const early = (await call(`/v1/economic-operators/${operators.distributor}/site-duty-results?at=2026-12-01`)).body.sites.find((item) => item.siteReference === 'SHOP-2');
+  const early = (await call(`/v2/economic-operators/${operators.distributor}/site-duty-results?at=2026-12-01`)).body.sites.find((item) => item.siteReference === 'SHOP-2');
   assert.notEqual(dutyOf(early, 'art_32_1_own_container_beverages').status, 'FAIL', 'before 12 February 2027 the duty does not yet apply');
   // Article 33(4): a micro-enterprise is exempt from Article 33, and the exemption is not extended to Article 32.
-  const micro = await call(`/v1/economic-operators/${operators.micro}/micro-enterprise-statements`, { method: 'POST', as: 'compliance_manager', body: { isMicroEnterprise: true, validFrom: '2025-02-11', validTo: '2030-12-31', basisReference: 'Register extract (fictional)' } });
+  const micro = await call(`/v2/economic-operators/${operators.micro}/micro-enterprise-statements`, { method: 'POST', as: 'compliance_manager', body: { isMicroEnterprise: true, validFrom: '2025-02-11', validTo: '2030-12-31', basisReference: 'Register extract (fictional)' } });
   assert.equal(micro.status, 201, JSON.stringify(micro.body));
   for (const dutyKind of ['art_33_1_reuse_option', 'art_32_1_own_container_beverages']) {
-    const stated = await call(`/v1/economic-operators/${operators.micro}/site-duty-statements`, { method: 'POST', as: 'compliance_manager', body: { siteReference: 'CAFE-1', dutyKind, outcome: 'not_fulfilled', statedOn: '2026-12-01' } });
+    const stated = await call(`/v2/economic-operators/${operators.micro}/site-duty-statements`, { method: 'POST', as: 'compliance_manager', body: { siteReference: 'CAFE-1', dutyKind, outcome: 'not_fulfilled', statedOn: '2026-12-01' } });
     assert.equal(stated.status, 201, JSON.stringify(stated.body));
   }
-  const cafe = (await call(`/v1/economic-operators/${operators.micro}/site-duty-results?at=2028-03-01`)).body.sites.find((item) => item.siteReference === 'CAFE-1');
+  const cafe = (await call(`/v2/economic-operators/${operators.micro}/site-duty-results?at=2028-03-01`)).body.sites.find((item) => item.siteReference === 'CAFE-1');
   assert.equal(dutyOf(cafe, 'art_33_1_reuse_option').status, 'NOT_APPLICABLE', 'Article 33(4)');
   assert.equal(dutyOf(cafe, 'art_32_1_own_container_beverages').status, 'FAIL', 'Article 32 has no micro-enterprise exemption');
-  assert.equal((await call(`/v1/economic-operators/${foreign.operatorId}/site-duty-results`)).status, 404);
+  assert.equal((await call(`/v2/economic-operators/${foreign.operatorId}/site-duty-results`)).status, 404);
 });
 
 test('reuse-targets: information only, the exemption of Decision (EU) 2026/429 covers 29(2) and (3) and not 29(1), and no share is computed', async () => {
-  const path = '/v1/packaging/PKG-F/transport-classifications';
+  const path = '/v2/packaging/PKG-F/transport-classifications';
   const wrapping = { transportFormat: 'pallet_wrapping_or_strap', transportUse: true, palletStabilisationUse: true, dangerousGoods: false, customDesignedMachinery: false, statedOn: '2026-06-01' };
   assert.equal((await call(path, { method: 'POST', as: 'packaging_editor', body: { flowKind: 'between_own_sites', ...wrapping } })).status, 201);
   assert.equal((await call(path, { method: 'POST', as: 'packaging_editor', body: { flowKind: 'other_flow', ...wrapping } })).status, 201);
-  const result = await call('/v1/packaging/PKG-F/reuse-targets?at=2030-06-01');
+  const result = await call('/v2/packaging/PKG-F/reuse-targets?at=2030-06-01');
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.informationOnly, true);
   assert.equal(result.body.shares.art_29_1_forty_percent, null);
@@ -395,6 +399,6 @@ test('reuse-targets: information only, the exemption of Decision (EU) 2026/429 c
   assert.equal(own.scope, 'exempt_decision_2026_429');
   assert.equal(other.scope, 'in_scope');
   assert.equal(other.preview, 'SHARE_TARGET_ONLY');
-  assert.equal((await call('/v1/packaging/NO-SUCH/reuse-targets')).status, 404);
-  assert.equal((await call('/v1/packaging/PKG-F/reuse-targets', { as: 'read_only_auditor' })).status, 200);
+  assert.equal((await call('/v2/packaging/NO-SUCH/reuse-targets')).status, 404);
+  assert.equal((await call('/v2/packaging/PKG-F/reuse-targets', { as: 'read_only_auditor' })).status, 200);
 });

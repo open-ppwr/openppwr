@@ -118,6 +118,46 @@ Each of these stops before anything is created, stopped or replaced.
 
    **Pointing the image reference back at a previous release is not a rollback and generally breaks the deployment**, even when the migrations between the two are backward-compatible. An earlier revision of this line said backward-compatible migrations made an image swap safe; that reasoning is about the schema alone and the schema is not the only thing an upgrade replaces. `upgrade` installs the new release's Compose file over the deployment's, and every health check and dependency condition in it belongs to the release being installed — so an older image is started under a newer file, probed on routes it may not serve, and left unhealthy with the tiers that wait on it never starting. Changing the image reference does not put the old Compose file back; `rollback` restores the Compose file, the environment file, the database and the evidence volume of one generation together, which is the only combination that has been tested.
 
+## The check before the upgrade to 2.0.0
+
+Upgrading to 2.0.0 is supported from 1.4.0 only, in one step: there is no 1.5 or 1.6 to pass through. A read-only check runs first, and `upgrade` runs it **before the backup, before the environment file is touched and before the first migration**. A blocker ends the command there with nothing taken and nothing changed. There is no option, switch or environment variable that lets a blocker through; the only way past one is to remove its cause and run again.
+
+Run it on its own, as often as you like, from the release tree of the new version:
+
+```sh
+cd openppwr-NEW_VERSION
+sudo ./scripts/installer/openppwr-installer upgrade-check IMAGE
+sudo ./scripts/installer/openppwr-installer upgrade IMAGE
+```
+
+`IMAGE` is the image of the new release. The check code comes from that image, not from the installed one, because only the new release knows which names its migrations create and which rule package it ships. It connects as the migration identity (it has to see every tenant), in one `READ ONLY` transaction at one snapshot, so a statement that tried to write would be refused by PostgreSQL. The evidence volume is mounted read only. Nothing is written to the database, the volumes, the environment file, the Compose file or the backups; the only file the command writes is its report.
+
+**Output.** A report for a person on the standard error stream, and the same report as one line of JSON in `state/upgrade-check.json` (mode `0600`, written only when the check answered). The report holds identifiers and counts and nothing else: no names, no text fields, no file names, no credentials. A list is cut at 50 items and says how many it left out.
+
+**Exit code.** `0` no blocker. `2` at least one blocker. `3` the check could not run or could not finish; that is not a pass, and `upgrade` refuses on it as well.
+
+| Code | Kind | What it checks | What to do |
+|---|---|---|---|
+| B1 | blocker | The database holds exactly the migrations of 1.4.0 (up to `097_working_report_audit_action.sql`) | Older: upgrade to 1.4.0 first, then upgrade again. Migrations this release does not know, or migrations of this release already applied: the message says which; for a stopped upgrade run `openppwr-installer rollback` |
+| B2 | blocker | The audit chain of every tenant verifies, with the product's own verifier, under the role and row-level security the product runs it with | The first invalid event of each tenant is named. An upgrade does not repair a chain; find how it changed, or restore a backup whose chain verifies |
+| B3 | blocker | Every stored dossier artifact exists, is a regular file inside the storage root, and has the size and SHA-256 recorded when it was made | Restore the named files from a backup |
+| B4 | blocker | No object in the database already has a name that a migration of the new release creates (read from the migration files of the new image) | Rename or remove the listed objects if you made them |
+| B5 | blocker | Free space is at least twice the database plus the evidence store (the smaller of the backup directory and the Docker data directory is measured) | Free the missing bytes |
+| B6 | blocker | PostgreSQL runs a major version this release is exercised on (18) | Move the database to that version |
+| B7 | blocker | No two gaps share a packaging, a rule and a cause (the key of a gap in 2.0.0) | Close or merge the duplicates |
+| I1 | notice | Packaging without a packaging level | Set the level after the upgrade; until then a rule that needs it answers `UNKNOWN` |
+| I2 | notice | Packaging with a country and no market row | The upgrade adds a market row stating only that country; review it |
+| I3 | notice | Packaging whose recycled share exists only in the old field | State the share through the bill of materials |
+| I4 | notice | Rules in force that name the types `reusable` or `ecommerce`, and rule packages in format 1 | They stay loadable; load a package in format 2 after the upgrade |
+| I5 | notice | Open gaps of rules that the package shipped with the new release no longer evaluates per packaging | They stay as history once the new package is loaded |
+| I6 | notice | Staff roles served by exactly one active account | Create named accounts after the upgrade and block the shared one |
+
+A notice never stops the upgrade. A blocker that was not evaluated (for example B5 when the free space could not be measured) is reported as such and counts as a refusal. When B1 stops the upgrade, the checks that read tables of the 1.4.0 schema are listed as not evaluated, with the reason; B5 and B6 are still answered.
+
+**What the check cannot see.** Scripts, connectors and scheduled jobs of yours that call the `/v1` API leave no trace in 1.4.0, which does not count calls (I7). List your own callers and change them before you upgrade; the table of replacements (`docs/api/V1_TO_V2.md`) names the `/v2` route for every `/v1` route. Uploaded evidence files are not read either: only dossier artifacts are hashed. The evidence archive of the backup that `upgrade` takes holds them.
+
+**Undo.** The check changes nothing, so there is nothing to undo after it. After `upgrade` has taken its backup, undo is `openppwr-installer rollback`, as described above.
+
 Offline backup/restore and current-migration idempotency passed in an isolated local PostgreSQL test harness with matching evidence-storage manifest, RLS negative check and audit reconstruction. See `docs/testing/RECOVERY_REHEARSAL.md`.
 
 ## Verified against a real Debian 13 host, 2026-07-31

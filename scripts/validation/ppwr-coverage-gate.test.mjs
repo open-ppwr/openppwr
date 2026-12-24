@@ -70,7 +70,7 @@ const rule = (ruleId, article, paragraph, extra = {}) => ({
 const provision = (article, paragraphs) => ({ article, paragraphs, citation: `Article ${paragraphs.length ? paragraphs.map((p) => `${article}(${p})`).join(' and ') : article}` });
 const required = (parts = {}) => ({ schema: [], apiRoutes: [], uiRegisters: [], ruleIds: [], computedInputs: [], evidenceTypes: [], tests: [], ...parts });
 const full = (ruleId, parts = {}) => required({
-  schema: [{ table: 'widgets', columns: ['name'] }], apiRoutes: ['/v1/widgets'], uiRegisters: ['widgets'],
+  schema: [{ table: 'widgets', columns: ['name'] }], apiRoutes: ['/v2/widgets'], uiRegisters: ['widgets'],
   ruleIds: ruleId ? [ruleId] : [], tests: [{ file: TEST_FILE, mentions: [ruleId ?? 'widgets'] }], ...parts,
 });
 const duty = (id, article, paragraphs, status, extra = {}) => ({
@@ -119,7 +119,7 @@ function passing() {
     rulePackage,
     schema: schemaFrom({ '001.sql': 'CREATE TABLE widgets (id int, name text, weight int);' }),
     sources: buildSourceIndex([{ path: 'a.mjs', text: 'const widgetOk = 1; const widgetRatio = 2; export function computeWidget() {}' }]),
-    routes: buildRouteIndex([{ path: 'app.mjs', text: "app.get('/v1/widgets', handler);" }]),
+    routes: buildRouteIndex([{ path: 'app.mjs', text: "app.get('/v2/widgets', handler);" }]),
     ui: buildUiIndex([{ path: 'registers.js', text: "export const REGISTERS = [{ id: 'widgets' }];" }]),
     tests: buildTestIndex(read),
   };
@@ -144,7 +144,7 @@ describe('the constructed input that passes', () => {
     assert.deepEqual(coverage.checkableToday, { numerator: 3, denominator: 5, percent: 60 });
     assert.deepEqual(coverage.includingAwaitingActs, { numerator: 3, denominator: 7, percent: 42.9 });
     assert.equal(coverage.outsideSoftware, 1);
-    assert.match(summaryLine(evaluateCoverage(passing())), /^PPWR_COVERAGE_PASS obligations=8 covered=3 partial=1 not_covered=1 awaiting_act=2 outside_software=1 non_obligations=1 coverage_checkable_today=3\/5 \(60\.0%\) coverage_including_awaiting_acts=3\/7 \(42\.9%\)$/u);
+    assert.match(summaryLine(evaluateCoverage(passing())), /^PPWR_COVERAGE_PASS obligations=8 covered=3 partial=1 not_covered=1 awaiting_act=2 outside_software=1 non_obligations=1 coverage_checkable_today=3\/5 \(60\.0%\) coverage_including_awaiting_acts=3\/7 \(42\.9%\) checked_by_rule=\d+ recorded_without_rule=\d+$/u);
   });
 
   test('a non-obligation is in neither denominator, whatever it names', () => {
@@ -162,8 +162,8 @@ describe('the constructed input that passes', () => {
 const NEGATIVES = [
   // COVERED needs every element to exist
   ['a column no migration creates', 'COVERED_WITHOUT_SCHEMA', (i) => { entry(i, 'PPWR-A60-1').required.schema[0].columns.push('colour'); }],
-  ['a route no module declares', 'COVERED_WITHOUT_API_ROUTE', (i) => { entry(i, 'PPWR-A60-1').required.apiRoutes.push('/v1/gadgets'); }],
-  ['a route declared in a module the server does not mount', 'COVERED_WITHOUT_API_ROUTE', (i) => { i.routes = buildRouteIndex([{ path: 'app.mjs', text: '' }, { path: 'loose.mjs', text: "export function registerLoose(app) { app.get('/v1/widgets', handler); }" }]); }],
+  ['a route no module declares', 'COVERED_WITHOUT_API_ROUTE', (i) => { entry(i, 'PPWR-A60-1').required.apiRoutes.push('/v2/gadgets'); }],
+  ['a route declared in a module the server does not mount', 'COVERED_WITHOUT_API_ROUTE', (i) => { i.routes = buildRouteIndex([{ path: 'app.mjs', text: '' }, { path: 'loose.mjs', text: "export function registerLoose(app) { app.get('/v2/widgets', handler); }" }]); }],
   ['a register the interface does not draw', 'COVERED_WITHOUT_UI_REGISTER', (i) => { entry(i, 'PPWR-A60-1').required.uiRegisters.push('gadgets'); }],
   ['a rule no package ships', 'COVERED_WITHOUT_RULE', (i) => { entry(i, 'PPWR-A60-2').noRuleReason = null; entry(i, 'PPWR-A60-2').required.ruleIds.push('RULE-GHOST'); }],
   ['a rule input nothing computes', 'COVERED_WITHOUT_RULE_INPUT', (i) => { i.rulePackage.rules[0].requiredInputs.push('derived.neverComputed'); }],
@@ -189,7 +189,7 @@ const NEGATIVES = [
   ['a table no migration creates, not declared as planned', 'UNDECLARED_FUTURE_TABLE', (i) => { entry(i, 'PPWR-A64-1').required.schema.push({ table: 'gadgets', columns: [] }); }],
   ['OUTSIDE_SOFTWARE that names an element', 'OUTSIDE_SOFTWARE_HAS_REQUIREMENTS', (i) => { entry(i, 'PPWR-A63-1').required.schema = [{ table: 'widgets', columns: ['name'] }]; }],
   ['OUTSIDE_SOFTWARE without one of the closed reasons', 'OUTSIDE_SOFTWARE_WITHOUT_REASON', (i) => { entry(i, 'PPWR-A63-1').outsideReason = 'not built yet'; }],
-  ['a non-obligation that names what does not exist', 'NON_OBLIGATION_ELEMENT_MISSING', (i) => { entry(i, 'PPWR-N-A66-1').required.apiRoutes = ['/v1/gadgets']; }],
+  ['a non-obligation that names what does not exist', 'NON_OBLIGATION_ELEMENT_MISSING', (i) => { entry(i, 'PPWR-N-A66-1').required.apiRoutes = ['/v2/gadgets']; }],
   // acts
   ['AWAITING_ACT after the act was adopted', 'AWAITING_ACT_WITHOUT_PENDING_ACT', (i) => { i.registry.commissionActs[1].adopted = true; }],
   ['AWAITING_ACT on an act that only gives a presumption', 'AWAITING_ACT_WITHOUT_PENDING_ACT', (i) => { entry(i, 'PPWR-A62-1').actDependency[0].supplies = 'nothing'; }],
@@ -233,7 +233,7 @@ const NEGATIVES = [
   ['an entry without a status', 'MISSING_STATUS', (i) => { delete entry(i, 'PPWR-A64-2').status; }],
   ['a status of version 1', 'INVALID_STATUS', (i) => { entry(i, 'PPWR-A64-2').status = 'BLOCKED_BY_ACT'; }],
   ['a rationale too short to be one', 'MISSING_RATIONALE', (i) => { entry(i, 'PPWR-A64-2').rationale = 'Because.'; }],
-  ['a misspelt key under required', 'INVALID_REQUIREMENTS', (i) => { entry(i, 'PPWR-A64-1').required.apiRoute = ['/v1/widgets']; }],
+  ['a misspelt key under required', 'INVALID_REQUIREMENTS', (i) => { entry(i, 'PPWR-A64-1').required.apiRoute = ['/v2/widgets']; }],
   ['a test requirement without mentions', 'INVALID_REQUIREMENTS', (i) => { entry(i, 'PPWR-A64-1').required.tests = [{ file: TEST_FILE, mentions: [] }]; }],
   ['a register of version 1', 'REGISTRY_INVALID', (i) => { i.registry.schemaVersion = 'ppwr-obligations-1'; }],
   ['a register without the commit it was measured on', 'REGISTRY_INVALID', (i) => { delete i.registry.measuredAtCommit; }],
@@ -371,28 +371,28 @@ describe('the parts the measurement is made of', () => {
 
   test('a route is found as a literal or as a template with its last segment, and only in a mounted module', () => {
     const files = [
-      { path: 'app.mjs', text: "app.get('/v1/widgets', h);" },
+      { path: 'app.mjs', text: "app.get('/v2/widgets', h);" },
       { path: 'route-modules.mjs', text: 'registerMounted(app);' },
-      { path: 'mounted.mjs', text: "export function registerMounted(app) { for (const path of ['parts']) app.get(`/v1/widgets/:id/${path}`, h); }" },
-      { path: 'loose.mjs', text: "export function registerLoose(app) { app.get('/v1/loose', h); }" },
+      { path: 'mounted.mjs', text: "export function registerMounted(app) { for (const path of ['parts']) app.get(`/v2/widgets/:id/${path}`, h); }" },
+      { path: 'loose.mjs', text: "export function registerLoose(app) { app.get('/v2/loose', h); }" },
     ];
     const routes = buildRouteIndex(files);
-    assert.equal(routes.has('/v1/widgets'), true);
-    assert.equal(routes.has('/v1/widgets/:id/parts'), true);
-    assert.equal(routes.has('/v1/widgets/:id/other'), false, 'the segment is not a literal in the file');
-    assert.equal(routes.has('/v1/loose'), false);
-    assert.match(routes.detail('/v1/loose'), /does not mount/u);
+    assert.equal(routes.has('/v2/widgets'), true);
+    assert.equal(routes.has('/v2/widgets/:id/parts'), true);
+    assert.equal(routes.has('/v2/widgets/:id/other'), false, 'the segment is not a literal in the file');
+    assert.equal(routes.has('/v2/loose'), false);
+    assert.match(routes.detail('/v2/loose'), /does not mount/u);
     assert.equal(routes.has('widgets'), false);
   });
 
   test('the last segment may come from a list in another module, if the module with the template names that list', () => {
-    const template = { path: 'app.mjs', text: 'import { EXTRA } from "./lists.mjs"; for (const { path } of EXTRA) app.get(`/v1/widgets/:id/${path}`, h);' };
+    const template = { path: 'app.mjs', text: 'import { EXTRA } from "./lists.mjs"; for (const { path } of EXTRA) app.get(`/v2/widgets/:id/${path}`, h);' };
     const lists = { path: 'lists.mjs', text: "export const EXTRA = [{ path: 'parts', register: parts }]; export const UNUSED = 1;" };
     const stray = { path: 'stray.mjs', text: "export const OTHER = [{ path: 'bolts', register: bolts }];" };
     const routes = buildRouteIndex([template, lists, stray]);
-    assert.equal(routes.has('/v1/widgets/:id/parts'), true);
-    assert.equal(routes.has('/v1/widgets/:id/bolts'), false, 'the module with the template does not name the list that holds the segment');
-    assert.equal(buildRouteIndex([{ ...template, text: template.text.replace('EXTRA', 'NONE').replace('of EXTRA', 'of NONE') }, lists]).has('/v1/widgets/:id/parts'), false);
+    assert.equal(routes.has('/v2/widgets/:id/parts'), true);
+    assert.equal(routes.has('/v2/widgets/:id/bolts'), false, 'the module with the template does not name the list that holds the segment');
+    assert.equal(buildRouteIndex([{ ...template, text: template.text.replace('EXTRA', 'NONE').replace('of EXTRA', 'of NONE') }, lists]).has('/v2/widgets/:id/parts'), false);
   });
 
   test('a register of the interface is an entry with that id, not a word in the text', () => {
@@ -773,7 +773,7 @@ describe('the command line', () => {
   test('prints the coverage with numerator and denominator and exits 0 on the real register', () => {
     const result = run(GATE);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^PPWR_COVERAGE_PASS obligations=\d+ covered=\d+ partial=\d+ not_covered=\d+ awaiting_act=\d+ outside_software=\d+ non_obligations=\d+ coverage_checkable_today=\d+\/\d+ \(\d+\.\d%\) coverage_including_awaiting_acts=\d+\/\d+ \(\d+\.\d%\)$/mu);
+    assert.match(result.stdout, /^PPWR_COVERAGE_PASS obligations=\d+ covered=\d+ partial=\d+ not_covered=\d+ awaiting_act=\d+ outside_software=\d+ non_obligations=\d+ coverage_checkable_today=\d+\/\d+ \(\d+\.\d%\) coverage_including_awaiting_acts=\d+\/\d+ \(\d+\.\d%\) checked_by_rule=\d+ recorded_without_rule=\d+$/mu);
   });
 
   test('exits 1, names the finding and still prints the measured coverage on a register that claims too much', () => {
@@ -818,9 +818,125 @@ describe('the command line', () => {
     assert.match(result.stderr, /PPWR_COVERAGE_DOC_STALE/u);
   });
 
-  test('the default rule packages are every shipped package, so a new one is measured without being listed', () => {
+  test('the default rule package is the one a user receives, and nothing else', () => {
     const paths = defaultRulePackagePaths();
-    assert.ok(paths.length >= 2);
-    assert.ok(paths.every((file) => /rule-package\.json$/u.test(file)));
+    assert.equal(paths.length, 1);
+    assert.match(paths[0], /docs[\\/]examples[\\/]ppwr-k1-rule-package-2\.json$/u);
+  });
+
+  test('the rules of the register are in the shipped package: removing the rules of any covered entry from it is detected, entry by entry', () => {
+    const inputs = real();
+    const covered = inputs.registry.obligations.filter((item) => item.status === 'COVERED' && (item.required?.ruleIds ?? []).length > 0);
+    assert.ok(covered.length >= 60, `entries with rules: ${covered.length}`);
+    assert.deepEqual(codes(evaluateCoverage(inputs)), [], 'control: the untouched package passes');
+    for (const item of covered) {
+      const gone = new Set(item.required.ruleIds);
+      const stripped = { ...inputs, rulePackage: inputs.rulePackage.map((pack) => ({ ...pack, rules: pack.rules.filter((rule) => !gone.has(rule.ruleId)) })) };
+      const result = evaluateCoverage(stripped);
+      assert.ok(result.findings.some((finding) => finding.id === item.id), `${item.id}: the removal of its rules is not reported`);
+      assert.ok(result.coverage.checkableToday.numerator < 73, `${item.id}: the entry stayed covered`);
+    }
+  });
+});
+
+describe('the numbers the texts of 2.0.0 state are the numbers the gate measures', () => {
+  // One pattern per language; each captures: covered, checkable today, covered, with awaited acts, covered, checked by a rule, recorded without a rule.
+  const SENTENCES = {
+    en: /(\d+) of the (\d+) duties that can be covered today, and for (\d+) of (\d+) including[^.]*\. Of the (\d+), (\d+) are judged by a rule; for (\d+) there is no rule/u,
+    pl: /(\d+) z (\d+) obowiązków, które da się dziś pokryć, oraz dla (\d+) ze (\d+) łącznie[^.]*\. Z tych (\d+) obowiązków (\d+) ocenia reguła; dla (\d+) reguły nie ma/u,
+    de: /(\d+) von (\d+) heute abdeckbaren Pflichten (?:einen Platz )?und für (\d+) von (\d+) einschließlich[^.]*\. Von den (\d+) beurteilt bei (\d+) eine Regel; für (\d+) gibt es keine Regel/u,
+  };
+  const FILES = [
+    ['en', 'apps/web/src/site-sections.js', 'Checks and what they are not'],
+    ['pl', 'apps/web/src/site-sections.js', 'Sprawdzenia i czym nie są'],
+    ['de', 'apps/web/src/site-sections.js', 'Prüfungen und was sie nicht sind'],
+    ['en', 'apps/web/src/docs-content.js', 'A place in the product for'],
+    ['pl', 'apps/web/src/docs-content-pl-more.js', 'Miejsce w produkcie dla'],
+    ['de', 'apps/web/src/docs-content-de-more.js', 'Ein Platz im Produkt für'],
+  ];
+  const measured = () => {
+    const { coverage } = evaluateCoverage(real());
+    return [coverage.checkableToday.numerator, coverage.checkableToday.denominator, coverage.includingAwaitingActs.numerator, coverage.includingAwaitingActs.denominator,
+      coverage.checkedByRule.length + coverage.recordedWithoutRule.length, coverage.checkedByRule.length, coverage.recordedWithoutRule.length];
+  };
+
+  test('the split is part of the measurement: the covered duties are checked by a rule or recorded without one, and the two add up', () => {
+    const { coverage, measured: counts } = evaluateCoverage(real());
+    assert.equal(coverage.checkedByRule.length + coverage.recordedWithoutRule.length, counts.COVERED);
+    assert.ok(coverage.recordedWithoutRule.every((item) => typeof item.reason === 'string' && item.reason.length > 0), 'every duty without a rule says why');
+  });
+
+  for (const [language, file, marker] of FILES) {
+    test(`${language}: ${file} states the measured numbers`, () => {
+      const text = readFileSync(join(ROOT, file), 'utf8');
+      const start = text.indexOf(marker);
+      assert.ok(start >= 0, `marker not found: ${marker}`);
+      const found = SENTENCES[language].exec(text.slice(start));
+      assert.ok(found, `the sentence of ${language} is not in the expected form`);
+      assert.deepEqual(found.slice(1, 8).map(Number), measured());
+    });
+  }
+
+  test('negative control: a text with another number does not match the measurement', () => {
+    const wrong = SENTENCES.en.exec('place for 72 of the 73 duties that can be covered today, and for 72 of 104 including acts. Of the 72, 61 are judged by a rule; for 12 there is no rule');
+    assert.notDeepEqual(wrong.slice(1, 8).map(Number), measured());
+  });
+});
+
+describe('the subject of a rule', () => {
+  const moved = (inputs, kind = 'operator_market') => {
+    inputs.rulePackage.rules.push(rule('RULE-A', 60, '1', { version: '2.0.0', subjectKind: kind, requiredEvidence: ['WIDGET_DECLARATION'] }));
+  };
+  const stated = (inputs, kind = 'operator_market') => { entry(inputs, 'PPWR-A60-1').ruleSubjects = { 'RULE-A': kind }; };
+
+  test('positive control: a rule that moved to another subject and an entry that says so produce no finding', () => {
+    assert.deepEqual(codes(broken((inputs) => { moved(inputs); stated(inputs); })), []);
+  });
+
+  test('the package states a subject the entry does not: RULE_SUBJECT_MISMATCH', () => {
+    assert.ok(codes(broken((inputs) => { moved(inputs); })).includes('RULE_SUBJECT_MISMATCH'));
+  });
+
+  test('the entry states a subject the package does not give: RULE_SUBJECT_MISMATCH', () => {
+    assert.ok(codes(broken((inputs) => { stated(inputs); })).includes('RULE_SUBJECT_MISMATCH'));
+  });
+
+  test('a different subject than the package states: RULE_SUBJECT_MISMATCH', () => {
+    assert.ok(codes(broken((inputs) => { moved(inputs); stated(inputs, 'operator_market_year'); })).includes('RULE_SUBJECT_MISMATCH'));
+  });
+
+  test('a rule that moved needs a unit test that names it: an integration test or no test is not enough', () => {
+    assert.ok(codes(broken((inputs) => { moved(inputs); stated(inputs); entry(inputs, 'PPWR-A60-1').required.tests = [{ file: 'apps/api/test/widgets.integration.test.mjs', mentions: ['RULE-A'] }]; })).includes('RULE_SUBJECT_CHANGE_WITHOUT_TEST'));
+    assert.ok(codes(broken((inputs) => { moved(inputs); stated(inputs); entry(inputs, 'PPWR-A60-1').required.tests = [{ file: TEST_FILE, mentions: ['widgets'] }]; })).includes('RULE_SUBJECT_CHANGE_WITHOUT_TEST'));
+  });
+
+  test('a subject that is not a kind, the default kind written out, a rule the entry does not list, and a value that is not an object are refused', () => {
+    assert.ok(codes(broken((inputs) => { moved(inputs); stated(inputs, 'warehouse'); })).includes('RULE_SUBJECT_INVALID'));
+    assert.ok(codes(broken((inputs) => { stated(inputs, 'packaging'); })).includes('RULE_SUBJECT_INVALID'));
+    assert.ok(codes(broken((inputs) => { entry(inputs, 'PPWR-A60-1').ruleSubjects = { 'RULE-GHOST': 'operator' }; })).includes('RULE_SUBJECT_STALE'));
+    assert.ok(codes(broken((inputs) => { entry(inputs, 'PPWR-A60-1').ruleSubjects = ['operator']; })).includes('RULE_SUBJECT_INVALID'));
+  });
+
+  test('the index reads the subject of every version, and a rule that states none is about a packaging', () => {
+    const inputs = passing();
+    moved(inputs);
+    const index = indexRulePackage(inputs.rulePackage);
+    assert.equal(index.byId.get('RULE-A').latest.subjectKind, 'operator_market');
+    assert.deepEqual([...index.byId.get('RULE-A').subjectKinds].sort(), ['operator_market', 'packaging']);
+    assert.equal(index.byId.get('RULE-FACT').latest.subjectKind, 'packaging');
+  });
+
+  test('the real register: every rule of a subject other than a packaging is stated by its entry, and the gate passes', () => {
+    const inputs = loadInputs();
+    const stated = inputs.registry.obligations.filter((item) => item.ruleSubjects);
+    assert.equal(stated.length, 15, 'the register states the subjects of the producer, market and plant rules');
+    const kindsOf = (id) => Object.values(inputs.registry.obligations.find((item) => item.id === id).ruleSubjects);
+    for (const id of ['PPWR-A25-1', 'PPWR-A09-1', 'PPWR-A26-1']) assert.deepEqual(kindsOf(id), ['packaging_market'], id);
+    for (const id of ['PPWR-A07-1', 'PPWR-A07-2']) assert.deepEqual(kindsOf(id), ['plant_year', 'plant_year', 'plant_year', 'plant_year'], id);
+    assert.deepEqual(codes(evaluateCoverage(inputs)), []);
+    // control: the same register with one subject removed fails
+    const changed = { ...inputs, registry: clone(inputs.registry) };
+    delete changed.registry.obligations.find((item) => item.ruleSubjects).ruleSubjects;
+    assert.ok(codes(evaluateCoverage(changed)).includes('RULE_SUBJECT_MISMATCH'));
   });
 });

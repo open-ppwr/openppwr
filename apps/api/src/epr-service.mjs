@@ -17,6 +17,7 @@ import { computeCompostable } from '../../../packages/packaging-master/src/derog
 import { computeAnnualStatement, computeEprRuleInputs, parseCsv, statementToCsvRows, STATEMENT_CSV_COLUMNS, toCsv } from '../../../packages/packaging-master/src/epr.mjs';
 import { fail, notFound } from './append-only-register.mjs';
 import { eprQuantities } from './epr-registers.mjs';
+import { RECORDED_MARKETS_CURRENT } from './market-origin.mjs';
 
 export const IMPORT_LIMITS = Object.freeze({ maxRows: 5000, maxBytes: 2 * 1024 * 1024, maxReportedErrors: 200 });
 
@@ -55,7 +56,7 @@ export async function loadStatementInputs(client, tenantId, { year, countryCode 
                               AND r.country_code = m.country_code AND r.producer_operator_id = $${marketParameters.length})`);
   }
   const marketed = (await client.query(
-    `SELECT DISTINCT m.country_code, m.packaging_id FROM packaging_markets_current m WHERE ${marketConditions.join(' AND ')} ORDER BY m.country_code, m.packaging_id`,
+    `SELECT DISTINCT m.country_code, m.packaging_id FROM ${RECORDED_MARKETS_CURRENT} m WHERE ${marketConditions.join(' AND ')} ORDER BY m.country_code, m.packaging_id`,
     marketParameters,
   )).rows.map((row) => ({ countryCode: row.country_code, packagingId: row.packaging_id }));
   const packagingIds = [...new Set(quantities.map((row) => row.packagingId))];
@@ -138,7 +139,7 @@ export async function loadRuleInputs(pool, identity, packagingId, { at = new Dat
     const exists = await client.query('SELECT 1 FROM packaging WHERE tenant_id = $1 AND id = $2', [tenantId, packagingId]);
     if (!exists.rowCount) throw notFound();
     const markets = (await client.query(
-      'SELECT country_code, market_role, withdrawn_on::text AS withdrawn_on FROM packaging_markets_current WHERE tenant_id = $1 AND packaging_id = $2 ORDER BY country_code',
+      `SELECT country_code, market_role, withdrawn_on::text AS withdrawn_on FROM ${RECORDED_MARKETS_CURRENT} AS recorded_markets WHERE tenant_id = $1 AND packaging_id = $2 ORDER BY country_code`,
       [tenantId, packagingId],
     )).rows.map((row) => ({ countryCode: row.country_code, marketRole: row.market_role, withdrawnOn: row.withdrawn_on }));
     const references = (await client.query(

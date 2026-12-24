@@ -27,7 +27,7 @@ test('dropping a download in the browser closes the connection to the API, for e
   const child = spawn(process.execPath, ['server.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, OPENPPWR_WEB_HOST: '127.0.0.1', OPENPPWR_WEB_PORT: String(webPort), OPENPPWR_API_ORIGIN: `http://127.0.0.1:${apiPort}` }, stdio: 'ignore' });
   try {
     await waitFor(`http://127.0.0.1:${webPort}/health`);
-    for (const path of ['/v1/bulk/exports/assessments', '/v1/evidence/x/download', '/v1/dossiers/x/download']) {
+    for (const path of ['/v2/exports/master-data', '/v2/evidence/x/download', '/v2/dossiers/x/download']) {
       const before = upstreamClosed;
       const socket = net.connect(webPort, '127.0.0.1');
       await new Promise((resolve) => socket.once('connect', resolve));

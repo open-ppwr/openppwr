@@ -13,12 +13,15 @@ import { after, before, test } from 'node:test';
 import { createPool, migrate } from '@openppwr/database';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 import { createApp } from '../src/app.mjs';
+import { catalogueV2, importCatalog, makeClient, runAssessment, startTestAssessor } from './v2-client.mjs';
 
 let database;
 let pool;
 let server;
 let baseUrl;
 let identities;
+let client;
+let assessor;
 const storageRoot = resolve('.runtime-test', `mass-balance-${randomUUID()}`);
 
 async function jsonRequest(path, options = {}) {
@@ -90,16 +93,21 @@ before(async () => {
   const app = createApp({ pool, bootstrapToken: bootstrapSecret, storageRoot });
   await new Promise((resolveListen) => { server = app.listen(0, '127.0.0.1', resolveListen); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const created = await jsonRequest('/v1/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
+  const created = await jsonRequest('/v2/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-openppwr-bootstrap-token': bootstrapSecret }, body: '{}' });
   identities = created.body.identities;
-  const imported = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'mass-balance-catalog' }, body: JSON.stringify(payload) });
-  assert.equal(imported.response.status, 201, JSON.stringify(imported.body));
+  client = makeClient({ baseUrl, tokenOf: (role) => identities[role].token });
+  assessor = startTestAssessor(database);
+  const imported = await jsonRequest('/v2/imports?kind=master-data&mode=apply', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': 'mass-balance-catalog' }, body: JSON.stringify(catalogueV2(payload)) });
+  assert.equal(imported.response.status, 200, JSON.stringify(imported.body));
   assert.equal(imported.body.status, 'accepted');
-  const loaded = await jsonRequest('/v1/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(massBalanceRule) });
+  // The rule of this file applies to `packaging_type = sales`, a legacy column the /v2 import no longer writes; it is set the way a database upgraded from 1.4.0 carries it.
+  await database.admin.query("UPDATE packaging SET packaging_type = 'sales', recycled_content_pct = 40");
+  const loaded = await jsonRequest('/v2/rule-packages', { method: 'POST', headers: auth('tenant_admin'), body: JSON.stringify(massBalanceRule) });
   assert.equal(loaded.response.status, 201, JSON.stringify(loaded.body));
 });
 
 after(async () => {
+  await assessor?.stop();
   server?.closeAllConnections?.();
   await new Promise((resolveClose) => server?.close(resolveClose));
   await pool?.end();
@@ -108,9 +116,12 @@ after(async () => {
 });
 
 async function outcomes() {
-  const run = await jsonRequest('/v1/assessments/run', { method: 'POST', headers: auth('compliance_manager'), body: '{}' });
-  assert.equal(run.response.status, 201, JSON.stringify(run.body));
-  return new Map(run.body.results.filter((result) => result.ruleId === 'DATA-MASS-BALANCE').map((result) => [result.packagingId, result]));
+  // The run is a job of the assessor; the trace of a result is read from the list of assessments (`explanationJson`), where v1 put it in the answer of the run.
+  const run = await runAssessment(client, assessor);
+  assert.equal(run.status, 201, JSON.stringify(run.body));
+  const listed = await client.send('/v2/assessments?current=true&limit=200', { as: 'compliance_manager' });
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  return new Map(listed.body.items.filter((result) => result.ruleId === 'DATA-MASS-BALANCE').map((result) => [result.packagingId, { ...result, trace: JSON.parse(result.explanationJson) }]));
 }
 
 test('a mass stated in kilograms is stored in grams, with the operator unit kept beside it', async () => {
@@ -162,11 +173,11 @@ test('an unweighed packaging is UNKNOWN, not PASS — the control this whole cha
 
 test('the unknown and the failing packaging each raise their own gap under the balance rule', async () => {
   await outcomes();
-  const gaps = await jsonRequest('/v1/gaps', { headers: auth('compliance_manager') });
-  const balanceGaps = gaps.body.items.filter((gap) => gap.rule_id === 'DATA-MASS-BALANCE');
-  const byPackaging = new Map(balanceGaps.map((gap) => [gap.packaging_id, gap]));
-  assert.equal(byPackaging.get('PKG-OFF')?.deduplication_key, 'mass-balance');
-  assert.equal(byPackaging.get('PKG-UNWEIGHED')?.deduplication_key, 'derived.massBalanceVarianceRatio', 'missing data and a failed check are different findings and must not share a gap');
+  const gaps = await jsonRequest('/v2/gaps', { headers: auth('compliance_manager') });
+  const balanceGaps = gaps.body.items.filter((gap) => gap.ruleId === 'DATA-MASS-BALANCE');
+  const byPackaging = new Map(balanceGaps.map((gap) => [gap.packagingId, gap]));
+  assert.equal(byPackaging.get('PKG-OFF')?.deduplicationKey, 'mass-balance');
+  assert.equal(byPackaging.get('PKG-UNWEIGHED')?.deduplicationKey, 'derived.massBalanceVarianceRatio', 'missing data and a failed check are different findings and must not share a gap');
   assert.equal(byPackaging.has('PKG-BALANCED'), false);
   assert.equal(byPackaging.has('PKG-KG'), false);
 });
@@ -184,19 +195,20 @@ test('the snapshot stored with the assessment records both sides of the balance'
 
 test('an import stating a mass that cannot be read is rejected on shape, and nothing is written', async () => {
   const bad = { ...payload, packaging: [{ ...payload.packaging[0], id: 'PKG-BAD', bom: bom('BOM-BAD', [piece('CMP-A')]), mass: { value: -3, unit: 'g' } }] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `mass-invalid-${randomUUID()}` }, body: JSON.stringify(bad) });
-  assert.equal(rejected.response.status, 422, 'a file with a rejected row is refused as a whole');
+  const rejected = await importCatalog(client, bad, { key: `mass-invalid-${randomUUID()}` });
+  // The rows of the run are flat in v2: `errors[]` of `{row, column, code}` (v1 nested them one level deeper).
+  assert.equal(rejected.status, 422, 'a file with a rejected row is refused as a whole');
   assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'PACKAGING_MASS_INVALID'), true);
+  assert.equal(rejected.body.errors.some((item) => item.code === 'PACKAGING_MASS_INVALID'), true);
   const written = await database.admin.query("SELECT id FROM packaging WHERE id='PKG-BAD'");
   assert.equal(written.rowCount, 0);
 });
 
 test('an unsupported quantity unit is rejected, and a supported one that is not a piece is accepted', async () => {
   const unsupported = { ...payload, packaging: [{ ...payload.packaging[0], id: 'PKG-UNIT-BAD', bom: bom('BOM-UNIT-BAD', [{ componentId: 'CMP-A', quantity: 1, unit: 'dozen' }]) }] };
-  const rejected = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `unit-invalid-${randomUUID()}` }, body: JSON.stringify(unsupported) });
+  const rejected = await importCatalog(client, unsupported, { key: `unit-invalid-${randomUUID()}` });
   assert.equal(rejected.body.status, 'rejected');
-  assert.equal(rejected.body.errors[0].errors.some((item) => item.code === 'BOM_UNIT_INVALID'), true);
+  assert.equal(rejected.body.errors.some((item) => item.code === 'BOM_UNIT_INVALID'), true);
 
   // Adhesive supplied by mass: the quantity is the mass, and the component's per-piece figure must not be
   // multiplied into it. 2 x 10 g of body plus 6 g of adhesive against a declared 26 g.
@@ -204,7 +216,9 @@ test('an unsupported quantity unit is rejected, and a supported one that is not 
     ...payload,
     packaging: [{ ...payload.packaging[0], id: 'PKG-BY-MASS', mass: { value: 26, unit: 'g' }, bom: bom('BOM-BY-MASS', [piece('CMP-A', 2), { componentId: 'CMP-B', quantity: 6, unit: 'g' }]) }],
   };
-  const accepted = await jsonRequest('/v1/imports', { method: 'POST', headers: { ...auth('packaging_editor'), 'idempotency-key': `unit-mass-${randomUUID()}` }, body: JSON.stringify(byMass) });
+  const accepted = await importCatalog(client, byMass, { key: `unit-mass-${randomUUID()}` });
   assert.equal(accepted.body.status, 'accepted', JSON.stringify(accepted.body));
+  // The packaging added by this file gets the legacy columns the rule reads, as the ones of `before` did.
+  await database.admin.query("UPDATE packaging SET packaging_type = 'sales', recycled_content_pct = 40 WHERE id = 'PKG-BY-MASS'");
   assert.equal((await outcomes()).get('PKG-BY-MASS').outcome, 'PASS');
 });

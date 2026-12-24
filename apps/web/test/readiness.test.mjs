@@ -68,10 +68,10 @@ test('a withdrawn, replaced or not yet applicable rule is marked, and a rule in 
 
 test('the mark appears beside the rule of a result and says it is kept for the record', () => {
   const rules = new Map([['R-1@1.0.0', { lifecycleStatus: 'withdrawn', inForce: false, legalBasis: { article: 'Article 7', paragraph: '1' } }], ['R-2@1.0.0', { lifecycleStatus: 'active', inForce: true }]]);
-  const old = renderToStaticMarkup(createElement(RuleCell, { locale: 'pl', row: { rule_id: 'R-1', rule_version: '1.0.0' }, rules }));
+  const old = renderToStaticMarkup(createElement(RuleCell, { locale: 'pl', row: { ruleId: 'R-1', ruleVersion: '1.0.0' }, rules }));
   assert.match(old, /data-standing="withdrawn"/u);
   assert.match(old, /Wycofana, historyczna/u);
-  const current = renderToStaticMarkup(createElement(RuleCell, { locale: 'pl', row: { rule_id: 'R-2', rule_version: '1.0.0' }, rules }));
+  const current = renderToStaticMarkup(createElement(RuleCell, { locale: 'pl', row: { ruleId: 'R-2', ruleVersion: '1.0.0' }, rules }));
   assert.doesNotMatch(current, /data-standing/u);
 });
 

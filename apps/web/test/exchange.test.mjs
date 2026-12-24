@@ -26,45 +26,30 @@ const logic = await import('../src/exchange-logic.js');
 const { ExchangePanel } = await import('../src/Exchange.jsx');
 const { exchangeCopy, exchangeCopyKeys } = await import('../src/exchange-copy.js');
 const { translate, catalogs, SUPPORTED_LOCALES } = await import('../src/i18n.js');
-const { ROUTE_MODULES } = await import(new URL('apps/api/src/route-modules.mjs', root));
-const { createSupplierAccessRoutes } = await import(new URL('apps/api/src/supplier-access-service.mjs', root));
-const { registerBulkRoutes } = await import(new URL('apps/api/src/bulk-routes.mjs', root));
-const { registerMasterDataRoutes } = await import(new URL('apps/api/src/master-data-routes.mjs', root));
 
 const exchangeSource = read('apps/web/src/Exchange.jsx');
 const appSource = read('apps/web/src/App.jsx');
 
 // ---- 1. routes ----------------------------------------------------------------------------------------------------
-const normal = (route) => route.replace(/:[A-Za-z]+/gu, ':p');
+const normal = (route) => route.replace(/:[A-Za-z]+/gu, ':p').replace(/\{[A-Za-z]+\}/gu, ':p');
+const contract = JSON.parse(read('docs/api/openapi-v2.json'));
+const contractRoutes = () => new Set(Object.entries(contract.paths).flatMap(([path, item]) => Object.keys(item).filter((method) => /^(get|post|patch|put|delete)$/u.test(method)).map((method) => normal(`${method.toUpperCase()} ${path}`))));
+const EXCHANGE_FAMILY = /^\/v2\/(?:imports|exports|suppliers\/\{\w+\}\/(?:accounts|evidence-requests)|supplier-accounts\/)/u;
 
-function routesOf(modules) {
-  const found = new Set();
-  const record = (method) => (path) => { found.add(`${method} ${path}`); };
-  const app = { get: record('GET'), post: record('POST'), put: record('PUT'), patch: record('PATCH'), delete: record('DELETE') };
-  const next = () => (_request, _response, proceed) => proceed?.();
-  const deps = {
-    express: { json: next, raw: next, text: next }, pool: {}, rateLimit: next, asyncRoute: (handler) => handler, requirePermission: next, requirePkgId: next,
-    requireUuid: next, isAllowed: () => true, withTenantTransaction: async () => ({}), parsePagination: () => ({}), scopeToOwn: () => ({}),
-  };
-  for (const module of modules) module(app, deps);
-  return found;
-}
-
-test('every route of the exchange modules has a screen and every route a screen calls exists', () => {
-  const served = routesOf([registerBulkRoutes, registerMasterDataRoutes, createSupplierAccessRoutes({ credentialPool: {} })]);
-  const mounted = routesOf(ROUTE_MODULES);
+test('every route of the exchange screens exists in the contract and every contract route of the family has a screen', () => {
+  const served = contractRoutes();
   const screens = new Set(logic.EXCHANGE_ROUTES.map(normal));
-  const apiRoutes = new Set([...served].map(normal));
-  assert.deepEqual([...apiRoutes].filter((route) => !screens.has(route)), [], 'API routes with no screen');
-  assert.deepEqual([...screens].filter((route) => !apiRoutes.has(route)), [], 'screen routes the API does not serve');
-  // The routes of the bulk and master data modules are mounted by the application; the supplier access routes are mounted by
-  // the deployment that owns the credential pool and are listed in the report as such.
-  for (const route of logic.EXCHANGE_ROUTES.filter((item) => !item.includes('/supplier'))) assert.ok([...mounted].map(normal).includes(normal(route)), `${route} is mounted by ROUTE_MODULES`);
+  const family = new Set(Object.entries(contract.paths).filter(([path]) => EXCHANGE_FAMILY.test(path))
+    .flatMap(([path, item]) => Object.keys(item).filter((method) => /^(get|post|patch|put|delete)$/u.test(method)).map((method) => normal(`${method.toUpperCase()} ${path}`))));
+  assert.ok(family.size >= 8, 'the family was read from the contract');
+  assert.deepEqual([...screens].filter((route) => !served.has(route)), [], 'screen routes the API does not serve');
+  assert.deepEqual([...family].filter((route) => !screens.has(route)), [], 'API routes with no screen');
 });
 
 test('control: a route added to the API without a screen is caught', () => {
   const screens = new Set(logic.EXCHANGE_ROUTES.map(normal));
-  assert.equal(screens.has(normal('POST /v1/bulk/registers/:key/purge')), false);
+  assert.equal(screens.has(normal('POST /v2/imports/purge')), false);
+  assert.equal(contractRoutes().has(normal('POST /v2/imports/purge')), false);
 });
 
 // ---- 2. permissions -----------------------------------------------------------------------------------------------
@@ -76,7 +61,7 @@ const props = (identity, overrides = {}) => ({
 const render = (identity, overrides) => renderToStaticMarkup(createElement(ExchangePanel, props(identity, overrides)));
 
 test('tabs follow the permissions a role holds', () => {
-  assert.deepEqual(logic.visibleTabs(['packaging:write', 'read']), ['import', 'masterdata', 'export', 'suppliers']);
+  assert.deepEqual(logic.visibleTabs(['packaging:write', 'read']), ['import', 'export', 'suppliers']);
   assert.deepEqual(logic.visibleTabs(['read']), ['export', 'suppliers']);
   assert.deepEqual(logic.visibleTabs(['read-own']), ['export', 'suppliers']);
   assert.deepEqual(logic.visibleTabs(['gap:manage']), ['import']);
@@ -96,17 +81,62 @@ test('signed out, the panel offers nothing', () => {
   assert.doesNotMatch(html, /<button/u);
 });
 
-test('a role sees the master data tab only with the permission to write packaging', () => {
-  assert.match(render(identityOf(['packaging:write'])), /id="ex-tab-masterdata"/u);
-  assert.doesNotMatch(render(identityOf(['read'])), /id="ex-tab-masterdata"/u);
-  assert.doesNotMatch(render(identityOf(['gap:manage'])), /id="ex-tab-masterdata"/u);
+test('there is no master data tab of its own: it is a kind of the one import screen', () => {
+  for (const permissions of [['packaging:write'], ['read'], ['gap:manage']]) assert.doesNotMatch(render(identityOf(permissions)), /id="ex-tab-masterdata"/u);
+  assert.equal(logic.TABS.some((tab) => tab.id === 'masterdata'), false);
+  assert.equal(logic.MASTER_DATA_IMPORT_KIND, 'master-data');
 });
 
-test('the import list offers only the registers the role may write', () => {
-  const items = [{ key: 'a', permission: 'packaging:write' }, { key: 'b', permission: 'gap:manage' }, { key: 'c' }];
-  assert.deepEqual(logic.importableRegisters(items, (permission) => permission === 'gap:manage').map((item) => item.key), ['b']);
-  assert.deepEqual(logic.importableRegisters(items, () => true).map((item) => item.key), ['a', 'b']);
+test('the import list offers only the kinds the role may write', () => {
+  const items = [{ kind: 'a', permission: 'packaging:write' }, { kind: 'b', permission: 'gap:manage' }, { permission: 'read' }, { kind: 'c' }];
+  assert.deepEqual(logic.importableRegisters(items, (permission) => permission === 'gap:manage').map((item) => item.kind), ['b']);
+  assert.deepEqual(logic.importableRegisters(items, () => true).map((item) => item.kind), ['a', 'b']);
   assert.deepEqual(logic.importableRegisters(null, () => true), []);
+});
+
+// ---- the import run of /v2: one screen, a trial, the list of refused rows ---------------------------------------------------
+test('a trial and the import go to one route with the kind and the mode named', () => {
+  assert.equal(logic.importRequest('market-quantities', 'validate'), '/v2/imports?kind=market-quantities&mode=validate');
+  assert.equal(logic.importRequest('register:epr-status', 'apply'), '/v2/imports?kind=register%3Aepr-status&mode=apply');
+  // Control: any mode that is not apply is a trial; nothing is saved by accident.
+  assert.equal(logic.importRequest('x', 'anything'), '/v2/imports?kind=x&mode=validate');
+  assert.equal(logic.importTemplatePath('master-data'), '/v2/imports/kinds/master-data/template');
+  assert.equal(logic.importRunPath('r 1'), '/v2/imports/r%201');
+});
+
+test('a run is read into counts and the list of refused rows, and an accepted run says so', () => {
+  const rejected = logic.runOutcome({ id: 'r1', mode: 'apply', status: 'rejected', rowCounts: { checked: 40, accepted: 37, rejected: 3 }, errorsTotal: 3, errorsTruncated: false, errors: [
+    { row: 4, source: 'file', column: 'country', code: 'COUNTRY_INVALID', message: 'The country is not valid.' },
+    { row: null, source: null, column: null, code: 'HEADER_MISSING', message: 'The column is missing.' },
+  ] });
+  assert.equal(rejected.kind, 'rows');
+  assert.deepEqual([rejected.checked, rejected.accepted, rejected.rejected, rejected.total, rejected.shown], [40, 37, 3, 3, 2]);
+  assert.deepEqual(rejected.rows.map((item) => [item.row, item.column, item.code]), [[4, 'country', 'COUNTRY_INVALID'], [null, null, 'HEADER_MISSING']]);
+  assert.equal(logic.runOutcome({ status: 'validated', mode: 'validate', rowCounts: { checked: 12, accepted: 12, rejected: 0 }, errors: [] }).kind, 'valid');
+  assert.equal(logic.runOutcome({ status: 'accepted', mode: 'apply', replayed: true, rowCounts: { checked: 12, accepted: 12, rejected: 0 }, errors: [] }).replayed, true);
+  assert.equal(logic.runOutcome({ status: 'accepted', rowCounts: { checked: 1, accepted: 1, rejected: 0 }, errors: [] }).kind, 'done');
+  // Control: a validated run that nevertheless lists errors is not shown as clean.
+  assert.equal(logic.runOutcome({ status: 'validated', rowCounts: { checked: 2, accepted: 1, rejected: 1 }, errors: [{ row: 2, code: 'X', message: 'm' }] }).kind, 'rows');
+});
+
+test('the rows of a refused apply are read from the run the Location header names', () => {
+  assert.equal(logic.runIdFromLocation('/v2/imports/3f2a-11'), '3f2a-11');
+  assert.equal(logic.runIdFromLocation('https://x.example/v2/imports/abc/'), 'abc');
+  assert.equal(logic.runIdFromLocation('/v2/gaps/abc'), null);
+  assert.equal(logic.runIdFromLocation(null), null);
+});
+
+test('the decisions of Article 15(4) are asked for the packagings the run names, and travel with the document', () => {
+  const run = { errors: [{ code: 'MASTER_DATA_DECISION_REQUIRED', column: 'P-1' }, { code: 'FIELD_REQUIRED', column: 'name' }, { code: 'MASTER_DATA_DECISION_REQUIRED', column: 'P-2' }, { code: 'MASTER_DATA_DECISION_REQUIRED', column: 'P-1' }] };
+  assert.deepEqual(logic.decisionPackagingIds(run), ['P-1', 'P-2']);
+  assert.deepEqual(logic.decisionPackagingIds({ errors: [{ code: 'FIELD_REQUIRED', column: 'name' }] }), []);
+  assert.deepEqual(logic.rowsWithoutDecisions(run.errors).map((item) => item.code), ['FIELD_REQUIRED']);
+  const decisions = { 'P-1': { conformityMayBeAffected: true, reassessmentRequired: true } };
+  assert.deepEqual(JSON.parse(logic.importBody('master-data', '{"suppliers":[]}', decisions)), { payload: { suppliers: [] }, decisions });
+  // Controls: no decisions, another kind, or text that is not JSON are sent as they are.
+  assert.equal(logic.importBody('master-data', '{"a":1}', null), '{"a":1}');
+  assert.equal(logic.importBody('market-quantities', 'a,b', decisions), 'a,b');
+  assert.equal(logic.importBody('master-data', 'not json', decisions), 'not json');
 });
 
 // ---- 3. master data decisions -------------------------------------------------------------------------------------
@@ -197,10 +227,11 @@ test('the name of a download comes from the header only when it is a plain file 
 });
 
 test('export and request paths carry only what the API reads, encoded', () => {
-  assert.equal(logic.exportPath('gaps', { format: 'json', supplierId: '' }), '/v1/bulk/exports/gaps?format=json');
-  assert.equal(logic.exportPath('gaps', { format: 'x', supplierId: 'a b' }), '/v1/bulk/exports/gaps?format=csv&supplierId=a%20b');
-  assert.equal(logic.requestPath('S-1', { format: 'text', lang: 'pl' }), '/v1/suppliers/S-1/evidence-requests?format=text&lang=pl');
-  assert.equal(logic.requestPath('S-1', { lang: 'fr' }), '/v1/suppliers/S-1/evidence-requests?format=json&lang=en');
+  assert.equal(logic.exportPath('master-data'), '/v2/exports/master-data');
+  assert.equal(logic.exportPath('a b'), '/v2/exports/a%20b');
+  assert.equal(logic.requestPath('S-1', { format: 'text', lang: 'pl' }), '/v2/suppliers/S-1/evidence-requests.txt?lang=pl');
+  assert.equal(logic.requestPath('S-1', { format: 'csv' }), '/v2/suppliers/S-1/evidence-requests.csv?lang=en');
+  assert.equal(logic.requestPath('S-1', { lang: 'fr' }), '/v2/suppliers/S-1/evidence-requests?lang=en');
 });
 
 // ---- 4. the credential --------------------------------------------------------------------------------------------
@@ -277,8 +308,8 @@ test('no exchange form asks for an identifier to be typed', () => {
   for (const tag of typed) assert.doesNotMatch(tag, /value=\{[^}]*(Id|uuid|identifier)\b/iu, `a typed input looks like an identifier: ${tag}`);
   assert.equal(typed.length, 3, 'the account name, the days of a new account and the days of a renewal');
   assert.doesNotMatch(code, /<textarea\b(?![^>]*readOnly)/u, 'the only text area is the read-only request text');
-  // The choices are lists: the supplier, the register, the answers of a decision, the language of a request.
-  assert.ok([...code.matchAll(/<select\b/gu)].length >= 6);
+  // The choices are lists: the kind of file, the answers of a decision, the language of a request.
+  assert.ok([...code.matchAll(/<select\b/gu)].length >= 5);
 });
 
 test('every exchange text exists in English, Polish and German, and Polish and German differ from English', () => {
@@ -327,16 +358,6 @@ test('every field a master data difference can name has a readable label in all 
   assert.equal(translate('en', 'exFld_notAField'), 'exFld_notAField');
 });
 
-test('with nothing to change the master data tab offers neither the confirmation nor the write button', async () => {
-  const { readFileSync } = await import('node:fs');
-  const source = readFileSync(new URL('../src/Exchange.jsx', import.meta.url), 'utf8');
-  const guarded = /\{!\(totalChanges === 0 && rows\.length === 0 && packagingIds\.length === 0\) && <>\s*<label className="reg-inline ex-confirm"[\s\S]*?id="ex-master-apply"[\s\S]*?<\/>\}/u;
-  assert.match(source, guarded);
-  // Control: the guard wraps exactly one confirmation and one apply button.
-  assert.equal((source.match(/\sid="ex-master-confirm"/gu) ?? []).length, 1);
-  assert.equal((source.match(/\sid="ex-master-apply"/gu) ?? []).length, 1);
-});
-
 test('text after a table region, and after a legend, is spaced apart by a shared rule', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -346,11 +367,10 @@ test('text after a table region, and after a legend, is spaced apart by a shared
 });
 
 // ---- the role that may save a master data update, said before the form is filled ---------------------------------------
-test('the master data tab says which role may save the decision of Article 15(4) before anything is filled in', async () => {
-  const { MasterDataTab } = await import('../src/Exchange.jsx');
-  const render2 = (locale, permissions) => renderToStaticMarkup(createElement(MasterDataTab, {
-    t: (key) => translate(locale, key), locale, api: async () => ({}), rawFetch: async () => ({}), busy: false, onSessionEnded() {},
-    can: (permission) => permissions.includes(permission),
+test('the master data kind says which role may save the decision of Article 15(4) before anything is filled in', async () => {
+  const { MasterRoleNote } = await import('../src/Exchange.jsx');
+  const render2 = (locale, permissions) => renderToStaticMarkup(createElement(MasterRoleNote, {
+    t: (key) => translate(locale, key), locale, can: (permission) => permissions.includes(permission),
   }));
   for (const locale of ['en', 'pl', 'de']) {
     const editor = render2(locale, ['packaging:write']);
@@ -375,4 +395,65 @@ test('the refusals of a stale review and of the exports are explained in all thr
   }
   // Control: the two messages differ from each other and from the rate-limit text.
   assert.notEqual(translate('en', 'errExportBusy'), translate('en', 'errExportTooSlow'));
+});
+
+// ---- master data: files of the entities, the correction form, the preview ----------------------------------------------------
+test('the entity files travel as the files of one document, with the decisions only when there are some', () => {
+  const body = JSON.parse(logic.masterFilesBody({ suppliers: 'a', packaging: 'b', other: 'c' }, { P1: { conformityMayBeAffected: true, reassessmentRequired: true } }));
+  assert.deepEqual(Object.keys(body.files), ['suppliers', 'packaging'], 'only the five known entities are sent');
+  assert.ok(body.decisions.P1);
+  // Controls: no decisions, no key; an empty set is no key either.
+  assert.equal('decisions' in JSON.parse(logic.masterFilesBody({ suppliers: 'a' })), false);
+  assert.equal('decisions' in JSON.parse(logic.masterFilesBody({ suppliers: 'a' }, {})), false);
+  assert.equal(logic.masterFileTemplatePath('bom-lines'), '/v2/imports/kinds/master-data/files/bom-lines/template');
+  assert.equal(logic.MASTER_FILE_KINDS.length, 5);
+});
+
+test('the preview of a trial is read into totals, differences, decisions and the re-assessment it implies; other kinds have none', () => {
+  const preview = logic.previewOf({ preview: {
+    counts: { created: { suppliers: 1, packaging: 2 }, updated: { packaging: 3 }, unchanged: { suppliers: 4 }, bomVersionsCreated: 1 },
+    differences: [{ entity: 'packaging', id: 'P1', action: 'update', fields: [{ field: 'massGrams', before: 10, after: 12 }] }], differencesTruncated: true, differencesTotal: 90,
+    packagingNeedingDecision: [{ packagingId: 'P1', reasons: ['mass'] }], unusedDecisions: [], reassessment: { packagingAffected: 3, reassessmentRequired: 2, decisionsMissing: 1 }, warnings: [],
+  } });
+  assert.equal(preview.created, 3);
+  assert.equal(preview.updated, 3);
+  assert.equal(preview.differencesTotal, 90);
+  assert.equal(preview.reassessment.decisionsMissing, 1);
+  assert.equal(logic.runOutcome({ status: 'validated', rowCounts: { checked: 1, accepted: 1, rejected: 0 }, errors: [], preview: { counts: null, differences: [] } }).preview.differences.length, 0);
+  assert.equal(logic.previewOf({}), null);
+  assert.equal(logic.runOutcome({ status: 'validated', errors: [] }).preview, null);
+  assert.equal(logic.differenceValue([{ packagingId: 'P1', quantity: 2 }, { packagingId: 'P2', quantity: 1 }]), 'P1: 2, P2: 1');
+});
+
+test('the master data kind offers the correction form and the entity files; every other kind offers neither', async () => {
+  const { CorrectionForm } = await import('../src/Exchange.jsx');
+  const html = renderToStaticMarkup(createElement(CorrectionForm, { t: (key) => translate('en', key), locale: 'en', api: async () => ({ items: [] }), rows: [{ id: 'P1', massValue: '10', massUnit: 'g', volumeValue: '', volumeUnit: 'cm3', contentVolumeCm3: '' }], onChange() {}, onSessionEnded() {} }));
+  assert.match(html, /data-testid="ex-correction"/u);
+  assert.match(html, /data-testid="ex-corr-remove-P1"/u);
+  assert.match(exchangeSource, /isMaster && <>\s*<p className="field-help">\{t\(entityMode/u, 'the entity files and the form are drawn for the master data kind only');
+  // Control: the source never draws the form outside that guard.
+  assert.equal((exchangeSource.match(/<CorrectionForm /gu) ?? []).length, 1);
+  assert.equal((exchangeSource.match(/<EntityFiles /gu) ?? []).length, 1);
+});
+
+test('one master data CSV is sent as text/csv, and with decisions of Article 15(4) as a JSON envelope that carries the CSV text', () => {
+  const decisions = { '*': { conformityMayBeAffected: false } };
+  const csv = { name: 'catalogue.csv', type: 'text/csv' };
+  const json = { name: 'document.json', type: 'application/json' };
+  assert.equal(logic.isCsvFile(csv), true);
+  assert.equal(logic.isCsvFile({ name: 'x.CSV', type: '' }), true);
+  assert.equal(logic.isCsvFile(json), false);
+  assert.equal(logic.importContentType('master-data', 'application/json', csv, null), 'text/csv');
+  assert.equal(logic.importContentType('master-data', 'application/json', csv, decisions), 'application/json');
+  assert.equal(logic.importContentType('master-data', 'application/json', json, decisions), 'application/json');
+  assert.equal(logic.importContentType('market-quantities', 'text/csv', csv, decisions), 'text/csv');
+  assert.deepEqual(JSON.parse(logic.importBody('master-data', 'id,name\nP1,One\n', decisions, { csv: true })), { catalogueCsv: 'id,name\nP1,One\n', decisions });
+  assert.equal(logic.importBody('master-data', 'id,name\nP1,One\n', null, { csv: true }), 'id,name\nP1,One\n');
+});
+
+test('the correction file quotes a field with a semicolon or a tab, so a spreadsheet in a Polish or German locale does not split it', async () => {
+  const { cell } = await import('../src/exchange-logic.js');
+  for (const text of ['x;=SUM(1)', 'a;b', 'a\tb', 'a,b', 'a"b', 'a\nb']) assert.ok(cell(text).startsWith('"') && cell(text).endsWith('"'), JSON.stringify(text));
+  assert.equal(cell('x;=SUM(1)'), '"x;=SUM(1)"');
+  assert.equal(cell('plain'), 'plain');
 });

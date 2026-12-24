@@ -10,7 +10,7 @@ export function useBuildInfo(){
   const [build,setBuild]=useState(null);
   useEffect(()=>{
     let active=true;
-    fetch('/v1/version').then(async(response)=>{
+    fetch('/v2/version').then(async(response)=>{
       const text=await response.text();
       if(!response.ok)return null;
       try{return JSON.parse(text);}catch{return null;}

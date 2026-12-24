@@ -65,7 +65,7 @@ test('the reported applied level is the one the database holds, not the one the 
   // A build argument that is wrong in the way this risk describes: an image built claiming a level the
   // database does not carry. The correct report names both and does not adopt the claim.
   process.env.OPENPPWR_MIGRATION_LEVEL = '001';
-  const { response, body } = await jsonRequest('/v1/version');
+  const { response, body } = await jsonRequest('/v2/version');
   assert.equal(response.status, 200);
   assert.equal(body.migrationLevel, '001', 'the declared level is still reported as declared');
   const applied = await appliedMigrationLevel(pool);
@@ -76,7 +76,7 @@ test('the reported applied level is the one the database holds, not the one the 
 
 test('a build argument that matches the database is reported as verified', async () => {
   process.env.OPENPPWR_MIGRATION_LEVEL = await appliedMigrationLevel(pool);
-  const { body } = await jsonRequest('/v1/version');
+  const { body } = await jsonRequest('/v2/version');
   assert.equal(body.migrationLevelVerified, true);
   assert.equal(body.appliedMigrationLevel, body.migrationLevel);
 });
@@ -88,7 +88,7 @@ test('the version route still answers when the applied level cannot be read', as
   const isolated = createApp({ pool: failing, bootstrapToken: randomUUID(), storageRoot: resolve('.runtime-test', `version-degraded-${randomUUID()}`), rateLimiterFactory: () => () => (_request, _response, next) => next() });
   const listener = await new Promise((listening) => { const started = isolated.listen(0, '127.0.0.1', () => listening(started)); });
   try {
-    const response = await fetch(`http://127.0.0.1:${listener.address().port}/v1/version`);
+    const response = await fetch(`http://127.0.0.1:${listener.address().port}/v2/version`);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.appliedMigrationLevel, 'unknown');
