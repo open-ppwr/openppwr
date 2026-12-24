@@ -53,7 +53,7 @@ function block(name) {
 // Rows only: the header and the `|---|` separator are dropped, and each cell is trimmed of the backticks
 // the document uses for code. A row with the wrong number of cells is reported rather than mapped by
 // position onto the wrong column — the failure mode `permission-matrix-gate.mjs` had to learn.
-function rows(name, expectedColumns) {
+function rows(name, expectedColumns, { mayBeEmpty = false } = {}) {
   const source = block(name);
   if (source === null) return [];
   const lines = source.split(/\r?\n/u).filter((line) => line.startsWith('|') && !/^\|\s*-{2,}/u.test(line));
@@ -67,7 +67,8 @@ function rows(name, expectedColumns) {
     }
     parsed.push(cells);
   }
-  if (parsed.length === 0) findings.push(`${name}: the block contains no rows`);
+  // An empty table is an answer only where the caller measured that there is nothing to list.
+  if (parsed.length === 0 && !mayBeEmpty) findings.push(`${name}: the block contains no rows`);
   return parsed;
 }
 
@@ -248,7 +249,7 @@ for (const [role, signIn] of contractRoles) {
 const packages = workspacePackages();
 const unreachable = unreachablePackages();
 
-const contractUnreachable = rows('unreachable-packages', 2);
+const contractUnreachable = rows('unreachable-packages', 2, { mayBeEmpty: unreachable.length === 0 });
 assertFact('Runtime-unreachable packages', unreachable.length, 'the import graph');
 const unreachableComparison = sameSet(contractUnreachable.map(([name]) => name), unreachable.map((entry) => entry.name));
 for (const name of unreachableComparison.missing) findings.push(`unreachable-packages: nothing in the running services imports "${name}" and the contract does not name it`);

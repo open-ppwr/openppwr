@@ -34,7 +34,8 @@ for(const locale of locales){
 
     const sections=pageSections[locale]?.[route];
     if(sections){
-      if(sections.length<6)fail(`${locale}/${route}: only ${sections.length} sections, expected a complete page`);
+      // The product and community pages render their own content; their sections are an addition (since 2.0.0), so two are enough there.
+      if(sections.length<(route==='product'||route==='community'?2:6))fail(`${locale}/${route}: only ${sections.length} sections, expected a complete page`);
       for(const section of sections){
         if(!section.h)fail(`${locale}/${route}: section without a heading`);
         const body=section.p||(section.items||[]).join(' ');

@@ -48,12 +48,12 @@ answer by following the citations, which is what they are for.
 |---|---|
 | Verified against version | `2.0.0` |
 | First migration | `001` |
-| Last migration | `097` |
-| Named permissions | `17` |
-| Login principals | `6` |
+| Last migration | `119` |
+| Named permissions | `20` |
+| Login principals | `9` |
 | Roles in the registry | `9` |
 | Roles a person can sign in as | `7` |
-| Runtime-unreachable packages | `2` |
+| Runtime-unreachable packages | `0` |
 <!-- /contract:facts -->
 
 **These figures track the source tree, not the published artifact.** The gate that checks them runs against
@@ -88,7 +88,7 @@ does not have fails the build rather than the reader.
 
 **The shipped data is synthetic, and stays synthetic.** ACME Packaging Europe GmbH and everything
 belonging to it is generated fiction. `scripts/acme/acme-dataset.mjs` regenerates it deterministically
-and verifies it against a checksum manifest; `packages/dossier/src/index.mjs` carries the disclaimer
+and verifies it against a checksum manifest; `packages/dossier/src/v1/index.mjs` holds the disclaimer that goes
 into every dossier the product builds, so an artifact produced from demonstration data says so in the
 artifact rather than only on the page that offered it.
 
@@ -145,7 +145,7 @@ taken from the snapshot rather than from the clock, and members are sorted befor
 German locales, whose glyph coverage is a separate test.
 
 **An audit record you can reconstruct.** Every audit event is chained to its predecessor per tenant, and
-`GET /v1/audit/verify` walks the whole chain and reports whether it holds. Chain verification is a
+`GET /v2/audit/verify` walks the whole chain and reports whether it holds. Chain verification is a
 product capability with a permission of its own, not an internal debugging route.
 
 **Backup, restore, upgrade and rollback are installer subcommands, not a wiki page.** `backup` stops both
@@ -248,6 +248,9 @@ the generation `upgrade` recorded, not a version name.
 | `openppwr_auth` | optional | Verifies a password and issues a session. Absent on a deployment holding real data, which then has no password sign-in at all. |
 | `openppwr_maintenance` | optional | Resets a demonstration deployment. Absent means the capability does not exist, rather than existing with a default. |
 | `openppwr_rotation` | optional | Replaces one identity's bearer credential and does nothing else. |
+| `openppwr_staff_access` | optional | Manages the named accounts of staff. Absent means accounts cannot be managed through the application. |
+| `openppwr_assessor` | optional | Computes assessment runs and only proposes results (2.0.0). Without it a requested run does not complete. |
+| `openppwr_verifier` | optional | Computes every proposed result again and alone makes it valid (2.0.0). Without it a requested run does not complete. |
 | `openppwr_supplier_access` | optional | Creates, blocks and renews the accounts of one supplier and does nothing else. Absent means there are no supplier accounts to manage. |
 <!-- /contract:principals -->
 
@@ -561,20 +564,13 @@ Each of these is a real limit, verified rather than repeated.
 - **No secret-manager bootstrap command.** Bootstrap returns bearer credentials on the wire; capturing
   them through an approved process, and then removing and rotating the bootstrap capability, is the
   operator's job.
-- **Two packages ship in the source tree and are never loaded at runtime.** `@openppwr/packaging-domain` was a third until 2026-09-14, when its mass balance was rewritten and the assessment began calling it.
+- **No package is left unloaded in the source tree.** `@openppwr/core` and `@openppwr/reconciliation`, which earlier releases shipped and
+  never imported, were removed in 2.0.0. The table below lists the packages no running service imports; it is empty.
 
 <!-- contract:unreachable-packages -->
 | Package | Directory |
 |---|---|
-| `@openppwr/core` | `packages/compliance-core` |
-| `@openppwr/reconciliation` | `packages/reconciliation` |
 <!-- /contract:unreachable-packages -->
-
-  They are retained because they carry tested domain logic intended for later use, and they are named
-  here because a reader auditing the tree should not have to discover it. The observability package that
-  holds the redacting logger is **not** among them — it is imported and active in the running services,
-  and so is `@openppwr/evidence` in `packages/supplier-evidence`, which the dossier builder uses to
-  produce the archive.
 - **ClamAV is an external dependency this project does not maintain.** Signature freshness, resource
   sizing and availability are the operator's responsibility. Failures remain closed.
 - **Independent environment validation is not claimed.** The installer, backup, restore, upgrade and
@@ -654,7 +650,7 @@ the named files actually emit. What the rules cannot do is read the promise in t
 | Docker Compose v2 is required | `scripts/installer/openppwr-installer` | `Docker Compose v2 is required` |
 | Documented first-run steps match the dispatch table | `scripts/validation/installer-docs-gate.mjs` | `INSTALLER_DOCS` |
 | Demonstration data is synthetic and checksummed | `scripts/acme/acme-dataset.mjs` | `ACME_CHECKSUM_PASS` |
-| The fiction disclaimer travels inside the dossier | `packages/dossier/src/index.mjs` | `FICTION_DISCLAIMER` |
+| The fiction disclaimer travels inside the dossier | `packages/dossier/src/v1/index.mjs` | `FICTION_DISCLAIMER` |
 | A second tenant is refused in the database | `packages/database/migrations/008_tenants_rls_and_bootstrap.sql` | `create_openppwr_tenant` |
 | The worker refuses to run against more than one tenant | `apps/worker/src/index.mjs` | `openppwr_tenant_count()` |
 | The permission registry is sound in the serving process | `apps/api/src/permissions.mjs` | `assertRegistryIsSound` |
@@ -662,8 +658,8 @@ the named files actually emit. What the rules cannot do is read the promise in t
 | A commercial-edition permission cannot be granted here | `apps/api/src/permissions.mjs` | `must not be granted by the Community registry` |
 | Interface, registry and matrix document agree | `scripts/validation/permission-matrix-gate.mjs` | `PERMISSION_MATRIX_PASS` |
 | The dossier and its manifest are byte-deterministic | `packages/dossier/test/index.test.mjs` | `builds byte-deterministic JSON, PDF, ZIP and checksum manifest` |
-| The checksum manifest covers every member | `packages/dossier/src/index.mjs` | `createChecksumManifest` |
-| Audit chain verification is a product capability | `apps/api/src/app.mjs` | `/v1/audit/verify` |
+| The checksum manifest covers every member | `packages/dossier/src/v1/index.mjs` | `createChecksumManifest` |
+| Audit chain verification is a product capability | `apps/api/src/app.mjs` | `/v2/audit/verify` |
 | There is one canonical way into the audit chain | `packages/database/migrations/020_canonical_audit_append.sql` | `append_openppwr_audit_event` |
 | The audit chain is per tenant | `packages/database/migrations/037_audit_chain_per_tenant.sql` | `audit_chain_head` |
 | TRUNCATE cannot erase the audit chain | `packages/database/migrations/007_audit_truncate_guard.sql` | `audit_events_truncate_guard` |
