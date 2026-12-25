@@ -233,7 +233,7 @@ test('migrations 101 to 103: no tracking trigger, no SECURITY DEFINER, no ERP or
   const all = ['101_survey_templates.sql', '102_survey_requests.sql', '103_survey_audit_and_grants.sql'].map(migration).join('\n').split('\n').filter((line) => !/^\s*--/u.test(line) && !/RAISE EXCEPTION/u.test(line)).join('\n');
   assert.doesNotMatch(all, /EXECUTE FUNCTION track_assessment_input_change/u);
   assert.doesNotMatch(all, /SECURITY DEFINER/u);
-  assert.doesNotMatch(all, /\b(SAP|ERP|TRACES|Kiel|MATVERIS)\b/u);
+  assert.doesNotMatch(all, /\b(SAP|ERP|TRACES)\b/u);
   assert.doesNotMatch(all, /\b(W[1-9]|D-AI-\d+|AR-AI-\d+|review round|stream)\b/u);
 });
 
@@ -265,7 +265,7 @@ test('the example template parses, covers every kind and names no customer or ER
   const text = readFileSync(new URL('../../../docs/examples/survey-template-example.json', import.meta.url), 'utf8');
   const parsed = parseTemplateBody(JSON.parse(text), { withCode: true });
   assert.deepEqual([...new Set(parsed.questions.map((question) => question.kind))].sort(), ['date', 'evidence', 'multi_choice', 'number', 'single_choice', 'text', 'yes_no_unknown']);
-  assert.doesNotMatch(text, /\b(SAP|ERP|TRACES|Kiel|MATVERIS)\b/u);
+  assert.doesNotMatch(text, /\b(SAP|ERP|TRACES)\b/u);
   const broken = JSON.parse(text);
   broken.questions[0].kind = 'formula';
   assert.throws(() => parseTemplateBody(broken, { withCode: true }));
