@@ -594,6 +594,7 @@ async function assess(at, ids = packagingIds) {
 }
 
 let seeding = null;
+let firstRun;
 async function results() {
   seeding ??= build();
   await seeding;
@@ -625,12 +626,12 @@ async function build() {
     await seedReuseConditions();
     await seedFormats();
     await seedRecycledContentFacts();
-    await assess(RUN_ONE); // the history the Article 15(8) findings and the Article 15(4) link are read from
+    firstRun = await assess(RUN_ONE); // the history the Article 15(4) link is read from
     await seedReassessment();
     await failCmOldAfterFirstRun();
     run = await assess(RUN_TWO);
-    // CM-OLD (B4): the rule passed in the first run and fails in the second; its measure is older than the pass, so the third
-    // run, which reads that finding, must not accept it.
+    // CM-OLD (B4): the rule passed in the first run and fails in the second; its measure is older than the pass, so it is not accepted,
+    // and a third run that reads the recorded finding answers the same.
     const third = await assess(RUN_THREE, ['CM-OLD']);
     for (const [key, value] of third) run.set(key, value);
   }
@@ -671,6 +672,17 @@ test('Article 15(8): a finding needs a recorded measure, and the authority has t
   await expectOutcome('CM-PASS', R.CM_INFORMED, 'PASS');
   await expectOutcome('CM-HALF', R.CM_INFORMED, 'FAIL');
   await expectOutcome('CM-NONOTIF', R.CM_INFORMED, 'UNKNOWN');
+});
+
+test('Article 15(8): the first assessment gives the final answer, without any earlier result', async () => {
+  await results();
+  const expected = { 'CM-PASS': 'PASS', 'CM-EARLY': 'PASS', 'CM-NONE': 'UNKNOWN', 'CM-OLD': 'NOT_APPLICABLE' };
+  for (const [id, outcome] of Object.entries(expected)) assert.equal(firstRun.get(`${id}|${R.CM_RECORDED}`).outcome, outcome, id);
+  for (const [key, value] of firstRun) {
+    const [packagingId, ruleId] = key.split('|');
+    if (![R.CM_RECORDED, R.CM_INFORMED].includes(ruleId) || packagingId === 'CM-OLD') continue; // CM-OLD: its data changes between the runs
+    assert.equal(value.outcome, run.get(key).outcome, `${key} changed between the first and the second run on the same data`);
+  }
 });
 
 test('Article 15(10): an authority request is answered in time and completely', async () => {

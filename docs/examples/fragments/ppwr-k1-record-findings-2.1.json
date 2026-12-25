@@ -1,0 +1,104 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "schemaVersion": "rule-package-2",
+  "notes": [
+    {
+      "question": "a yes-or-no statement must not stand alone where the record already shows the opposite",
+      "ruleIds": [
+        "PPWR-K1-A14-CLAIM-RECORD-NOT-BEYOND-MINIMUM",
+        "PPWR-ART55-2-INFORMATION-RECORDED-NOT-PROVIDED"
+      ],
+      "subjectKind": "packaging",
+      "citation": "Regulation (EU) 2025/40, Article 14, first paragraph, point (a); Article 55(2)."
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "PPWR-K1-A14-CLAIM-RECORD-NOT-BEYOND-MINIMUM",
+      "version": "1.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 14, first paragraph, point (a) - environmental claims about packaging properties for which the Regulation sets requirements are made only in relation to properties exceeding the applicable minimum requirements. The comparison is made from what the product records, only where the text gives the minimum: Article 5(4) (heavy metals), Article 5(5) (PFAS, food-contact packaging), Article 7(1) and 7(2) (recycled content, from the date read as reached), Article 9(1) (compostability of the two formats named there, from 12 February 2028). Claims about recyclability, re-usability, minimisation, empty space and substances of concern are not compared: the text gives no figure or waits for an act of the Commission. A claim that states no property, or whose figure is not recorded, is UNKNOWN. A passing result does not establish that the claim is true or lawful. DRAFT: no legal review has taken place; requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 14",
+        "paragraph": "first paragraph, point (a)",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.environmentalClaimsComparableCount",
+        "derived.environmentalClaimsRecordNotBeyondMinimumCount"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "claims-exceed-recorded-minimum",
+          "input": "derived.environmentalClaimsRecordNotBeyondMinimumCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.k1.environmental_claims.record_not_beyond_minimum"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.environmental_claims.record_not_beyond_minimum"
+      ],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "claim-comparable-with-a-minimum",
+            "input": "derived.environmentalClaimsComparableCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "PPWR-ART55-2-INFORMATION-RECORDED-NOT-PROVIDED",
+      "version": "1.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 55(2) - the information referred to in paragraph 1 is regularly updated and provided through the means the paragraph lists. Where an item of the information is recorded as not provided by a producer that owes it, it is provided through none of those means, whatever a general statement about the information says. This rule only adds that finding; it says nothing where no item is recorded as not provided. DRAFT: no legal review has taken place; requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 55",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.eprEndUserInformationNotProvidedCount"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "item-recorded-as-not-provided",
+            "input": "derived.eprEndUserInformationNotProvidedCount",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-item-recorded-as-not-provided",
+          "input": "derived.eprEndUserInformationNotProvidedCount",
+          "operator": "eq",
+          "value": 0,
+          "explanationKey": "assessment.epr.a55.information_recorded_not_provided"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.epr.a55.information_recorded_not_provided"
+      ],
+      "subjectKind": "packaging"
+    }
+  ]
+}

@@ -26,10 +26,8 @@ before(async () => {
   await loadK1AndAcme(h);
   runs = createAssessmentRuns({ pool: h.pool, withTenantTransaction });
   await ageInputChanges(h);
-  // Two full runs before anything is measured. An input that counts earlier findings (`derived.failingFindingCount`) is different in the very first
-  // run, when there are none, and in every later one, so the first incremental run after a first full run re-evaluates every pair, correctly and once.
-  // The scenarios start from the steady state, which is what an installation is in from its second run on.
-  for (const offset of [-3000, -2000]) await runAt('full', new Date(Date.now() + offset));
+  // One full run is the steady state: the first assessment already counts its own findings of Articles 5 to 12 (Article 15(8)).
+  await runAt('full', new Date(Date.now() - 2000));
 });
 after(async () => { await h?.stop(); });
 
@@ -94,6 +92,18 @@ const endingRule = () => h.admin(
   `INSERT INTO rule_versions (tenant_id, rule_id, version, source_reference, publication_date, effective_from, effective_to, lifecycle_status, reviewer_status, required_inputs, required_evidence, applicability, checks, explanation_keys)
    SELECT tenant_id, rule_id, $2::text, source_reference, publication_date, effective_from, current_date + 30, lifecycle_status, reviewer_status, required_inputs, required_evidence, applicability, checks, explanation_keys
      FROM rule_versions WHERE tenant_id = $1 AND version NOT LIKE '9%' AND rule_id = 'OPENPPWR-DEMO-RC' ORDER BY rule_id, version LIMIT 1`, [h.tenantId, `98.${++endingRuleCounter}.0`]);
+
+// Must stay the first test: it reads the state the single full run of the set-up left.
+test('the run that follows the first assessment writes nothing when no data changed (Article 15(8) is final at once)', async () => {
+  const count = async () => (await h.admin('SELECT count(*)::int AS n FROM assessments WHERE tenant_id = $1', [h.tenantId])).rows[0].n;
+  const corrective = async () => (await h.admin(
+    `SELECT DISTINCT r.outcome FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
+      WHERE a.tenant_id = $1 AND a.status = 'completed' AND a.rule_id LIKE '%A15-8-CORRECTIVE-MEASURE%' AND a.input_snapshot->'derived.failingFindingCount' = 'null'::jsonb`, [h.tenantId])).rows;
+  assert.deepEqual(await corrective(), [], 'the first assessment left the findings of Article 15(8) undetermined');
+  const before = await count();
+  await runAt('incremental', new Date(Date.now() - 1000));
+  assert.equal(await count(), before);
+});
 
 test('0. control: with nothing changed, an incremental run skips the pairs it may skip and still equals a full run', async () => {
   const result = await scenario({});

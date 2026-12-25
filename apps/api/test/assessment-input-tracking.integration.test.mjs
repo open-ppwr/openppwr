@@ -18,7 +18,12 @@ const NOT_INPUTS = ['assessment_input_changes', 'assessment_results', 'assessmen
   // Waves 1 to 3 of 2.0.0: the run tables record work in progress, the survey tables hold what a supplier states. None of them is an input of a rule.
   'assessment_run_chunks', 'assessment_runs', 'review_freeze_runs', 'survey_answers', 'survey_questions', 'survey_request_subjects', 'survey_requests', 'survey_rounds', 'survey_templates',
   // Migration 118: what a review froze, written by the trigger of review_snapshots and read by the dossier and the list of reviews. No rule reads it.
-  'review_snapshot_basis'];
+  'review_snapshot_basis',
+  // Migration 125: what the operator states about a shortfall of an ended year. It changes what blocks a review, never a result; no rule reads it.
+  'recorded_infringements',
+  // Migrations 126 to 129: data collected for duties that wait for a Commission act. No rule reads them.
+  'beverage_sales_part_annual', 'distributor_pool_members', 'distributor_pools', 'packaging_draft_report_categories', 'packaging_recycling_design_statements',
+  'packaging_recycling_process_statements', 'producer_draft_particulars', 'reuse_report_submissions'];
 
 let h;
 let assessor;

@@ -11,6 +11,8 @@
 # Needs:  Docker Compose >= 2.24 (`!override`); certificates, keys and sidecar nginx.conf files (templates: deploy/community/tls/) under ${OPENPPWR_TLS_DIR}
 #         (see the comments of that file); PostgreSQL configured for TLS only. Never commit certificates or keys.
 #
+# Verify: the installer checks the web certificate against OPENPPWR_VERIFY_CA_FILE (default: the CA mounted into web) and a name it takes from
+#         OPENPPWR_HOST_MAP; OPENPPWR_WEB_TLS_NAME overrides that name.
 # Variables (defaults): OPENPPWR_TLS_DIR=./tls (relative to the install root), OPENPPWR_INTERNAL_CA_FILE=<required, host path of the CA
 # bundle>, OPENPPWR_WEB_TLS_PORT=31124, OPENPPWR_BIND_ADDRESS=127.0.0.1.
 x-internal-tls-client: &internal-tls-client

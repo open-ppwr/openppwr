@@ -29,6 +29,8 @@ import {
   EPR_REGISTRATION_REGISTERS, EPR_STATUS_ORGANISATION_FIELDS, EPR_STATUS_REGISTRATION_COLUMNS, EPR_STATUS_REGISTRATION_FIELDS,
 } from './registers-spec-epr-registration.js';
 import { PREPARED_ACTS_REGISTERS } from './registers-spec-prepared-acts.js';
+import { DECLARED_REGISTERS } from './registers-spec-declared-records.js';
+import { AWAITING_ACT_REGISTERS } from './registers-spec-awaiting-acts.js';
 
 export const OPERATOR_ROLES = ['manufacturer', 'authorised_representative', 'importer', 'distributor', 'fulfilment_service_provider', 'supplier'];
 export const DESIGNATION_BASES = ['own_name_or_trademark', 'modification'];
@@ -37,6 +39,8 @@ export const IMPORTER_DETAILS_LOCATIONS = ['on_packaging', 'digital_data_carrier
 export const VALUE_QUALIFIERS = ['measured', 'below_detection_limit', 'declared'];
 export const PFAS_ANALYSIS_TYPES = ['single_pfas', 'targeted_sum', 'total_fluorine', 'organic_fluorine'];
 export const CLAIM_SCOPES = ['packaging_unit', 'part_of_packaging_unit', 'all_packaging_of_operator'];
+export const CLAIM_PROPERTIES = ['heavy_metals', 'pfas', 'recycled_content', 'industrial_compostability', 'home_compostability',
+  'recyclability', 'reusability', 'minimisation', 'empty_space', 'substances_of_concern', 'other'];
 export const IDENTIFICATION_KINDS = ['type_number', 'batch_number', 'serial_number', 'other_identifier'];
 export const IDENTIFICATION_MEDIA = ['on_packaging', 'data_carrier', 'accompanying_document'];
 export const FOOD_CONTACT_BASES = ['intended_use_record', 'supplier_declaration', 'producer_declaration'];
@@ -100,7 +104,7 @@ export const TRANSPORT_FLOWS = ['between_own_sites', 'to_linked_or_partner_enter
 // ---------------------------------------------------------------------------------------------------
 // Field constructors.
 //
-// Types: text, textarea, date, country, uuid (hidden links only), assessment, evidenceFile, mandate, operator (a chooser over the tenant's operators), number, integer,
+// Types: text, textarea, date, country, uuid (hidden links only), assessment, evidenceFile, mandate, substanceResult (a chooser over the recorded results), operator (a chooser over the tenant's operators), number, integer,
 // enum, tri (yes / no / not established), languages, group (a nested object), list (a repeatable nested object).
 //
 // `tri` is the three-valued boolean. The API never coerces: `false` is a statement, `null` or absent is "not
@@ -305,13 +309,13 @@ export const REGISTERS = [
   {
     id: 'claims', group: 'substances', scope: 'packaging', view: 'rows', current: true,
     list: { route: '/v2/packaging/:id/environmental-claims' },
-    columns: [col('claimText', 'text'), col('characteristic', 'text'), col('scope', 'enum', { fact: true }), col('declaredBeyondMinimum', 'tri'), col('withdrawn', 'withdrawn'), ...stateColumns],
+    columns: [col('claimText', 'text'), col('characteristic', 'text'), col('scope', 'enum', { fact: true }), col('regulatedProperty', 'enum', { fact: true }), col('declaredBeyondMinimum', 'tri'), col('withdrawn', 'withdrawn'), ...stateColumns],
     write: {
       method: 'POST', route: '/v2/packaging/:id/environmental-claims', permission: 'packaging:write', correction: true,
       fields: [
         area('claimText', { required: true }), text('characteristic'), choice('scope', CLAIM_SCOPES),
         text('partReference', { showIf: isValue('scope', 'part_of_packaging_unit') }),
-        tri('declaredBeyondMinimum'), text('minimumRequirementReference'), text('criterionOrMethodReference'), evidence(), supersedes(),
+        choice('regulatedProperty', CLAIM_PROPERTIES), tri('declaredBeyondMinimum'), text('minimumRequirementReference'), text('criterionOrMethodReference'), evidence(), supersedes(),
       ],
     },
     // A withdrawal is its own POST, not a DELETE: the claim stays on the record and reads as withdrawn.
@@ -670,10 +674,10 @@ export const REGISTERS = [
   {
     id: 'epr-change-notifications', group: 'epr', scope: 'operator', view: 'rows', current: true,
     list: { route: '/v2/economic-operators/:id/registration-change-notifications' },
-    columns: [col('countryCode'), col('changedOn', 'date'), col('notifiedOn', 'date'), ...stateColumns],
+    columns: [col('countryCode'), col('changedOn', 'date'), col('notifiedOn', 'date'), col('notificationKind', 'enum'), ...stateColumns],
     write: {
       method: 'POST', route: '/v2/economic-operators/:id/registration-change-notifications', permission: 'gap:manage', correction: true,
-      fields: [country('countryCode', { required: true }), date('changedOn', { required: true }), date('notifiedOn'), evidence(), supersedes()],
+      fields: [country('countryCode', { required: true }), date('changedOn', { required: true }), date('notifiedOn'), choice('notificationKind', ['changed_information', 'permanent_cessation']), evidence(), supersedes()],
     },
   },
   // ---- Registers added by migrations 082 to 084 ------------------------------------------
@@ -975,6 +979,8 @@ export const REGISTERS = [
   { id: 'component-facts', group: 'documentation', scope: 'packaging', view: 'custom', custom: 'result-tree', list: { route: '/v2/packaging/:id/component-facts' }, columns: [] },
   ...EPR_REGISTRATION_REGISTERS,
   ...PREPARED_ACTS_REGISTERS,
+  ...DECLARED_REGISTERS,
+  ...AWAITING_ACT_REGISTERS,
 ];
 
 export const REGISTER_BY_ID = new Map(REGISTERS.map((register) => [register.id, register]));
@@ -989,11 +995,9 @@ export const REGISTER_BY_ID = new Map(REGISTERS.map((register) => [register.id, 
 export const ROUTES_WITHOUT_OWN_SCREEN = Object.freeze([
   'GET /v2/epr/report-variant', // information for a year and a Member State: a query form, not a register
   'POST /v2/compostability/none-of-the-formats', // the several-packagings form of Article 9(1) is the bulk import of the exchange screen
-  'GET /v2/components/:id/kind-statements', 'POST /v2/components/:id/kind-statements', // scope: one component
-  'GET /v2/components/:id/recycled-origin', 'POST /v2/components/:id/recycled-origin', // scope: one component
   'GET /v2/manufacturing-plants/:plantCode/recycled-content-average', // scope: one manufacturing plant
   'POST /v2/economic-operators/:id/beverage-sales/import', // the CSV import of the exchange screen
-  'GET /v2/packaging/:id/act-assessments', 'POST /v2/packaging/:id/act-assessments', // no act is adopted, so no assessment can be recorded
+  'POST /v2/packaging/:id/act-assessments', // no act is adopted, so nothing can be recorded; the screen only lists
 ]);
 
 export function declaredRoutes() {

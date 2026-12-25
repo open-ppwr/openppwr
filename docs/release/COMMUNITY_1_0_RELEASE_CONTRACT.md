@@ -46,9 +46,9 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `2.0.0` |
+| Verified against version | `2.1.0` |
 | First migration | `001` |
-| Last migration | `119` |
+| Last migration | `125` |
 | Named permissions | `20` |
 | Login principals | `9` |
 | Roles in the registry | `9` |

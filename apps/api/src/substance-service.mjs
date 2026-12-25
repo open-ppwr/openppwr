@@ -34,7 +34,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendAudit, withTenantTransaction } from '@openppwr/database';
 import { assertEvidenceBelongs } from './evidence-scope.mjs';
-import { CONCENTRATION_UNITS, HEAVY_METALS, convertConcentration } from '@openppwr/packaging-domain';
+import { CLAIM_PROPERTIES, CONCENTRATION_UNITS, HEAVY_METALS, convertConcentration } from '@openppwr/packaging-domain';
 
 export const VALUE_QUALIFIERS = Object.freeze(['measured', 'below_detection_limit', 'declared']);
 export const PFAS_ANALYSIS_TYPES = Object.freeze(['single_pfas', 'targeted_sum', 'total_fluorine', 'organic_fluorine']);
@@ -303,7 +303,7 @@ function parsePfasResult(body, now) {
 }
 
 const CLAIM_FIELDS = ['claimText', 'characteristic', 'scope', 'partReference', 'declaredBeyondMinimum',
-  'minimumRequirementReference', 'criterionOrMethodReference', 'evidenceId', 'supersedesId'];
+  'minimumRequirementReference', 'criterionOrMethodReference', 'evidenceId', 'supersedesId', 'regulatedProperty'];
 
 function parseClaim(body) {
   const input = readObject(body);
@@ -322,6 +322,7 @@ function parseClaim(body) {
     criterionOrMethodReference: readText(input, 'criterionOrMethodReference', { max: 500 }),
     evidenceId: readUuid(input, 'evidenceId'),
     supersedesId: readUuid(input, 'supersedesId'),
+    regulatedProperty: readEnum(input, 'regulatedProperty', CLAIM_PROPERTIES),
   };
 }
 
@@ -538,7 +539,7 @@ export async function listPfasResults(pool, identity, packagingId, { limit, offs
 // that deliberately grants none, and a flag is a second place for the same fact to live: the correction row and
 // the withdrawal row already say it, and they are the rows an auditor reads.
 const CLAIM_COLUMNS = `c.id, c.packaging_id, c.claim_text, c.characteristic, c.scope, c.part_reference, c.declared_beyond_minimum,
-  c.minimum_requirement_reference, c.criterion_or_method_reference, c.evidence_id, c.supersedes_id, c.recorded_by, c.created_at,
+  c.regulated_property, c.minimum_requirement_reference, c.criterion_or_method_reference, c.evidence_id, c.supersedes_id, c.recorded_by, c.created_at,
   EXISTS (SELECT 1 FROM packaging_environmental_claims s WHERE s.tenant_id = c.tenant_id AND s.supersedes_id = c.id) AS superseded,
   (SELECT w.reason FROM packaging_environmental_claim_withdrawals w WHERE w.tenant_id = c.tenant_id AND w.claim_id = c.id) AS withdrawal_reason,
   (SELECT w.withdrawn_at FROM packaging_environmental_claim_withdrawals w WHERE w.tenant_id = c.tenant_id AND w.claim_id = c.id) AS withdrawn_at`;
@@ -547,6 +548,7 @@ function claimDto(row) {
   return {
     id: row.id, packagingId: row.packaging_id, claimText: row.claim_text, characteristic: row.characteristic, scope: row.scope,
     partReference: row.part_reference, declaredBeyondMinimum: row.declared_beyond_minimum,
+    regulatedProperty: row.regulated_property,
     minimumRequirementReference: row.minimum_requirement_reference, criterionOrMethodReference: row.criterion_or_method_reference,
     evidenceId: row.evidence_id, supersedesId: row.supersedes_id, recordedBy: row.recorded_by, createdAt: row.created_at,
     superseded: row.superseded === true,
@@ -591,11 +593,11 @@ export async function recordEnvironmentalClaim(pool, identity, packagingId, body
     await client.query(
       `INSERT INTO packaging_environmental_claims (tenant_id, id, packaging_id, claim_text, characteristic, scope, part_reference,
                                                    declared_beyond_minimum, minimum_requirement_reference, criterion_or_method_reference,
-                                                   evidence_id, supersedes_id, recorded_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+                                                   evidence_id, supersedes_id, recorded_by, regulated_property)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [identity.tenantId, id, packagingId, input.claimText, input.characteristic, input.scope, input.partReference,
         input.declaredBeyondMinimum, input.minimumRequirementReference, input.criterionOrMethodReference, input.evidenceId,
-        input.supersedesId, identity.actorId],
+        input.supersedesId, identity.actorId, input.regulatedProperty],
     );
     // The wording of the claim is free text, and the audit chain cannot be erased; the payload carries the
     // structure of the claim and not its words.

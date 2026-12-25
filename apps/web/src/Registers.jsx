@@ -24,7 +24,7 @@ import { permissionLabel } from './RoleMatrix.jsx';
 import { DOCUMENT_FORMATS, documentBannerKey, documentFilename, withQuery } from './results-logic.js';
 import {
   CHOOSER_MAX_PAGES, CHOOSER_PAGE_LIMIT, assertSendable, buildPayload, deriveRows, describeRefusal, emptyRow, emptyValues, fillRoute, isStanding, optionsOf,
-  loadAllPages, prefillCorrection, shortId, targetFor, registerUsesChooser, assessmentChoices, evidenceChoices, mandateChoices,
+  loadAllPages, prefillCorrection, shortId, targetFor, registerUsesChooser, assessmentChoices, evidenceChoices, mandateChoices, substanceResultChoices,
 } from './registers-logic.js';
 import { REGISTER_BY_ID, REGISTER_GROUPS, REGISTERS } from './registers-spec.js';
 import { DocumentUpload } from './DocumentUpload.jsx';
@@ -233,7 +233,7 @@ function triOptions(field, locale) {
 
 function FieldControl({ locale, field, value, root, onChange, operators, choices, idBase, describedBy }) {
   const id = `${idBase}-${field.name}`;
-  const hintable = field.type === 'assessment' || field.type === 'evidenceFile' || field.type === 'mandate';
+  const hintable = ['assessment', 'evidenceFile', 'mandate', 'substanceResult'].includes(field.type);
   const common = { id, 'aria-describedby': [describedBy, hintable ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined, 'aria-required': field.required ? true : undefined };
   const labelText = label(locale, field.name);
   const mark = field.required ? ` (${translate(locale, 'regRequiredMark')})` : '';
@@ -307,6 +307,15 @@ function FieldControl({ locale, field, value, root, onChange, operators, choices
       if (list.length === 0) emptyHint = translate(locale, field.type === 'assessment' ? 'regAssessmentNone' : field.type === 'mandate' ? 'regMandateNone' : (choices || {}).openUpload ? 'regEvidenceNoneUpload' : 'regEvidenceNone');
       if (list.length === 0 && field.type === 'evidenceFile' && (choices || {}).openUpload) uploadButton = <button type="button" className="quiet" data-testid="reg-upload-open" onClick={choices.openUpload}>{translate(locale, 'regEvidenceUpload')}</button>;
       else if (field.type === 'assessment') emptyHint = translate(locale, 'regAssessmentHelp');
+      break;
+    }
+    case 'substanceResult': {
+      const list = substanceResultChoices((choices || {}).substanceResults, root?.resultKind);
+      control = <select {...common} value={value} onChange={update}>
+        <option value="">{translate(locale, 'regResultChoose')}</option>
+        {list.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>;
+      if (list.length === 0) emptyHint = translate(locale, 'regResultNone');
       break;
     }
     case 'languages':
@@ -437,6 +446,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   const [operatorId, setOperatorId] = useState('');
   const [parentId, setParentId] = useState('');
   const [systemId, setSystemId] = useState('');
+  const [componentId, setComponentId] = useState('');
   const [role, setRole] = useState('all');
   const [registerQuery, setRegisterQuery] = useState('');
   const [packagingQuery, setPackagingQuery] = useState('');
@@ -459,7 +469,7 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const register = REGISTER_BY_ID.get(registerId);
-  const target = targetFor(register, { packagingId, operatorId, parentId, systemId });
+  const target = targetFor(register, { packagingId, operatorId, parentId, systemId, componentId });
   useEffect(() => { setDownloadResult(''); }, [registerId, packagingId]);
   useEffect(() => { setUploadOpen(false); }, [registerId]);
   const documentSubject = registerUsesChooser(register, 'evidenceFile') && identity?.role !== 'supplier_user' ? uploadSubject(register, { packagingId, operatorId }) : null;
@@ -497,6 +507,11 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   const [parents] = useLoaded(api, parentRequest, [registerId, packagingId, canRead], onSessionEnded);
   const parentItems = parents.status === 'ready' ? parents.body.items || [] : [];
 
+  // The components a component register can be opened for: those of the approved bill of materials of the packaging.
+  const componentRequest = register.scope === 'component' && packagingId && canRead ? { path: `/v2/packaging/${encodeURIComponent(packagingId)}/component-facts` } : null;
+  const [componentLoad] = useLoaded(api, componentRequest, [registerId, packagingId, canRead], onSessionEnded);
+  const componentIds = componentLoad.status === 'ready' ? componentLoad.body.componentIds || [] : [];
+
   // The technical documentation a declaration refers to: read from the API, so it survives a page reload.
   const documentationRequest = registerId === 'declaration' && packagingId && canRead ? { path: `/v2/packaging/${packagingId}/technical-documentation?locale=${encodeURIComponent(locale)}` } : null;
   const [documentationLoad] = useLoaded(api, documentationRequest, [registerId, packagingId, canRead, recordedTick], onSessionEnded);
@@ -512,6 +527,10 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
   const [assessmentLoad] = useLoaded(api, assessmentRequest, [registerId, packagingId, canRead, recordedTick], onSessionEnded);
   const evidenceRequest = registerUsesChooser(register, 'evidenceFile') && canRead ? { path: pagePath('/v2/evidence', { limit: 100 }) } : null;
   const [evidenceLoad] = useLoaded(api, evidenceRequest, [registerId, canRead, recordedTick], onSessionEnded);
+  const resultRequest = (route) => (registerUsesChooser(register, 'substanceResult') && packagingId && canRead
+    ? { path: pagePath(`/v2/packaging/${encodeURIComponent(packagingId)}/${route}`, { limit: 100 }) } : null);
+  const [heavyMetalLoad] = useLoaded(api, resultRequest('heavy-metal-results'), [registerId, packagingId, canRead, recordedTick], onSessionEnded);
+  const [pfasLoad] = useLoaded(api, resultRequest('pfas-results'), [registerId, packagingId, canRead, recordedTick], onSessionEnded);
   const fillText = (text, values) => fill(text, values);
   const choices = {
     documentation: documentations,
@@ -520,6 +539,10 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
       ? assessmentChoices(assessmentLoad.body.items, fillText, { option: t('regAssessmentOption'), outcome: (value) => enumLabel(locale, value) }) : [],
     evidenceFile: evidenceLoad.status === 'ready' ? evidenceChoices(evidenceLoad.body.items, fillText, { option: t('regEvidenceOption') }) : [],
     mandate: mandateChoices(operatorsLoad.status === 'ready' ? operatorsLoad.body.items : [], fillText, { option: t('regMandateOption') }),
+    substanceResults: {
+      heavyMetals: heavyMetalLoad.status === 'ready' ? heavyMetalLoad.body.items : [],
+      pfas: pfasLoad.status === 'ready' ? pfasLoad.body.items : [],
+    },
     openUpload: documentSubject ? () => { setUploadOpen(true); window.document?.getElementById('doc-upload')?.scrollIntoView?.({ block: 'nearest' }); } : null,
   };
   const chooserTruncated = [packagings, operatorsLoad, parents, reuseSystemLoad].some((load) => load.status === 'ready' && load.body?.truncated);
@@ -675,14 +698,20 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
             {shownSystems.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label></>}
-      {(register.scope === 'packaging' || register.scope === 'child') && <>
+      {(register.scope === 'packaging' || register.scope === 'child' || register.scope === 'component') && <>
         {searchBox('reg-packaging-search', 'regSearchPackaging', packagingQuery, setPackagingQuery, packagingItems.length, shownPackagings.length)}
         <label htmlFor="reg-packaging">{t('regPackaging')}
-          <select id="reg-packaging" data-testid="reg-packaging" value={packagingId} onChange={(event) => { setPackagingId(event.target.value); setParentId(''); }}>
+          <select id="reg-packaging" data-testid="reg-packaging" value={packagingId} onChange={(event) => { setPackagingId(event.target.value); setParentId(''); setComponentId(''); }}>
             <option value="">{t('regChoose')}</option>
             {shownPackagings.map((item) => <option key={item.id} value={item.id}>{item.name ? `${item.name} (${item.id})` : item.id}</option>)}
           </select>
         </label></>}
+      {register.scope === 'component' && <label htmlFor="reg-component">{t('regComponent')}
+        <select id="reg-component" data-testid="reg-component" value={componentId} onChange={(event) => setComponentId(event.target.value)}>
+          <option value="">{t('regChoose')}</option>
+          {componentIds.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>}
       {register.scope === 'child' && <label htmlFor="reg-parent">{t(register.parent.register === 'authority-requests' ? 'regParentRequest' : register.parent.register === 'substances-assessments' ? 'regParentAssessment' : 'regParentMeasure')}
         <select id="reg-parent" data-testid="reg-parent" value={parentId} onChange={(event) => setParentId(event.target.value)}>
           <option value="">{t('regChoose')}</option>
@@ -696,7 +725,8 @@ export function RegistersPanel({ locale, identity, api, rawFetch, busy, onSessio
     if (!ready || !canRead) return null;
     if (register.scope === 'operator' && operatorsLoad.status === 'ready' && operators.length === 0) return t('regNoOperator');
     if (register.scope === 'reuseSystem' && reuseSystemLoad.status === 'ready' && reuseSystems.length === 0) return t('regNoReuseSystem');
-    if ((register.scope === 'packaging' || register.scope === 'child') && packagings.status === 'ready' && packagingItems.length === 0) return t('regNoPackaging');
+    if ((register.scope === 'packaging' || register.scope === 'child' || register.scope === 'component') && packagings.status === 'ready' && packagingItems.length === 0) return t('regNoPackaging');
+    if (register.scope === 'component' && packagingId && componentLoad.status === 'ready' && componentIds.length === 0) return t('regNoComponent');
     if (register.scope === 'child' && packagingId && parents.status === 'ready' && parentItems.length === 0) return t('regNoParent');
     return null;
   })();

@@ -428,6 +428,8 @@ const assessmentItem = (base, locale) => ({ ...base, localizedExplanation:locali
 const gapItem = (row, locale) => ({ ...row, localizedStatus:(codeMessages[locale]||codeMessages.en)[row.status]||row.status });
 // The dates are read as text (`YYYY-MM-DD`): a date object is local midnight and can name the day before in UTC.
 const ruleItem = ({ packageFormat, ...row }) => ({ ...row, ...(packageFormat ? { packageFormat } : {}) });
+const infringementItem = (row) => ({ ...row, recordedAt:instant(row.recordedAt) });
+const infringementsSection = (items) => (items.length ? [...items].sort(byCodeUnit('id')) : undefined);
 const evidenceItem = (row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:instant(row.expires_at),reviewedAt:instant(row.reviewed_at)});
 const subjectKindsOf = (assessments, gaps) => [...new Set([...assessments, ...gaps].map((item) => item.subject.kind))].sort();
 
@@ -470,6 +472,8 @@ export async function recordedSections(client, snapshotId, { locale, frozenAt })
     packaging:sectionDigest(packagingItems(await of('packaging_line'))),
     annexDocuments:sectionDigest(await of('annex')),
     assessments:elementDigest(digests.assessments.sort()),
+    // Present only when there is one, so that a review without any is what it was before the record existed.
+    recordedInfringements:sectionDigest(infringementsSection((await of('recorded_infringement')).map(infringementItem))),
     rulesInForce:sectionDigest(inForce),
     historicalRuleWarnings:sectionDigest(label(forWarnings.assessments, forWarnings.gaps).warnings),
     rules:sectionDigest(rules.filter((row) => used.has(`${row.rule_id}\u0000${row.version}`)).map(ruleItem)),
@@ -522,6 +526,11 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     const packageFormats = new Map((await client.query(`SELECT rv.rule_id, rv.version, p.schema_version FROM rule_versions rv JOIN rule_packages p ON p.tenant_id=rv.tenant_id AND p.package_id=rv.package_id AND p.package_version=rv.package_version`)).rows.map((row) => [`${row.rule_id}\u0000${row.version}`, row.schema_version]));
     const evidence = await client.query(`SELECT tenant_id,id,requirement_id,supplier_id,evidence_type,version,normalized_filename,detected_mime,size_bytes,sha256,storage_key,scan_status,review_status,expires_at,reviewed_at FROM evidence_files WHERE scan_status='clean' AND review_status='accepted' ORDER BY supplier_id,evidence_type,version,id`);
     const gaps = await client.query(`SELECT id,packaging_id,subject_kind,subject,rule_id,rule_version,deduplication_key,current_assessment_id,status,owner_id,remediation_notes,remediation_evidence_ids,history FROM gaps ORDER BY id`);
+    // The stated infringements that let the review be complete (migration 125): shown, never folded into the results, which stay FAIL.
+    const infringements = await client.query(
+      `SELECT i.id, jsonb_build_object('kind', i.subject_kind) || i.subject AS subject, i.rule_id, i.rule_version, e.assessment_id, i.note, i.actions, i.recorded_by, i.recorded_at
+         FROM openppwr_effective_infringements($1::uuid, $2::timestamptz) e JOIN recorded_infringements i ON i.tenant_id = $1::uuid AND i.id = e.infringement_id`, [identity.tenantId, at.toISOString()]);
+    const recordedInfringements = infringementsSection(infringements.rows.map((row) => infringementItem({ id:row.id, subject:row.subject, ruleId:row.rule_id, ruleVersion:row.rule_version, assessmentId:row.assessment_id, note:row.note, actions:row.actions, recordedBy:row.recorded_by, recordedAt:row.recorded_at })));
     const audit = await verifyAuditChain(client);
     if (!audit.valid) throw dossierError('AUDIT_CHAIN_INVALID', 'Audit verification failed.', 409);
     const frozenAt = at.toISOString();
@@ -543,6 +552,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       evidence:evidence.rows.map(evidenceItem),
       gaps:labelled.gaps,
       auditVerification:audit,
+      ...(recordedInfringements ? { recordedInfringements } : {}),
     };
     // Re-checked immediately before the row is written, against the same view the snapshot was built from.
     // The lock above is what makes this hold; this assertion is what makes a future writer that forgets the

@@ -7,6 +7,10 @@ import { INPUT_LABELS, inputLabel, localizedMissingInputs } from '../src/input-l
 const FORBIDDEN = /complian|conform|zgodn|niezgodn|konform|rechtswidrig|illegal|unlawful/iu;
 const pack = JSON.parse(readFileSync(fileURLToPath(new URL('../../../docs/examples/ppwr-k1-rule-package.json', import.meta.url)), 'utf8'));
 
+const declared = JSON.parse(readFileSync(fileURLToPath(new URL('../../../docs/examples/fragments/ppwr-k1-declared-records.json', import.meta.url)), 'utf8'));
+
+const corrective = JSON.parse(readFileSync(fileURLToPath(new URL('../../../docs/examples/fragments/ppwr-k1-corrective-measures-2.1.json', import.meta.url)), 'utf8'));
+
 test('every label has EN, PL and DE text, names a record and gives no verdict', () => {
   for (const [name, entry] of Object.entries(INPUT_LABELS)) {
     for (const locale of ['en', 'pl', 'de']) {
@@ -17,7 +21,7 @@ test('every label has EN, PL and DE text, names a record and gives no verdict', 
 });
 
 test('every labelled input is an input some rule of the package requires (no label for a name that does not exist)', () => {
-  const required = new Set(pack.rules.flatMap((rule) => rule.requiredInputs));
+  const required = new Set([...pack.rules, ...declared.rules, ...corrective.rules].flatMap((rule) => rule.requiredInputs));
   assert.deepEqual(Object.keys(INPUT_LABELS).filter((name) => !required.has(name)), []);
 });
 

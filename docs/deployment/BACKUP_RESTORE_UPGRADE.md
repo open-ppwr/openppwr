@@ -122,6 +122,8 @@ Each of these stops before anything is created, stopped or replaced.
 
 Upgrading to 2.0.0 is supported from 1.4.0 only, in one step: there is no 1.5 or 1.6 to pass through. A read-only check runs first, and `upgrade` runs it **before the backup, before the environment file is touched and before the first migration**. A blocker ends the command there with nothing taken and nothing changed. There is no option, switch or environment variable that lets a blocker through; the only way past one is to remove its cause and run again.
 
+**From 2.1.0** an installation at exactly the schema of 2.0.0 (migration 119) is accepted as well. For it the check asks B1 to B6; B7 and the notices I1 to I7 describe the change from 1.4.0 and do not apply.
+
 Run it on its own, as often as you like, from the release tree of the new version:
 
 ```sh

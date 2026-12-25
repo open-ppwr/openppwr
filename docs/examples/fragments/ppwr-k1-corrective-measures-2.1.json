@@ -1,0 +1,58 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "schemaVersion": "rule-package-2",
+  "notes": "Article 15(8), first sentence: version 2.0.0 reads the failing results of every subject a packaging belongs to. The released version 1.1.0 is unchanged.",
+  "rules": [
+    {
+      "ruleId": "PPWR-ART15-8-CORRECTIVE-MEASURE-RECORDED",
+      "version": "2.0.0",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 15(8), first sentence - manufacturers who consider or have reason to believe that packaging which they have placed on the market from the date of entry into force of this Regulation is not in conformity with one or more of the applicable requirements laid down in or pursuant to Articles 5 to 12 shall immediately take the corrective measures necessary to bring that packaging into conformity, to withdraw it or to recall it, as appropriate. Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"); Article 15 states no separate date for paragraph 8. There is no numeric threshold. This is a data-completeness check only: it tests that, for packaging with a current failing result of a rule based on Articles 5 to 12, a corrective measure is recorded whose date is on or after the date the finding was identified; only measures dated earlier give FAIL, and no recorded measure gives UNKNOWN. What it does NOT test: that the measure was taken \"immediately\" (the text sets no number of days); that it was the measure \"necessary\" or \"appropriate\" (bring into conformity, withdraw or recall) or that it worked; the second sentence of paragraph 8, the notification of the authority (rule PPWR-ART15-8-AUTHORITIES-INFORMED); paragraph 9, the derogation for reusable packaging placed on the market before 11 February 2025, is applied only through a ground the operator records (CHANGE IN 1.1.0 below); the date of placing on the market is not itself an input of this rule. Trigger: the text starts the duty when the manufacturer considers or has reason to believe that the packaging is not in conformity. The product can see only a failing result recorded by an earlier assessment run of its own, so a non-conformity known from another source (a complaint, an authority, a laboratory outside the product) does not start this rule. Applicability: the rule applies only where at least one such result is failing (applicability.inputConditions[derived.failingFindingCount gt 0]); where assessments have run and none is failing it is NOT_APPLICABLE and creates no gap, which does not state that the packaging is in conformity. It is UNKNOWN when no earlier assessment against Articles 5 to 12 exists. CHANGE IN 1.1.0: Article 15(9): \"By way of derogation from paragraph 8 of this Article, the obligation to bring into conformity, withdraw or recall packaging which is believed not to be in conformity [...] shall not apply to reusable packaging placed on the market before 11 February 2025.\" The derogation reaches the first sentence of paragraph 8 only (the corrective measure); the notification of the authority in the second sentence is not derogated, so PPWR-ART15-8-AUTHORITIES-INFORMED does not read it. A recorded ground makes this rule NOT_APPLICABLE. Measures and requests recorded for another role (importer, distributor, authorised representative) are not read here: from this version the input counts the manufacturer's own records and those with no role stated. CHANGE IN 2.0.0: Article 15(8) names packaging that \"is not in conformity with one or more of the applicable requirements laid down in or pursuant to Articles 5 to 12\", whatever the unit a requirement is measured on. A failing result about the packaging on one of its markets (for example Article 9) or about a plant and year that made it (Article 7: only the packagings of a category and group that is below the minimum) now starts the duty as well, and each such finding needs a measure dated on or after it began. A result of an ended year recorded as a stated infringement stays failing and still calls for the measure. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 15",
+        "paragraph": "8, first sentence",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-12-25",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.failingFindingCountAllSubjects",
+        "derived.correctiveMeasureRecordedForEveryFinding",
+        "derived.exemptionArt15MeasuresApplies"
+      ],
+      "requiredEvidence": [],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "finding-open",
+            "input": "derived.failingFindingCountAllSubjects",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "id": "art15-9-not-exempt",
+            "input": "derived.exemptionArt15MeasuresApplies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "corrective-measure-recorded",
+          "input": "derived.correctiveMeasureRecordedForEveryFinding",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.corrective_measure.recorded"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.corrective_measure.recorded"
+      ],
+      "subjectKind": "packaging"
+    }
+  ]
+}

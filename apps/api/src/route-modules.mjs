@@ -6,6 +6,8 @@
 // module's routes exactly as they do to built-in ones.
 
 import { registerDerogationFactsRoutes } from './derogation-facts-service.mjs';
+import { registerDeclaredRecordRoutes } from './declared-records-service.mjs';
+import { registerAwaitingActRecordRoutes } from './awaiting-act-records-service.mjs';
 import { registerObligationRecordsRoutes } from './obligation-records-service.mjs';
 import { registerEprRoutes } from './epr-routes.mjs';
 import { registerEprRegistrationRoutes } from './epr-registration-routes.mjs';
@@ -19,6 +21,7 @@ import { registerReuseTargetsRoutes } from './reuse-targets-service.mjs';
 import { registerSiteDutiesRoutes } from './site-duties-service.mjs';
 import { registerWorkingReportRoutes } from './working-report-service.mjs';
 import { createSupplierAccessRoutes } from './supplier-access-service.mjs';
+import { registerRecordedInfringementRoutes, ROUTE_CONTRACT as INFRINGEMENT_CONTRACT } from './recorded-infringements.mjs';
 import { v2Module } from './api-version.mjs';
 import { createStaffAccessRoutes, ROUTE_CONTRACT as STAFF_ACCESS_CONTRACT } from './staff-access-service.mjs';
 import { registerAssessmentRunRoutes, ROUTE_CONTRACT as RUN_CONTRACT } from './assessment-run-service.mjs';
@@ -36,6 +39,8 @@ export const ROUTE_MODULES = Object.freeze([
   registerSiteDutiesRoutes,
   registerReuseTargetsRoutes,
   registerDerogationFactsRoutes,
+  registerDeclaredRecordRoutes,
+  registerAwaitingActRecordRoutes,
   registerObligationRecordsRoutes,
   registerWorkingReportRoutes,
   registerEprRegistrationRoutes,
@@ -68,6 +73,7 @@ export function buildV2Modules({ staffAccessPool = null } = {}) {
     v2Module({ name: 'catalog', register: registerCatalogV2Routes, contract: CATALOG_CONTRACT }),
     v2Module({ name: 'assessments', register: registerAssessmentsV2Routes, contract: ASSESSMENTS_CONTRACT }),
     v2Module({ name: 'jobs', register: registerJobsV2Routes, contract: JOBS_CONTRACT }),
+    v2Module({ name: 'recorded-infringements', register: registerRecordedInfringementRoutes, contract: INFRINGEMENT_CONTRACT }),
     v2Module({ name: 'views', register: registerViewsV2Routes, contract: VIEWS_CONTRACT }),
   ]);
 }

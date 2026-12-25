@@ -537,3 +537,36 @@ describe('the check after the migrations', () => {
     assert.equal(report.exitCode, 3);
   });
 });
+
+// An installation of 2.0.0 is the second starting point: the 1.4.0 base migrated to 119.
+describe('an installation of 2.0.0', () => {
+  const at = async (limit) => {
+    const name = await clone(`from${limit}`);
+    await withClient(name, async (client) => {
+      const applied = new Set((await client.query('SELECT name FROM openppwr_schema_migrations')).rows.map((row) => row.name));
+      for (const file of (await readdir(repositoryMigrations)).filter((item) => /^\d+.*\.sql$/u.test(item)).sort()) {
+        if (applied.has(file) || Number(file.slice(0, 3)) > limit) continue;
+        await client.query(await readFile(resolve(repositoryMigrations, file), 'utf8'));
+        await client.query('INSERT INTO openppwr_schema_migrations (name) VALUES ($1)', [file]);
+      }
+    });
+    return name;
+  };
+
+  test('is clear, without the checks and notices that are about 1.4.0 data', async () => {
+    const report = await check(await at(119));
+    assert.equal(report.status, 'clear', renderReport(report));
+    assert.deepEqual([report.blockers, report.notices, report.notEvaluated], [[], [], []]);
+    assert.deepEqual(report.limitations.map((item) => item.code), ['L1']);
+    assert.equal(report.target.baselineMigration, '119_verifier_write_limits.sql');
+    assert.ok(report.facts.migrationsToApply >= 6, 'the migrations above 119 were compared');
+  });
+
+  test('control: between the two releases, or already upgraded, is blocked', async () => {
+    for (const limit of [118, 120]) {
+      const report = await check(await at(limit));
+      assert.equal(report.status, 'blocked', `${limit}`);
+      assert.equal(byCode(report, 'B1').data.reason, 'already_applied');
+    }
+  });
+});

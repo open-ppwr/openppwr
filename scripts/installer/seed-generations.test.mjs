@@ -29,9 +29,12 @@ const INSTALLER = resolve('scripts/installer/openppwr-installer');
 // `OPENPPWR_INSTALLER_TEST_SHELL=git` skips WSL, for a checkout WSL cannot read (a worktree outside the drive mounts).
 // The same shell selection `validate-installer.mjs` makes, for the same reason: `wsl.exe` needs `-e` or it
 // wraps the command in a second shell that eats the `$`-expansions the script depends on.
+const wslPath = (path) => `/mnt/${path[0].toLowerCase()}/${path.slice(3).replaceAll('\\', '/')}`;
 const windowsShell = process.platform !== 'win32'
   ? null
-  : process.env.OPENPPWR_INSTALLER_TEST_SHELL !== 'git' && spawnSync('wsl.exe', ['-e', 'sh', '-c', 'exit 0'], { encoding: 'utf8' }).status === 0
+  // WSL is used only when it can read this checkout: a distribution without the Windows drive mounted (docker-desktop) answers `exit 0` and then
+  // cannot open a single file of it.
+  : process.env.OPENPPWR_INSTALLER_TEST_SHELL !== 'git' && spawnSync('wsl.exe', ['-e', 'test', '-r', wslPath(INSTALLER)], { encoding: 'utf8' }).status === 0
     ? { kind: 'wsl', executable: 'wsl.exe' }
     : { kind: 'git', executable: join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'usr', 'bin', 'sh.exe') };
 
@@ -90,6 +93,9 @@ function stubs(root) {
     '  esac',
     '}',
     'sleep(){ :; }',
+    // Git for Windows mounts NTFS without ACLs, so its `install -d -m` creates the directory and then exits 1 on the mode it cannot set. The
+    // installer runs on Debian; only the directory matters to these tests, and no test asserts its mode.
+    ...(windowsShell?.kind === 'git' ? ['install(){ for last; do :; done; mkdir -p "$last"; }'] : []),
     'curl(){',
     '  printf \'%s\\n\' "$*" >> "$FIX/argv.log"',
     '  logged=""; prev=""; for a in "$@"; do',

@@ -27,7 +27,7 @@ export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const OPENAPI_PATH = resolve(ROOT, 'docs/api/openapi-v2.json');
 export const ROUTES_V1_PATH = resolve(ROOT, 'docs/api/routes-v1.json');
 // The version the `/v2` contract carries while it may still change. Fala 5 replaces it with the release version.
-export const CONTRACT_VERSION = '2.0.0';
+export const CONTRACT_VERSION = '2.1.0';
 
 const STATUS_TEXT = Object.freeze({
   200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content',

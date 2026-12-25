@@ -7,7 +7,7 @@ import { stableStringify } from '../v1/index.mjs';
 
 // The sections of a review that the application composes from the record of the freeze, and the fields that are not composed (stated by the freeze itself; the
 // database checks them when the review is inserted, except the version of the generator).
-export const REVIEW_SECTIONS = Object.freeze(['organization', 'subjectKinds', 'packaging', 'annexDocuments', 'assessments', 'rulesInForce', 'historicalRuleWarnings', 'rules', 'evidence', 'gaps']);
+export const REVIEW_SECTIONS = Object.freeze(['organization', 'subjectKinds', 'packaging', 'annexDocuments', 'assessments', 'rulesInForce', 'historicalRuleWarnings', 'rules', 'evidence', 'gaps', 'recordedInfringements']);
 const HEADER_FIELDS = new Set(['schemaVersion', 'generatorVersion', 'locale', 'frozenAt', 'generatedAt', 'auditVerification']);
 export const elementDigest = (value) => createHash('sha256').update(stableStringify(value ?? null)).digest('hex');
 // A list is compared as a multiset (order carries no statement), anything else as one value.

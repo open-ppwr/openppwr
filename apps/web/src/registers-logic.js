@@ -222,6 +222,10 @@ export function targetFor(register, selection) {
   if (needs === 'packaging') {
     return { ready: Boolean(selection.packagingId), params: { id: selection.packagingId }, key: `packaging:${selection.packagingId || ''}` };
   }
+  // A component is chosen among those of the approved bill of materials of a chosen packaging.
+  if (needs === 'component') {
+    return { ready: Boolean(selection.packagingId && selection.componentId), params: { id: selection.componentId }, key: `component:${selection.packagingId || ''}:${selection.componentId || ''}` };
+  }
   if (needs === 'reuseSystem') {
     return { ready: Boolean(selection.systemId), params: { systemId: selection.systemId }, key: `system:${selection.systemId || ''}` };
   }
@@ -374,6 +378,15 @@ export function evidenceChoices(items, fillText, labels) {
   return (items || []).map((item) => ({
     id: item.id,
     label: fillText(labels.option, { type: item.evidence_type ?? '', version: item.version ?? '', file: item.normalized_filename ?? '', id: shortId(item.id) }),
+  }));
+}
+
+// The recorded heavy-metal and PFAS results of the packaging, of the chosen kind.
+export function substanceResultChoices({ heavyMetals = [], pfas = [] } = {}, resultKind = '') {
+  const rows = resultKind === 'heavy_metal' ? heavyMetals : resultKind === 'pfas' ? pfas : [];
+  return rows.filter((row) => !row.superseded).map((row) => ({
+    id: row.id,
+    label: [row.metal ?? row.analysisType, row.sampleId, row.componentId, day(row.measuredOn), `(${shortId(row.id)})`].filter(Boolean).join(' - '),
   }));
 }
 

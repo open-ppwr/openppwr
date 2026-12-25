@@ -20,6 +20,10 @@ const target = (registers, { evidence = false, data = false, reason = null, mast
 const RECYCLED_FIGURE_RULES = new Set(['OPENPPWR-DEMO-RC', 'DEMO-RECYCLED-CONSISTENCY']);
 
 export const RULE_TARGETS = Object.freeze({
+  'PPWR-ART12-8-MARKS-INVENTORY-NONE-MISLEADING': target(['packaging-marks']),
+  'PPWR-ART6-10-INNOVATIVE-STATUS-NOT-REFUSED': target(['innovative-decisions']),
+  'PPWR-ART16-1-SUPPLIER-INFORMATION-LANGUAGE': target(['language-records']),
+  'PPWR-ART5-6-RESULTS-LINKED-TO-TEST-REPORTS': target(['substance-report-links', 'technical-documentation']),
   'PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED': target(['epr-status']),
   'PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED': target(['epr-mandates']),
   'PPWR-EPR-A55-END-USER-INFORMATION-RECORDED': target(['epr-end-user-information']),
@@ -69,7 +73,7 @@ export const RULE_TARGETS = Object.freeze({
   'PPWR-ART18-2-IMPORTER-WITHHOLDS-UNTIL-CONFORMITY': target(['statements', 'packaging-operators']),
   'PPWR-ART55-2-INFORMATION-UP-TO-DATE': target(['statements']),
   'PPWR-ART35-TEST-METHODS-RELIABLE': target(['statements']),
-  'PPWR-ART39-2-DECLARATION-LANGUAGES': target(['statements', 'declaration']),
+  'PPWR-ART39-2-DECLARATION-LANGUAGES': target(['statements', 'declaration', 'language-records']),
   'PPWR-ART39-2-DECLARATION-CURRENT': target(['change-log', 'declaration']),
   'PPWR-ART6-10-INNOVATIVE-NOTIFICATION': target(['innovative-notification']),
   'PPWR-ART18-6-IMPORTER-AUTHORITIES-INFORMED': target(['measure-notifications', 'corrective-measures']),

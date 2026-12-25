@@ -8,6 +8,10 @@
 const t = (registers, { evidence = false, data = false } = {}) => Object.freeze({ registers: Object.freeze(registers), evidence, data });
 
 export const RULE_REGISTERS = Object.freeze({
+  "PPWR-ART12-8-MARKS-INVENTORY-NONE-MISLEADING": t(["packaging-marks"]),
+  "PPWR-ART6-10-INNOVATIVE-STATUS-NOT-REFUSED": t(["innovative-decisions"]),
+  "PPWR-ART16-1-SUPPLIER-INFORMATION-LANGUAGE": t(["language-records"]),
+  "PPWR-ART5-6-RESULTS-LINKED-TO-TEST-REPORTS": t(["substance-report-links","technical-documentation"]),
   "PPWR-EPR-A44-PRODUCER-REGISTRATION-RECORDED": t(["epr-status"]),
   "PPWR-EPR-A45-3-REPRESENTATIVE-MANDATE-RECORDED": t(["epr-mandates"]),
   "PPWR-EPR-A55-END-USER-INFORMATION-RECORDED": t(["epr-end-user-information"]),
@@ -56,7 +60,7 @@ export const RULE_REGISTERS = Object.freeze({
   "PPWR-ART18-2-IMPORTER-WITHHOLDS-UNTIL-CONFORMITY": t(["statements", "packaging-operators"]),
   "PPWR-ART55-2-INFORMATION-UP-TO-DATE": t(["statements"]),
   "PPWR-ART35-TEST-METHODS-RELIABLE": t(["statements"]),
-  "PPWR-ART39-2-DECLARATION-LANGUAGES": t(["statements", "declaration"]),
+  "PPWR-ART39-2-DECLARATION-LANGUAGES": t(["statements", "declaration", "language-records"]),
   "PPWR-ART39-2-DECLARATION-CURRENT": t(["change-log", "declaration"]),
   "PPWR-ART6-10-INNOVATIVE-NOTIFICATION": t(["innovative-notification"]),
   "PPWR-ART18-6-IMPORTER-AUTHORITIES-INFORMED": t(["measure-notifications", "corrective-measures"]),
@@ -125,6 +129,10 @@ export const RULE_REGISTERS = Object.freeze({
 });
 
 export const REGISTER_NAMES = Object.freeze({
+  "packaging-marks": Object.freeze({ en: "Marks on the packaging", pl: "Oznaczenia na opakowaniu", de: "Kennzeichnungen der Verpackung" }),
+  "innovative-decisions": Object.freeze({ en: "Decisions on the innovative status", pl: "Decyzje o statusie opakowania innowacyjnego", de: "Entscheidungen zum innovativen Status" }),
+  "language-records": Object.freeze({ en: "Languages", pl: "Języki", de: "Sprachen" }),
+  "substance-report-links": Object.freeze({ en: "Test reports behind substance results", pl: "Sprawozdania z badań stojące za wynikami substancji", de: "Prüfberichte zu Stoffergebnissen" }),
   "epr-status": Object.freeze({ en: "Producer status per country", pl: "Status producenta w kraju", de: "Erzeugerstatus je Land" }),
   "epr-mandates": Object.freeze({ en: "Mandates for extended producer responsibility", pl: "Pełnomocnictwa w zakresie rozszerzonej odpowiedzialności producenta", de: "Bevollmächtigungen für die erweiterte Herstellerverantwortung" }),
   "epr-end-user-information": Object.freeze({ en: "Information for end users", pl: "Informacje dla użytkowników końcowych", de: "Informationen für Endnutzer" }),

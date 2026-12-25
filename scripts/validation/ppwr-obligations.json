@@ -930,10 +930,11 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "A documentary duty of its own; version 1 mentioned it in a note of the PFAS entry.",
-      "productDoes": "Records the statement that the technical documentation demonstrates compliance with paragraphs 4 and 5 and checks that it is recorded.",
+      "productDoes": "Records the statement that the technical documentation demonstrates compliance with paragraphs 4 and 5 and checks that it is recorded. Records for each heavy-metal and PFAS result the test report of the technical documentation (Annex VII point 2(f)) it comes from, shows the links in the technical documentation and in the dossier, and checks that every recorded result has one.",
       "gaps": [],
       "limits": [
-        "Test results carry the evidence they came from, but the product does not link them to the test reports of the technical documentation.",
+        "The product does not read the test report: it does not check that the report covers the result, or that the results are complete.",
+        "A result without a link is unknown, not a finding.",
         "The check reads a yes-or-no statement the operator records; the product does not verify the fact behind it.",
         "The rule is a draft without legal review."
       ],
@@ -961,18 +962,30 @@
               "assessments_description",
               "manufacturing_control_description"
             ]
+          },
+          {
+            "table": "substance_result_report_links",
+            "columns": [
+              "packaging_id",
+              "result_kind",
+              "result_id",
+              "report_reference"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/statements",
-          "/v2/packaging/:id/technical-documentation"
+          "/v2/packaging/:id/technical-documentation",
+          "/v2/packaging/:id/substance-report-links"
         ],
         "uiRegisters": [
           "statements",
-          "technical-documentation"
+          "technical-documentation",
+          "substance-report-links"
         ],
         "ruleIds": [
-          "PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION"
+          "PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION",
+          "PPWR-ART5-6-RESULTS-LINKED-TO-TEST-REPORTS"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -981,6 +994,12 @@
             "file": "packages/rule-packages/test/rules2-package.test.mjs",
             "mentions": [
               "PPWR-ART5-6-METALS-PFAS-IN-TECHNICAL-DOCUMENTATION"
+            ]
+          },
+          {
+            "file": "apps/api/test/declared-records.integration.test.mjs",
+            "mentions": [
+              "PPWR-ART5-6-RESULTS-LINKED-TO-TEST-REPORTS"
             ]
           }
         ]
@@ -1019,7 +1038,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The design-for-recycling criteria and the performance grades are fixed by acts of Article 6(4) and 6(5), neither of which is adopted. A rule would have to invent them.",
-      "productDoes": "Records the materials and components of the packaging and the grounds of Article 6(11) where an operator states one. No recyclability grade is recorded or computed.",
+      "productDoes": "Records the materials and components of the packaging and the grounds of Article 6(11) where an operator states one. No recyclability grade is recorded or computed. Records, per element of the packaging, facts along the parameters of Annex II, Table 4.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The criterion (design-for-recycling criteria, performance grades A, B and C) is supplied by acts that are not adopted; a rule would invent it.",
@@ -1033,18 +1052,67 @@
               "applies",
               "stated_on"
             ]
+          },
+          {
+            "table": "materials",
+            "columns": [
+              "family"
+            ]
+          },
+          {
+            "table": "components",
+            "columns": [
+              "material_id",
+              "mass_g"
+            ]
+          },
+          {
+            "table": "packaging_epr_categories",
+            "columns": [
+              "packaging_id",
+              "annex_ii_category"
+            ]
+          },
+          {
+            "table": "packaging_recycling_design_statements",
+            "columns": [
+              "packaging_id",
+              "parameter",
+              "item_reference",
+              "present",
+              "component_id",
+              "material_description",
+              "adhesive_type",
+              "coverage_percent",
+              "separable_by_end_user",
+              "separable_in_processing",
+              "firmly_attached",
+              "washable_adhesive",
+              "contains_substances_of_concern"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts",
+          "/v2/packaging/:id/epr-categories",
+          "/v2/packaging/:id/recycling-design-statements"
         ],
         "uiRegisters": [
-          "exemption-facts"
+          "exemption-facts",
+          "epr-categories",
+          "recycling-design"
         ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "recycling-design-statements"
+            ]
+          }
+        ]
       }
     },
     {
@@ -1076,14 +1144,45 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The assessment method and the grades are the content of the pending acts.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records the category of Annex II, Table 1, and has a place for a statement about a criterion of an adopted act. No act is adopted, the dictionary of acts is empty, so no such statement can be recorded; no grade is computed.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The assessment method and the grades are supplied by acts that are not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "packaging_act_assessments",
+            "columns": [
+              "packaging_id",
+              "act_id",
+              "provision",
+              "criterion_reference",
+              "criterion_met"
+            ]
+          },
+          {
+            "table": "commission_act_references",
+            "columns": [
+              "act_id"
+            ]
+          },
+          {
+            "table": "packaging_epr_categories",
+            "columns": [
+              "annex_ii_category"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/act-assessments",
+          "/v2/act-criteria",
+          "/v2/packaging/:id/epr-categories"
+        ],
+        "uiRegisters": [
+          "act-criteria",
+          "epr-categories",
+          "act-assessments"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -1158,18 +1257,58 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The demonstration depends on the criteria of the pending acts.",
-      "productDoes": "Records components and the bill of materials. No field says whether a component is integrated or separate.",
+      "productDoes": "Records components, the bill of materials and, per component, whether it is an integrated or a separate component. Nothing assesses a component against design for recycling criteria: they wait for the act.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "What has to be demonstrated is supplied by acts that are not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "component_kind_statements",
+            "columns": [
+              "component_id",
+              "component_kind",
+              "stated_on"
+            ]
+          },
+          {
+            "table": "packaging_composition",
+            "columns": [
+              "parent_packaging_id"
+            ]
+          },
+          {
+            "table": "technical_documentation",
+            "columns": [
+              "assessments_description"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/components/:id/kind-statements"
+        ],
+        "uiRegisters": [
+          "component-kinds"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeComponentKinds"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/component-facts.test.mjs",
+            "mentions": [
+              "computeComponentKinds"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "recycling-design-statements"
+            ]
+          }
+        ]
       }
     },
     {
@@ -1192,10 +1331,10 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "The notification and the five-year period are stated in the text; no act supplies them.",
-      "productDoes": "Records the notification (date of placing, date of notification, whether a timeline is included), computes the end of the five-year period, and checks in three rules: notification before placing, the timeline, and the period.",
+      "productDoes": "Records the notification (date of placing, date of notification, whether a timeline is included), computes the end of the five-year period, and checks in three rules: notification before placing, the timeline, and the period. Records the decision of a competent authority on the innovative status, or that none was received, and a fourth rule reports a refusal.",
       "gaps": [],
       "limits": [
-        "The authority may refuse the innovative status; that decision is not recorded.",
+        "The decision is recorded by a person; the product does not test the packaging against the design for recycling criteria that apply after a refusal.",
         "The rule is a draft without legal review."
       ],
       "noRuleReason": null,
@@ -1209,18 +1348,30 @@
               "notified_on",
               "timeline_included"
             ]
+          },
+          {
+            "table": "innovative_packaging_authority_decisions",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "decision",
+              "decided_on"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/innovative-notification"
+          "/v2/packaging/:id/innovative-notification",
+          "/v2/packaging/:id/innovative-decisions"
         ],
         "uiRegisters": [
-          "innovative-notification"
+          "innovative-notification",
+          "innovative-decisions"
         ],
         "ruleIds": [
           "PPWR-ART6-10-INNOVATIVE-NOTIFICATION",
           "PPWR-ART6-10-INNOVATIVE-WITHIN-FIVE-YEARS",
-          "PPWR-ART6-10-INNOVATIVE-TIMELINE-INCLUDED"
+          "PPWR-ART6-10-INNOVATIVE-TIMELINE-INCLUDED",
+          "PPWR-ART6-10-INNOVATIVE-STATUS-NOT-REFUSED"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -1253,6 +1404,12 @@
             "file": "apps/api/test/k1-round2-rules-e2e.integration.test.mjs",
             "mentions": [
               "PPWR-ART6-10-INNOVATIVE-TIMELINE-INCLUDED"
+            ]
+          },
+          {
+            "file": "apps/api/test/declared-records.integration.test.mjs",
+            "mentions": [
+              "PPWR-ART6-10-INNOVATIVE-STATUS-NOT-REFUSED"
             ]
           }
         ]
@@ -1324,15 +1481,44 @@
             "columns": [
               "recycled_content_pct"
             ]
+          },
+          {
+            "table": "manufacturing_plants",
+            "columns": [
+              "operator_id",
+              "plant_code",
+              "country_code"
+            ]
+          },
+          {
+            "table": "packaging_plant_production",
+            "columns": [
+              "packaging_id",
+              "plant_code",
+              "calendar_year",
+              "units_produced"
+            ]
+          },
+          {
+            "table": "packaging_epr_categories",
+            "columns": [
+              "packaging_id",
+              "annex_ii_category"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/beverage-bottle-fact",
-          "/v2/packaging/:id/exemption-facts"
+          "/v2/packaging/:id/exemption-facts",
+          "/v2/economic-operators/:id/manufacturing-plants",
+          "/v2/packaging/:id/plant-production",
+          "/v2/manufacturing-plants/:plantCode/recycled-content-average"
         ],
         "uiRegisters": [
           "beverage-bottle-fact",
-          "exemption-facts"
+          "exemption-facts",
+          "manufacturing-plants",
+          "plant-production"
         ],
         "ruleIds": [
           "PPWR-ART7-1-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
@@ -1341,7 +1527,8 @@
           "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC"
         ],
         "computedInputs": [
-          "recycledShareDeviation"
+          "recycledShareDeviation",
+          "computePlantYearAverage"
         ],
         "evidenceTypes": [],
         "tests": [
@@ -1391,6 +1578,12 @@
             "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
             "mentions": [
               "PPWR-ART7-1-RECYCLED-CONTENT-D-OTHER-PLASTIC"
+            ]
+          },
+          {
+            "file": "packages/packaging-master/test/plant-average.test.mjs",
+            "mentions": [
+              "computePlantYearAverage"
             ]
           }
         ]
@@ -1434,16 +1627,50 @@
       ],
       "noRuleReason": null,
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "manufacturing_plants",
+            "columns": [
+              "operator_id",
+              "plant_code",
+              "country_code"
+            ]
+          },
+          {
+            "table": "packaging_plant_production",
+            "columns": [
+              "packaging_id",
+              "plant_code",
+              "calendar_year",
+              "units_produced"
+            ]
+          },
+          {
+            "table": "packaging_epr_categories",
+            "columns": [
+              "packaging_id",
+              "annex_ii_category"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/economic-operators/:id/manufacturing-plants",
+          "/v2/packaging/:id/plant-production",
+          "/v2/manufacturing-plants/:plantCode/recycled-content-average"
+        ],
+        "uiRegisters": [
+          "manufacturing-plants",
+          "plant-production"
+        ],
         "ruleIds": [
           "PPWR-ART7-2-RECYCLED-CONTENT-A-CONTACT-SENSITIVE-PET",
           "PPWR-ART7-2-RECYCLED-CONTENT-B-CONTACT-SENSITIVE-OTHER",
           "PPWR-ART7-2-RECYCLED-CONTENT-C-BEVERAGE-BOTTLE",
           "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC"
         ],
-        "computedInputs": [],
+        "computedInputs": [
+          "computePlantYearAverage"
+        ],
         "evidenceTypes": [],
         "tests": [
           {
@@ -1468,6 +1695,12 @@
             "file": "packages/rule-packages/test/market-plant-subjects-fragment.test.mjs",
             "mentions": [
               "PPWR-ART7-2-RECYCLED-CONTENT-D-OTHER-PLASTIC"
+            ]
+          },
+          {
+            "file": "packages/packaging-master/test/plant-average.test.mjs",
+            "mentions": [
+              "computePlantYearAverage"
             ]
           }
         ]
@@ -1509,18 +1742,65 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The sustainability criteria and the equivalence of third-country rules are fixed by acts of Article 7(9) and 7(10), which are not adopted.",
-      "productDoes": "Nothing: no origin of the recycled content is recorded.",
+      "productDoes": "Records, per component, the countries in which the plastic waste of the recycled content was collected and recycled, and, per packaging and component, whether it is post-consumer waste, the recycling installation and technology, whether Directive 2010/75/EU applies and the statements about equivalence for a third country. Nothing judges equivalence or sustainability: the criteria and the method wait for the acts of Article 7(9) and 7(10).",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The criteria for the origin of the recycled content are supplied by acts that are not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "recycled_content_origin_statements",
+            "columns": [
+              "component_id",
+              "collected_country",
+              "recycled_country"
+            ]
+          },
+          {
+            "table": "packaging_recycling_process_statements",
+            "columns": [
+              "packaging_id",
+              "component_id",
+              "post_consumer",
+              "installation_name",
+              "installation_reference",
+              "installation_country",
+              "industrial_emissions_directive_applies",
+              "third_country_emission_rules_equivalent",
+              "collection_standard_equivalent",
+              "recycling_technology",
+              "evidence_id"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/components/:id/recycled-origin",
+          "/v2/packaging/:id/recycling-process-statements",
+          "/v2/components/:id/kind-statements"
+        ],
+        "uiRegisters": [
+          "recycling-process",
+          "recycled-origins"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeRecycledOrigin"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/component-facts.test.mjs",
+            "mentions": [
+              "computeRecycledOrigin"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "recycling-process-statements"
+            ]
+          }
+        ]
       }
     },
     {
@@ -1566,13 +1846,21 @@
               "statement_value",
               "stated_on"
             ]
+          },
+          {
+            "table": "technical_documentation",
+            "columns": [
+              "packaging_id"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/statements"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/technical-documentation"
         ],
         "uiRegisters": [
-          "statements"
+          "statements",
+          "technical-documentation"
         ],
         "ruleIds": [
           "PPWR-ART7-6-RECYCLED-CONTENT-DEMONSTRATED"
@@ -1614,14 +1902,36 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The duty is to follow an act that is not adopted. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Nothing.",
+      "productDoes": "Has a place for a statement about the calculation rules of the adopted act (provision of Article 7(11)). No act is adopted, so no such statement can be recorded.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The rules to be followed are the content of an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "packaging_act_assessments",
+            "columns": [
+              "packaging_id",
+              "act_id",
+              "provision",
+              "criterion_reference",
+              "criterion_met"
+            ]
+          },
+          {
+            "table": "commission_act_references",
+            "columns": [
+              "act_id"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/act-assessments",
+          "/v2/act-criteria"
+        ],
+        "uiRegisters": [
+          "act-criteria"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -1660,9 +1970,49 @@
       "limits": [],
       "noRuleReason": null,
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "industrial_compostability_statements",
+            "columns": [
+              "packaging_id",
+              "compatible",
+              "standard_reference"
+            ]
+          },
+          {
+            "table": "home_composting_statements",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "compatible"
+            ]
+          },
+          {
+            "table": "home_composting_requirement_facts",
+            "columns": [
+              "country_code",
+              "required"
+            ]
+          },
+          {
+            "table": "packaging_format_classifications",
+            "columns": [
+              "format_class"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/industrial-compostability",
+          "/v2/packaging/:id/home-composting",
+          "/v2/packaging/:id/home-composting-requirements",
+          "/v2/packaging/:id/art91-formats"
+        ],
+        "uiRegisters": [
+          "industrial-compostability",
+          "home-composting",
+          "home-composting-requirements",
+          "art91-formats"
+        ],
         "ruleIds": [
           "PPWR-ART9-1-INDUSTRIAL-COMPOSTABLE",
           "PPWR-ART9-1-HOME-COMPOSTABLE"
@@ -1707,14 +2057,46 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The paragraph refers to Article 6, whose criteria wait for the delegated acts.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records materials, the category of Annex II (category 19: biodegradable plastics) and the ground that a packaging is compostable plastic. Nothing decides whether a material is compostable.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The design-for-recycling criteria are supplied by acts that are not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "materials",
+            "columns": [
+              "family"
+            ]
+          },
+          {
+            "table": "components",
+            "columns": [
+              "material_id",
+              "mass_g"
+            ]
+          },
+          {
+            "table": "packaging_epr_categories",
+            "columns": [
+              "packaging_id",
+              "annex_ii_category"
+            ]
+          },
+          {
+            "table": "exemption_facts",
+            "columns": [
+              "ground_kind",
+              "applies"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/epr-categories"
+        ],
+        "uiRegisters": [
+          "epr-categories"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -1751,9 +2133,57 @@
       "limits": [],
       "noRuleReason": null,
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "industrial_compostability_statements",
+            "columns": [
+              "packaging_id",
+              "compatible",
+              "standard_reference"
+            ]
+          },
+          {
+            "table": "home_composting_statements",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "compatible"
+            ]
+          },
+          {
+            "table": "home_composting_requirement_facts",
+            "columns": [
+              "country_code",
+              "required"
+            ]
+          },
+          {
+            "table": "packaging_format_classifications",
+            "columns": [
+              "format_class"
+            ]
+          },
+          {
+            "table": "technical_documentation",
+            "columns": [
+              "packaging_id"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/industrial-compostability",
+          "/v2/packaging/:id/home-composting",
+          "/v2/packaging/:id/home-composting-requirements",
+          "/v2/packaging/:id/art91-formats",
+          "/v2/packaging/:id/technical-documentation"
+        ],
+        "uiRegisters": [
+          "industrial-compostability",
+          "home-composting",
+          "home-composting-requirements",
+          "art91-formats",
+          "technical-documentation"
+        ],
         "ruleIds": [
           "PPWR-ART9-4-COMPOSTABILITY-DOCUMENTATION"
         ],
@@ -2180,14 +2610,43 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The label is specified by an implementing act whose deadline (12 August 2026) was missed and which is not adopted.",
-      "productDoes": "Records the materials of the packaging. No label is recorded or checked.",
+      "productDoes": "Records the materials of the packaging, its level and whether it belongs to a deposit and return system. No label is recorded or checked.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and its specifications are supplied by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "materials",
+            "columns": [
+              "family"
+            ]
+          },
+          {
+            "table": "components",
+            "columns": [
+              "material_id"
+            ]
+          },
+          {
+            "table": "packaging",
+            "columns": [
+              "packaging_level"
+            ]
+          },
+          {
+            "table": "packaging_statements",
+            "columns": [
+              "statement_kind"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/statements"
+        ],
+        "uiRegisters": [
+          "statements"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2227,14 +2686,36 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "A different duty with its own act and deadline; version 1 folded it into the material label.",
-      "productDoes": "Records the substances of concern found in the assessment of Article 5(1). No marking is recorded.",
+      "productDoes": "Records the substances of concern found in the assessment of Article 5(1), with name, concentration and component. No marking is recorded.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The methodology is supplied by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "substances_of_concern_assessments",
+            "columns": [
+              "packaging_id",
+              "outcome"
+            ]
+          },
+          {
+            "table": "substances_of_concern_assessment_items",
+            "columns": [
+              "substance_name",
+              "concentration_value",
+              "concentration_unit",
+              "component_id"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/substances-assessments",
+          "/v2/packaging/:id/substances-assessments/:assessmentId/items"
+        ],
+        "uiRegisters": [
+          "substances-assessments"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2343,14 +2824,41 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The label is specified by the pending implementing act. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Records whether the packaging is reusable and the loop type and operator of its re-use system. No label is recorded.",
+      "productDoes": "Records whether the packaging is reusable, the re-use system with its loop type and operator, and the declared number of rotations. No label and no data carrier is recorded.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and its specifications are supplied by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "packaging",
+            "columns": [
+              "reusable"
+            ]
+          },
+          {
+            "table": "reuse_systems",
+            "columns": [
+              "loop_type",
+              "system_operator_id"
+            ]
+          },
+          {
+            "table": "packaging_reuse_declarations",
+            "columns": [
+              "packaging_id",
+              "rotations_declared"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/reuse-systems",
+          "/v2/packaging/:id/reuse-declarations"
+        ],
+        "uiRegisters": [
+          "reuse-systems",
+          "reuse-declarations"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2386,14 +2894,26 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "Both the label and the methodology wait for acts. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records an environmental claim about recycled content where one is made. No label is recorded.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and the methodology are supplied by acts that are not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "packaging_environmental_claims",
+            "columns": [
+              "packaging_id",
+              "characteristic"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/environmental-claims"
+        ],
+        "uiRegisters": [
+          "claims"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2459,11 +2979,11 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "The ban is in the text and depends on no act; its practical reach grows as harmonised labels are laid down.",
-      "productDoes": "Records the statement that the marks on the packaging were reviewed and are not misleading, and checks that it is recorded.",
+      "productDoes": "Records the statement that the marks on the packaging were reviewed and are not misleading, and checks that it is recorded. Holds an inventory of the labels, marks, symbols and inscriptions of a packaging, with what each is about and whether a person judges it likely to mislead, and checks the entries.",
       "gaps": [],
       "limits": [
-        "The product holds no inventory of the marks on a packaging.",
-        "The check reads a yes-or-no statement the operator records; the product does not verify the fact behind it.",
+        "The product does not test that the inventory is complete and does not judge a mark: a person does.",
+        "The check of the statement reads a yes-or-no statement the operator records.",
         "The rule is a draft without legal review."
       ],
       "noRuleReason": null,
@@ -2477,16 +2997,30 @@
               "statement_value",
               "stated_on"
             ]
+          },
+          {
+            "table": "packaging_marks",
+            "columns": [
+              "packaging_id",
+              "mark_reference",
+              "mark_kind",
+              "concerns",
+              "present",
+              "likely_to_mislead"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/statements"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/marks"
         ],
         "uiRegisters": [
-          "statements"
+          "statements",
+          "packaging-marks"
         ],
         "ruleIds": [
-          "PPWR-ART12-8-MARKS-NOT-MISLEADING"
+          "PPWR-ART12-8-MARKS-NOT-MISLEADING",
+          "PPWR-ART12-8-MARKS-INVENTORY-NONE-MISLEADING"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -2495,6 +3029,12 @@
             "file": "apps/api/test/rules2.integration.test.mjs",
             "mentions": [
               "PPWR-ART12-8-MARKS-NOT-MISLEADING"
+            ]
+          },
+          {
+            "file": "apps/api/test/declared-records.integration.test.mjs",
+            "mentions": [
+              "PPWR-ART12-8-MARKS-INVENTORY-NONE-MISLEADING"
             ]
           }
         ]
@@ -2518,10 +3058,11 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "The condition is in the text; whether a property exceeds the minimum is the operator's declaration with its reference.",
-      "productDoes": "Records each environmental claim with the characteristic, the declaration that it goes beyond the minimum and the minimum it refers to, records the review of the claims, and checks that no reviewed claim is declared as not beyond the minimum.",
+      "productDoes": "Records each environmental claim with the characteristic, the regulated property it is about, the declaration that it goes beyond the minimum and the minimum it refers to, records the review of the claims, checks that no claim is declared as not beyond the minimum, and compares the property with the minimum from the record where the text gives one: heavy metals (Article 5(4)), PFAS in food-contact packaging (Article 5(5)), recycled content from the date read as reached (Article 7(1), 7(2)) and compostability of the formats of Article 9(1).",
       "gaps": [],
       "limits": [
-        "The product does not compare the claimed property with the minimum requirement itself.",
+        "No comparison for recyclability, re-usability, minimisation, empty space and substances of concern: the text gives no figure or the method or criterion waits for an act of the Commission.",
+        "The comparison reads which property the operator states the claim is about; the wording of the claim is not interpreted.",
         "The rule is a draft without legal review."
       ],
       "noRuleReason": null,
@@ -2534,7 +3075,8 @@
               "characteristic",
               "scope",
               "declared_beyond_minimum",
-              "evidence_id"
+              "evidence_id",
+              "regulated_property"
             ]
           },
           {
@@ -2555,9 +3097,12 @@
         ],
         "ruleIds": [
           "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM",
-          "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM"
+          "PPWR-K1-A14-CLAIM-DECLARED-NOT-BEYOND-MINIMUM",
+          "PPWR-K1-A14-CLAIM-RECORD-NOT-BEYOND-MINIMUM"
         ],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeClaimMinimumComparison"
+        ],
         "evidenceTypes": [
           "ENVIRONMENTAL_CLAIM_SUBSTANTIATION"
         ],
@@ -2566,6 +3111,18 @@
             "file": "apps/api/test/substance-inputs.integration.test.mjs",
             "mentions": [
               "PPWR-K1-A14-CLAIM-BEYOND-MINIMUM"
+            ]
+          },
+          {
+            "file": "apps/api/test/claim-minimums.integration.test.mjs",
+            "mentions": [
+              "PPWR-K1-A14-CLAIM-RECORD-NOT-BEYOND-MINIMUM"
+            ]
+          },
+          {
+            "file": "packages/packaging-master/test/claim-minimums.test.mjs",
+            "mentions": [
+              "computeClaimMinimumComparison"
             ]
           }
         ]
@@ -3508,10 +4065,10 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "The duty is in the text and binds the supplier, not the user of the product; the product records the manufacturer's side of it.",
-      "productDoes": "Records which evidence is required from which supplier, lets the supplier upload it through a supplier access, and checks that the supplier information is provided and reviewed.",
+      "productDoes": "Records which evidence is required from which supplier, lets the supplier upload it through a supplier access, and checks that the supplier information is provided and reviewed. Records the languages the manufacturer understands and the languages of the information of each supplier and of the technical documentation, and checks that each supplier has a language the manufacturer understands.",
       "gaps": [],
       "limits": [
-        "The language of the documentation is not recorded.",
+        "The languages are recorded by a person: the product does not read the documents or judge how easily a language is understood.",
         "The rule is a draft without legal review."
       ],
       "noRuleReason": null,
@@ -3539,18 +4096,32 @@
               "review_status",
               "expires_at"
             ]
+          },
+          {
+            "table": "packaging_language_records",
+            "columns": [
+              "packaging_id",
+              "record_kind",
+              "language_code",
+              "country_code",
+              "supplier_id",
+              "applies"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/evidence-requirements",
           "/v2/suppliers/:supplierId/evidence-requests",
-          "/v2/evidence"
+          "/v2/evidence",
+          "/v2/packaging/:id/language-records"
         ],
         "uiRegisters": [
-          "suppliers"
+          "suppliers",
+          "language-records"
         ],
         "ruleIds": [
-          "PPWR-ART16-SUPPLIER-INFORMATION-PROVIDED"
+          "PPWR-ART16-SUPPLIER-INFORMATION-PROVIDED",
+          "PPWR-ART16-1-SUPPLIER-INFORMATION-LANGUAGE"
         ],
         "computedInputs": [],
         "evidenceTypes": [
@@ -3561,6 +4132,12 @@
             "file": "apps/api/test/k1-operator-duties-e2e.integration.test.mjs",
             "mentions": [
               "PPWR-ART16-SUPPLIER-INFORMATION-PROVIDED"
+            ]
+          },
+          {
+            "file": "apps/api/test/declared-records.integration.test.mjs",
+            "mentions": [
+              "PPWR-ART16-1-SUPPLIER-INFORMATION-LANGUAGE"
             ]
           }
         ]
@@ -6085,7 +6662,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The 40 % is in the text; it is measured in equivalent units that the implementing act of Article 30(3), due by 30 June 2027, has yet to define.",
-      "productDoes": "Records, per packaging, the transport format, the flow it serves and the exclusions of Article 29(4), and shows a preview as information. No percentage is computed.",
+      "productDoes": "Records, per packaging, the transport format, the flow it serves, the exclusions of Article 29(4) and, per Member State and year, the pieces used that are reusable in a re-use system and the other pieces; shows a preview as information. No percentage is computed: the calculation method waits for the act of Article 30(3).",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The share is measured in \"equivalent units\" defined by an act that is not adopted; a rule would have to invent the unit.",
@@ -6102,19 +6679,50 @@
               "flexible_food_feed_contact",
               "cardboard_box"
             ]
+          },
+          {
+            "table": "transport_packaging_annual_units",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "calendar_year",
+              "target",
+              "reusable_in_system_units",
+              "other_units"
+            ]
+          },
+          {
+            "table": "operator_micro_enterprise_statements",
+            "columns": [
+              "operator_id",
+              "is_micro_enterprise"
+            ]
+          },
+          {
+            "table": "packaging_reuse_declarations",
+            "columns": [
+              "packaging_id"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/transport-classifications",
-          "/v2/packaging/:id/reuse-targets"
+          "/v2/packaging/:id/reuse-targets",
+          "/v2/packaging/:id/transport-annual-units",
+          "/v2/reuse-counts/transport",
+          "/v2/packaging/:id/reuse-declarations"
         ],
         "uiRegisters": [
           "transport-classifications",
-          "reuse-targets"
+          "reuse-targets",
+          "transport-annual-units",
+          "reuse-counts-transport",
+          "reuse-declarations"
         ],
         "ruleIds": [],
         "computedInputs": [
-          "computeReuseTargets"
+          "computeReuseTargets",
+          "computeTransportUnits"
         ],
         "evidenceTypes": [],
         "tests": [
@@ -6122,6 +6730,12 @@
             "file": "packages/packaging-master/test/reuse-targets.test.mjs",
             "mentions": [
               "computeReuseTargets"
+            ]
+          },
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeTransportUnits"
             ]
           }
         ]
@@ -6312,18 +6926,59 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The share is measured by the method of the pending implementing act.",
-      "productDoes": "Nothing specific to grouped boxes.",
+      "productDoes": "Records whether a box is cardboard and, per Member State and year, the pieces of grouped boxes that are reusable in a re-use system and the other pieces (target Article 29(5)). No percentage is computed.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The share is measured in \"equivalent units\" defined by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "transport_packaging_annual_units",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "calendar_year",
+              "target",
+              "reusable_in_system_units",
+              "other_units"
+            ]
+          },
+          {
+            "table": "transport_packaging_classifications",
+            "columns": [
+              "cardboard_box"
+            ]
+          },
+          {
+            "table": "packaging",
+            "columns": [
+              "packaging_level"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/transport-annual-units",
+          "/v2/reuse-counts/transport",
+          "/v2/packaging/:id/transport-classifications"
+        ],
+        "uiRegisters": [
+          "transport-annual-units",
+          "reuse-counts-transport",
+          "transport-classifications"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeTransportUnits"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeTransportUnits"
+            ]
+          }
+        ]
       }
     },
     {
@@ -6353,18 +7008,76 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The share is calculated under Article 30(2) by the method of the pending implementing act.",
-      "productDoes": "Nothing: the product holds no sales of beverages.",
+      "productDoes": "Records, per final distributor, Member State and year, the sales units or litres of beverages in reusable packaging within a re-use system and in other packaging, and whether the sales area was at most 100 m2. No share is computed. Records separately the quantities of the categories of Article 29(7) and of the own brand. The exemptions a Member State may set under Article 29(11) are not recorded.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The calculation of the share follows an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "beverage_sales_annual",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "beverage_class",
+              "measure",
+              "reusable_in_system_quantity",
+              "other_quantity"
+            ]
+          },
+          {
+            "table": "final_distributor_facts",
+            "columns": [
+              "operator_id",
+              "calendar_year",
+              "sales_area_at_most_100_m2"
+            ]
+          },
+          {
+            "table": "beverage_sales_part_annual",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "part",
+              "measure",
+              "reusable_in_system_quantity",
+              "other_quantity"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/economic-operators/:id/beverage-sales",
+          "/v2/economic-operators/:id/beverage-sales/totals",
+          "/v2/economic-operators/:id/final-distributor-facts",
+          "/v2/economic-operators/:id/beverage-sales-parts"
+        ],
+        "uiRegisters": [
+          "beverage-sales",
+          "beverage-sales-totals",
+          "final-distributor-facts",
+          "beverage-sales-parts"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeBeverageSales"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeBeverageSales"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "beverage-sales-parts"
+            ]
+          }
+        ]
       }
     },
     {
@@ -6427,18 +7140,53 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The conditions for pools are the content of a delegated act that is not adopted, and pools exist only where a Member State allows them.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records the pools of final distributors under their pool manager: beverage category, stated market share, same brand name, contact point and members. No limit is compared: the detailed conditions wait for the delegated act.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The conditions for pooling are supplied by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "distributor_pools",
+            "columns": [
+              "operator_id",
+              "pool_code",
+              "country_code",
+              "calendar_year",
+              "beverage_category",
+              "market_share_percent",
+              "same_brand_name",
+              "contact_point"
+            ]
+          },
+          {
+            "table": "distributor_pool_members",
+            "columns": [
+              "pool_code",
+              "member_operator_id",
+              "included"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/economic-operators/:id/distributor-pools",
+          "/v2/economic-operators/:id/distributor-pool-members"
+        ],
+        "uiRegisters": [
+          "distributor-pools",
+          "distributor-pool-members"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "distributor-pools"
+            ]
+          }
+        ]
       }
     },
     {
@@ -6466,18 +7214,45 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The calculation follows the methodology of the implementing act, which is not adopted; \"equivalent units\" has no definition yet.",
-      "productDoes": "Nothing: no equivalent units are computed.",
+      "productDoes": "Records the pieces per packaging, Member State, year and target and adds them up exactly. No equivalent units are computed: the definition waits for the act of Article 30(3).",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The method of calculation is the content of an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "transport_packaging_annual_units",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "calendar_year",
+              "target",
+              "reusable_in_system_units",
+              "other_units"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/transport-annual-units",
+          "/v2/reuse-counts/transport"
+        ],
+        "uiRegisters": [
+          "transport-annual-units",
+          "reuse-counts-transport"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeTransportUnits"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeTransportUnits"
+            ]
+          }
+        ]
       }
     },
     {
@@ -6505,18 +7280,46 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The calculation follows the methodology of the pending implementing act.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records, per final distributor, Member State and year, sales units or litres in reusable packaging within a re-use system and in other packaging, and adds them up exactly. No share is computed.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The method of calculation is the content of an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "beverage_sales_annual",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "beverage_class",
+              "measure",
+              "reusable_in_system_quantity",
+              "other_quantity"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/economic-operators/:id/beverage-sales",
+          "/v2/economic-operators/:id/beverage-sales/totals"
+        ],
+        "uiRegisters": [
+          "beverage-sales",
+          "beverage-sales-totals"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeBeverageSales"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeBeverageSales"
+            ]
+          }
+        ]
       }
     },
     {
@@ -6545,18 +7348,87 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The data to be reported are the result of the calculation of Article 30, which waits for the implementing act. Version 1 did not mention Articles 30 and 31.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records the data of the two calculations of Article 30 and whether the report of a Member State and year was submitted, when and to which authority. The format is set by the competent authority; no report is produced.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The data to be reported come from a calculation whose method is not adopted, in a format each competent authority sets.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "transport_packaging_annual_units",
+            "columns": [
+              "packaging_id",
+              "country_code",
+              "calendar_year",
+              "target",
+              "reusable_in_system_units",
+              "other_units"
+            ]
+          },
+          {
+            "table": "beverage_sales_annual",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "beverage_class",
+              "measure",
+              "reusable_in_system_quantity",
+              "other_quantity"
+            ]
+          },
+          {
+            "table": "reuse_report_submissions",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "reporting_year",
+              "submission_state",
+              "submitted_on",
+              "competent_authority"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/transport-annual-units",
+          "/v2/reuse-counts/transport",
+          "/v2/economic-operators/:id/beverage-sales",
+          "/v2/economic-operators/:id/beverage-sales/totals",
+          "/v2/economic-operators/:id/reuse-report-submissions"
+        ],
+        "uiRegisters": [
+          "transport-annual-units",
+          "reuse-counts-transport",
+          "beverage-sales",
+          "beverage-sales-totals",
+          "reuse-reports"
+        ],
         "ruleIds": [],
-        "computedInputs": [],
+        "computedInputs": [
+          "computeTransportUnits",
+          "computeBeverageSales"
+        ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeTransportUnits"
+            ]
+          },
+          {
+            "file": "packages/packaging-master/test/reuse-counts.test.mjs",
+            "mentions": [
+              "computeBeverageSales"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "reuse-report-submissions"
+            ]
+          }
+        ]
       }
     },
     {
@@ -7108,10 +7980,10 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "A duty of its own on keeping the declaration current and on its languages; version 1 did not name it.",
-      "productDoes": "Records the statement that the languages of the declaration cover the markets of placing, and compares the date of the latest signed declaration with the latest change that requires a re-assessment.",
+      "productDoes": "Records the languages each Member State requires and the languages of the EU declaration of conformity, checks (version 2.0.0 of the rule) that the declaration has every required language of every recorded market, and compares the date of the latest signed declaration with the latest change that requires a re-assessment.",
       "gaps": [],
       "limits": [
-        "The languages of the declaration are not recorded as data; the check reads a statement.",
+        "Which languages a Member State requires is recorded by a person; the product does not hold a list and does not read the declaration.",
         "The rule is a draft without legal review."
       ],
       "noRuleReason": null,
@@ -7153,19 +8025,32 @@
               "reassessment_required",
               "reassessment_assessment_id"
             ]
+          },
+          {
+            "table": "packaging_language_records",
+            "columns": [
+              "packaging_id",
+              "record_kind",
+              "language_code",
+              "country_code",
+              "supplier_id",
+              "applies"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/statements",
           "/v2/packaging/:id/declaration-of-conformity",
           "/v2/packaging/:id/declaration-of-conformity/signatures",
-          "/v2/packaging/:id/change-log"
+          "/v2/packaging/:id/change-log",
+          "/v2/packaging/:id/language-records"
         ],
         "uiRegisters": [
           "statements",
           "declaration",
           "declaration-signatures",
-          "change-log"
+          "change-log",
+          "language-records"
         ],
         "ruleIds": [
           "PPWR-ART39-2-DECLARATION-LANGUAGES",
@@ -7184,6 +8069,12 @@
             "file": "packages/rule-packages/test/rules2-package.test.mjs",
             "mentions": [
               "PPWR-ART39-2-DECLARATION-CURRENT"
+            ]
+          },
+          {
+            "file": "apps/api/test/declared-records.integration.test.mjs",
+            "mentions": [
+              "PPWR-ART39-2-DECLARATION-LANGUAGES"
             ]
           }
         ]
@@ -7391,7 +8282,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The list of Part A is in the text; the format of the application is in the pending act.",
-      "productDoes": "Records the information of Part A per operator and Member State; a draft rule checks that it is recorded, not that it is correct.",
+      "productDoes": "Records the information of Part A per operator and Member State; a draft rule checks that it is recorded, not that it is correct. From the published draft of the implementing act of Article 44(14) (Ares(2026)7688068, not adopted; may change): records person type, names of a natural person, street and number, province, other identification, contact person and waste management system.",
       "gaps": [],
       "limits": [],
       "noRuleReason": null,
@@ -7418,13 +8309,35 @@
               "pro_agreement_valid_from",
               "pro_agreement_valid_to"
             ]
+          },
+          {
+            "table": "producer_draft_particulars",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "person_type",
+              "first_name",
+              "last_name",
+              "street_name",
+              "street_number",
+              "province",
+              "other_identification",
+              "contact_person_first_name",
+              "contact_person_last_name",
+              "contact_person_phone",
+              "contact_person_email",
+              "waste_management_system",
+              "draft_reference"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/economic-operators/:id/epr-status"
+          "/v2/economic-operators/:id/epr-status",
+          "/v2/economic-operators/:id/producer-draft-particulars"
         ],
         "uiRegisters": [
-          "epr-status"
+          "epr-status",
+          "producer-draft-particulars"
         ],
         "ruleIds": [
           "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED"
@@ -7436,6 +8349,12 @@
             "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
             "mentions": [
               "PPWR-EPR-A44-5-APPLICATION-INFORMATION-RECORDED"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "producer-draft-particulars"
             ]
           }
         ]
@@ -7473,7 +8392,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The data of Annex IX are in the text; the format and granularity of the report are set by the pending act.",
-      "productDoes": "Records the quantities per packaging, Member State and period and the category of Annex II, Table 1, and computes a yearly statement of mass per Member State in a working format of the product, marked as not being the format of the implementing act. A draft rule checks that a report is recorded as submitted for the year; the report itself is not judged.",
+      "productDoes": "Records the quantities per packaging, Member State and period and the category of Annex II, Table 1, and computes a yearly statement of mass per Member State in a working format of the product, marked as not being the format of the implementing act. A draft rule checks that a report is recorded as submitted for the year; the report itself is not judged. From the published draft of the implementing act of Article 44(14) (Ares(2026)7688068, not adopted; may change): records the reporting categories the draft adds to Table 1 of Annex II; no statement is computed from them.",
       "gaps": [],
       "limits": [],
       "noRuleReason": null,
@@ -7496,17 +8415,28 @@
               "packaging_id",
               "annex_ii_category"
             ]
+          },
+          {
+            "table": "packaging_draft_report_categories",
+            "columns": [
+              "packaging_id",
+              "component_id",
+              "category_code",
+              "draft_reference"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/market-quantities",
           "/v2/packaging/:id/epr-categories",
-          "/v2/epr/annual-statement"
+          "/v2/epr/annual-statement",
+          "/v2/packaging/:id/draft-report-categories"
         ],
         "uiRegisters": [
           "market-quantities",
           "epr-categories",
-          "epr-annual-statement"
+          "epr-annual-statement",
+          "draft-report-categories"
         ],
         "ruleIds": [
           "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED"
@@ -7526,6 +8456,12 @@
             "file": "packages/rule-packages/test/producer-subjects-fragment.test.mjs",
             "mentions": [
               "PPWR-EPR-A44-7-ANNUAL-REPORT-SUBMITTED"
+            ]
+          },
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "draft-report-categories"
             ]
           }
         ]
@@ -7559,7 +8495,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The threshold and the seven materials are in the text; the format waits for the act, and a Member State may lower the threshold.",
-      "productDoes": "Computes the yearly mass by the seven materials of Annex IX and shows whether the total is below 10 tonnes.",
+      "productDoes": "Computes the yearly mass by the seven materials of Annex IX and shows whether the total is below 10 tonnes. From the published draft of the implementing act of Article 44(14) (Ares(2026)7688068, not adopted; may change): the added reporting categories can be recorded; the layout of Part B of the draft is not produced.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The format of the simplified report is supplied by an act that is not adopted; the statement is a calculation, not a verdict.",
@@ -7575,22 +8511,40 @@
               "quantity",
               "quantity_unit"
             ]
+          },
+          {
+            "table": "packaging_draft_report_categories",
+            "columns": [
+              "packaging_id",
+              "component_id",
+              "category_code",
+              "draft_reference"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/packaging/:id/market-quantities",
-          "/v2/epr/annual-statement"
+          "/v2/epr/annual-statement",
+          "/v2/packaging/:id/draft-report-categories"
         ],
         "uiRegisters": [
           "market-quantities",
-          "epr-annual-statement"
+          "epr-annual-statement",
+          "draft-report-categories"
         ],
         "ruleIds": [],
         "computedInputs": [
           "computeAnnualStatement"
         ],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
+            "mentions": [
+              "draft-report-categories"
+            ]
+          }
+        ]
       }
     },
     {
@@ -7657,7 +8611,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The registration whose changes are notified is the one of Article 44, which waits for the act.",
-      "productDoes": "Records notifications of a changed registration per operator and Member State and checks that a corrected registration record is followed by a notification.",
+      "productDoes": "Records notifications of a changed registration per operator and Member State and checks that a corrected registration record is followed by a notification. A notification records whether it is about changed information or a permanent cessation.",
       "gaps": [],
       "limits": [
         "\"Without undue delay\", the content of the notification and the permanent cessation of making available are not checked.",
@@ -7671,7 +8625,8 @@
             "columns": [
               "operator_id",
               "country_code",
-              "notified_on"
+              "notified_on",
+              "notification_kind"
             ]
           },
           {
@@ -8394,7 +9349,7 @@
       "actDependency": [],
       "status": "COVERED",
       "rationale": "A duty of its own on the means and the currency of the information.",
-      "productDoes": "Records the channel, the address of the information and the date of its last update for each item, and a statement that the information is up to date and provided by the means the paragraph lists, and checks that the statement is recorded.",
+      "productDoes": "Records the channel, the address of the information and the date of its last update for each item, and a statement that the information is up to date and provided by the means the paragraph lists, and checks that the statement is recorded. An item of the information recorded as not provided fails this duty whatever the statement says.",
       "gaps": [],
       "limits": [
         "The check reads a yes-or-no statement the operator records; the product does not verify the fact behind it.",
@@ -8443,7 +9398,8 @@
           "statements"
         ],
         "ruleIds": [
-          "PPWR-ART55-2-INFORMATION-UP-TO-DATE"
+          "PPWR-ART55-2-INFORMATION-UP-TO-DATE",
+          "PPWR-ART55-2-INFORMATION-RECORDED-NOT-PROVIDED"
         ],
         "computedInputs": [],
         "evidenceTypes": [],
@@ -8464,6 +9420,12 @@
             "file": "apps/api/test/k1-round2-rules-e2e.integration.test.mjs",
             "mentions": [
               "PPWR-ART55-2-INFORMATION-UP-TO-DATE"
+            ]
+          },
+          {
+            "file": "packages/rule-packages/test/record-findings-2.1.test.mjs",
+            "mentions": [
+              "PPWR-ART55-2-INFORMATION-RECORDED-NOT-PROVIDED"
             ]
           }
         ]

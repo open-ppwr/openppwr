@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto';
 
 import { documentationSectionItems, judgeDocumentationSections, loadDocumentationSectionRows } from './technical-documentation-sections.mjs';
+import { documentationRecordItems, loadDocumentationRecordRows } from './technical-documentation-records.mjs';
 
 export const TECHNICAL_DOCUMENTATION_SCHEMA = 'openppwr.technical-documentation.v1';
 export const SUPPORTED_DOCUMENT_LOCALES = Object.freeze(['en', 'pl', 'de']);
@@ -330,6 +331,11 @@ export function buildTechnicalDocumentation(data, { locale = 'en', generatedAt }
     for (const entry of documentationSectionItems(data.sectionRows, judgeDocumentationSections(data.sectionRows, { at: new Date(generatedAt) }), locale)) push(entry);
   }
 
+  // Records of migrations 120 and 121 (test report of a substance result, languages): only when recorded, always optional.
+  if (data.recordRows) {
+    for (const entry of documentationRecordItems(data.recordRows, { locale, generatedAt, reportReferences: reportList })) push(entry);
+  }
+
   // Retention is computed only from two stated facts. One of them missing: no date, and the gap above says why.
   const years = doc.reusability === 'single_use' ? 5 : doc.reusability === 'reusable' ? 10 : null;
   const retentionEnd = years && isPresent(doc.placed_on_market_on) ? addYearsIso(doc.placed_on_market_on, years) : null;
@@ -565,6 +571,7 @@ export async function loadTechnicalDocumentation(client, { packagingId, version 
     representative: representative.rows[0] ?? null,
     mandate: mandate.rows[0] ?? null,
     sectionRows: await loadDocumentationSectionRows(client, { packagingId }),
+    recordRows: await loadDocumentationRecordRows(client, { packagingId }),
   };
 }
 

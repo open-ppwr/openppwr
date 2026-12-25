@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.2.0",
+  "contractVersion": "1.3.0",
   "schemaVersion": "rule-input-contract-1",
   "versioning": "Adding an input raises the minor version. Removing an input or changing its type, unit or meaning raises the major version. Correcting wording that changes no meaning raises the patch version. An entry without `subjectKinds` is computed for a rule about a packaging (kinds packaging and packaging_market); an entry with it is computed only for the kinds listed.",
   "unknownValue": "null",
@@ -277,6 +277,14 @@
       "introducedIn": "1.2.0"
     },
     {
+      "name": "derived.correctiveMeasureRecordedForEveryFinding",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 15(8): every failing finding on Articles 5 to 12, about the packaging, a market of it or a plant and year that made it, has a corrective measure recorded dated on or after the day the finding was identified.",
+      "nullWhen": "No assessment has run, or no finding is failing.",
+      "introducedIn": "2.1.0"
+    },
+    {
       "name": "derived.declarationDatedAfterLatestRequiredChange",
       "type": "boolean",
       "unit": null,
@@ -291,6 +299,14 @@
       "definition": "The statement of the operator on the declaration languages covering the Member States of placing (Article 39(2)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
       "nullWhen": "No such statement is recorded.",
       "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.declarationLanguagesCoverRequired",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 39(2): every language recorded as required by a Member State with a recorded market is among the recorded languages of the EU declaration of conformity. False also when the statement on declaration languages is recorded as false.",
+      "nullWhen": "No market, no required language for a market or no language of the declaration is recorded, and no recorded violation.",
+      "introducedIn": "2.1.0"
     },
     {
       "name": "derived.deemedManufacturerFactCount",
@@ -515,6 +531,22 @@
       "definition": "Count of environmental claims that stand (not withdrawn).",
       "nullWhen": "never",
       "introducedIn": "1.4.0"
+    },
+    {
+      "name": "derived.environmentalClaimsComparableCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of standing environmental claims whose regulated property can be compared with a minimum requirement, or leaves open whether it can (Article 14, first paragraph, point (a)).",
+      "nullWhen": "never",
+      "introducedIn": "2.1.0"
+    },
+    {
+      "name": "derived.environmentalClaimsRecordNotBeyondMinimumCount",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Count of standing environmental claims whose property the record shows as not exceeding the applicable minimum requirement.",
+      "nullWhen": "no claim is shown as not exceeding it and at least one comparable claim cannot be decided",
+      "introducedIn": "2.1.0"
     },
     {
       "name": "derived.eprAnnualReportsLateOrMissingCount",
@@ -781,6 +813,14 @@
       "introducedIn": "1.2.0"
     },
     {
+      "name": "derived.failingFindingCountAllSubjects",
+      "type": "integer",
+      "unit": "count",
+      "definition": "Article 15(8): count of rules on Articles 5 to 12 with a failing finding about the packaging, about it on one of its markets or about a plant and year that made it. 0 means the duty did not arise, not that the packaging conforms.",
+      "nullWhen": "No result of a rule on Articles 5 to 12 exists for any of these subjects.",
+      "introducedIn": "2.1.0"
+    },
+    {
       "name": "derived.fluorineProofProvidedStated",
       "type": "boolean",
       "unit": null,
@@ -1005,6 +1045,22 @@
       "introducedIn": "1.4.0"
     },
     {
+      "name": "derived.innovativeDerogationUsedOrDecided",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 6(10): an innovative-packaging notification or a decision of a competent authority (or the statement that none was received) is recorded.",
+      "nullWhen": "never",
+      "introducedIn": "2.1.0"
+    },
+    {
+      "name": "derived.innovativeDerogationNotRefused",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 6(10): false when a current record says that a competent authority considers the packaging not innovative; true when records exist and none is a refusal.",
+      "nullWhen": "No decision record.",
+      "introducedIn": "2.1.0"
+    },
+    {
       "name": "derived.innovativeNotificationCount",
       "type": "integer",
       "unit": "count",
@@ -1059,6 +1115,14 @@
       "definition": "The statement of the operator on the manufacturer information being clear, legible and not confusable (Article 15(7)): the value of the latest current statement of that kind dated on or before the assessment day (register of packaging statements).",
       "nullWhen": "No such statement is recorded.",
       "introducedIn": "1.3.0"
+    },
+    {
+      "name": "derived.marksInventoryNoneMisleading",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 12(8): false when a present entry of the inventory of marks about sustainability requirements, packaging characteristics or waste management is recorded as likely to mislead; true when entries are present and every such entry is judged not misleading.",
+      "nullWhen": "No present entry, or an entry about those subjects is not judged, and none is recorded as misleading.",
+      "introducedIn": "2.1.0"
     },
     {
       "name": "derived.marksNotMisleadingStated",
@@ -1525,6 +1589,14 @@
       "introducedIn": "1.3.0"
     },
     {
+      "name": "derived.substanceResultsLinkedToTestReports",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 5(6): every current heavy-metal and PFAS result of the packaging names a test report that the latest version of the technical documentation lists (Annex VII point 2(f)).",
+      "nullWhen": "No result is recorded, or a result has no such link.",
+      "introducedIn": "2.1.0"
+    },
+    {
       "name": "derived.substancesAssessmentContentComplete",
       "type": "boolean",
       "unit": null,
@@ -1539,6 +1611,14 @@
       "definition": "Article 5(1): the latest substances-of-concern assessment on or before the day has an accepted, clean, unexpired file of the required type, and an outcome with substances names substances and measures.",
       "nullWhen": "No assessment, or its file is pending review or scan.",
       "introducedIn": "1.2.0"
+    },
+    {
+      "name": "derived.supplierInformationLanguageUnderstood",
+      "type": "boolean",
+      "unit": null,
+      "definition": "Article 16(1): for every supplier of a component, a recorded language of its information is among the languages recorded as understood by the manufacturer. False when the recorded languages of a supplier include none of them.",
+      "nullWhen": "No understood language is recorded, the packaging has no supplier of a component, or a supplier has no recorded language and no other supplier is a mismatch.",
+      "introducedIn": "2.1.0"
     },
     {
       "name": "derived.supplierInformationProvided",

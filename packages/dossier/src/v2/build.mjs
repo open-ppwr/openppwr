@@ -45,6 +45,8 @@ export function dossierPdfLines2(dossier) {
   const kindLabel = (kind) => `${kind} (${text.kind[kind] ?? kind})`;
   const outcomes = Object.entries(scope.outcomes).map(([key, value]) => `${key}=${value}`);
   const standing = (item) => (item.ruleStanding === 'historical' ? ` [${text.historicalTag}]` : '');
+  const infringements = Array.isArray(dossier.recordedInfringements) ? dossier.recordedInfringements : [];
+  const covered = new Set(infringements.map((item) => item.assessmentId));
   const warnings = Array.isArray(dossier.historicalRuleWarnings) ? dossier.historicalRuleWarnings.filter((item) => item && typeof item.message === 'string') : [];
   const lines = [
     text.title,
@@ -63,8 +65,17 @@ export function dossierPdfLines2(dossier) {
     `${text.effects}: ${scope.effects.binding} / ${scope.effects.informational} / ${scope.effects.unspecified}`,
     `${text.gaps}: ${scope.gapCount}`,
     `${text.gapsByStatus}: ${list(Object.entries(scope.gapStatuses).map(([key, value]) => `${key}=${value}`))}`,
+    ...(infringements.length ? [
+      text.infringementList,
+      text.infringementNote,
+      ...infringements.flatMap((item) => [
+        `! ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion} | FAIL | ${text.infringementRecorded} ${item.recordedAt}`,
+        `  ${text.infringementStatement}: ${item.note}`,
+        `  ${text.infringementActions}: ${item.actions}`,
+      ]),
+    ] : []),
     text.resultList,
-    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}`),
+    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
     text.gapList,
     ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${item.status}`),
     dossier.disclaimer ?? FICTION_DISCLAIMER,

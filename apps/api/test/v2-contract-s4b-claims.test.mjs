@@ -7,7 +7,7 @@ import { CREATED, ID_A, ID_B, ID_C, PACKAGING, runCase } from './v2-contract-fix
 const packagingExists = [/SELECT 1 FROM packaging WHERE/u, [{ '?column?': 1 }]];
 const claimRow = {
   id: ID_A, packaging_id: PACKAGING, claim_text: 'Made of 30% recycled material.', characteristic: 'recycled content', scope: 'packaging_unit', part_reference: null,
-  declared_beyond_minimum: true, minimum_requirement_reference: null, criterion_or_method_reference: 'EN 15343', evidence_id: null, supersedes_id: null,
+  declared_beyond_minimum: true, regulated_property: 'recycled_content', minimum_requirement_reference: null, criterion_or_method_reference: 'EN 15343', evidence_id: null, supersedes_id: null,
   recorded_by: ID_C, created_at: CREATED, superseded: false, withdrawal_reason: null, withdrawn_at: null,
 };
 const claims = [/FROM packaging_environmental_claims c\b/u, [claimRow]];

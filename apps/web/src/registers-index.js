@@ -12,6 +12,8 @@
 
 import { EPR_REGISTRATION_INDEX } from './registers-spec-epr-registration.js';
 import { PREPARED_ACTS_INDEX } from './registers-spec-prepared-acts.js';
+import { DECLARED_INDEX } from './registers-spec-declared-records.js';
+import { AWAITING_ACT_INDEX } from './registers-spec-awaiting-acts.js';
 
 export const ROLE_FILTERS = Object.freeze(['all', 'producer', 'importer', 'distributor', 'premises']);
 
@@ -22,6 +24,8 @@ const MAKERS = ['producer', 'importer', 'distributor'];
 export const REGISTER_INDEX = Object.freeze({
   ...EPR_REGISTRATION_INDEX,
   ...PREPARED_ACTS_INDEX,
+  ...DECLARED_INDEX,
+  ...AWAITING_ACT_INDEX,
   'epr-registration-inputs': { roles: ['producer'], provisions: ['Art. 44(2)', 'Art. 44(4)', 'Art. 44(5)', 'Art. 44(7)', 'Art. 44(12)'] },
   'component-facts': { roles: ['producer'], provisions: ['Art. 6(9)', 'Art. 7(3)'] },
   'operators': { roles: ALL, provisions: ['Art. 15', 'Art. 17', 'Art. 18', 'Art. 19', 'Art. 20'] },

@@ -1,6 +1,6 @@
 {
   "name": "@openppwr/web",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "license": "Apache-2.0",
   "author": "Attentus sp. z o.o. (https://attentus.pl)",
@@ -14,7 +14,7 @@
     "typecheck": "node --check server.mjs && vite build --emptyOutDir=false --logLevel error"
   },
   "dependencies": {
-    "@openppwr/security": "2.0.0",
+    "@openppwr/security": "2.1.0",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },

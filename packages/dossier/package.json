@@ -1,6 +1,6 @@
 {
   "name": "@openppwr/dossier",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "license": "Apache-2.0",
   "author": "Attentus sp. z o.o. (https://attentus.pl)",
@@ -15,7 +15,7 @@
     "./working-report-isolated": "./src/working-report-isolated.mjs"
   },
   "dependencies": {
-    "@openppwr/evidence": "2.0.0",
+    "@openppwr/evidence": "2.1.0",
     "dejavu-fonts-ttf": "^2.37.3",
     "pdfkit": "^0.19.1"
   },

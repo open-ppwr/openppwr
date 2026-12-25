@@ -14,12 +14,14 @@ import { exemptionInputs } from './assessment-exemption-inputs.mjs';
 import { COMPUTED_KINDS, NOT_APPLICABLE_REASONS, PACKAGING_KINDS, notApplicableByPackaging, notApplicableReasonFor, packagingMarketCountries, unassignedByPackaging } from './subject-sets.mjs';
 import { loadMarketSubjectContext } from './subject-inputs-market.mjs';
 import { loadSubjectUniverse, packagingMarketInput } from './subject-inputs.mjs';
+import { loadSubjectFindings } from './subject-findings.mjs';
 import { assignedResult, evaluateOperatorSubjects, notApplicableResult, unassignedResult } from './assessment-subject-evaluation.mjs';
 import {
   computeDeclarationAfterChange, computeDocumentationWithExclusions, computeInnovativeNotification, computeDistributorResponses, computeOrderedMeasures, computeStatementInputs,
 } from '../../../packages/packaging-master/src/statements.mjs';
+import { loadDeclaredRecordInputsForRun } from './declared-records-inputs.mjs';
 import {
-  computeEnvironmentalClaims, computeHeavyMetals, computeHeavyMetalsLimitEnforceable, computeHeavyMetalsDerogation, computeHeavyMetalsLimitSatisfied, computeIdentification,
+  computeClaimMinimumComparison, computeEnvironmentalClaims, computeHeavyMetals, computeHeavyMetalsLimitEnforceable, computeHeavyMetalsDerogation, computeHeavyMetalsLimitSatisfied, computeIdentification,
   computeManufacturerDetails, computeMassBalance, computeRecycledShare, computeVolumeRelation, computePfas,
   computeAuthorisedRepresentative, computeAuthorityRequests, computeChangeReassessment, computeCorrectiveMeasures, computeDeemedManufacturer,
   computeDocumentationRetention, computeFailingFindings, computeOperatorVerifications, computeSupplierInformation,
@@ -31,6 +33,7 @@ import {
 // Rules that read the corrective-measure inputs. Their own earlier failures are not a finding the measure is a
 // response to: a rule failing because no measure exists would otherwise "identify" the very finding it asks for.
 const isCorrectiveMeasureInput = (name) => typeof name === 'string' && name.startsWith('derived.correctiveMeasure');
+const onArticles5To12 = (rule) => /^Article (?:[5-9]|1[0-2])(?![0-9])/u.test(rule.legalBasis?.article ?? '');
 
 function serviceError(code, message, status = 400) { return Object.assign(new Error(message), { code, status }); }
 
@@ -688,6 +691,8 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
     const statementsByPackaging = groupBy((await client.query(`SELECT * FROM packaging_statements_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const annexExclusionsByPackaging = groupBy((await client.query(`SELECT * FROM annex_vii_element_exclusions_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
     const innovativeByPackaging = groupBy((await client.query(`SELECT * FROM innovative_packaging_notifications_current ${inScope('packaging_id')} ORDER BY seq`, scopeArgs)).rows);
+    // Migrations 120 to 123: links of substance results to test reports, languages, authority decisions and the inventory of marks.
+    const declaredRecordInputs = await loadDeclaredRecordInputsForRun(client, packages.rows, { at, linesByPackaging, statementsByPackaging });
     // The inputs of the EPR, re-use system and minimisation rules: one read per table for the whole run (the same calculations
     // the registers' own routes use; see `assessment-bulk-inputs.mjs`).
     const eprInputsByPackaging = await loadEprInputsForRun(client, identity.tenantId, scoped ? packagingIds : null, { at });
@@ -745,6 +750,16 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
       [...scopeArgs, at.toISOString()],
     )).rows);
     const correctiveMeasureRuleIds = rules.filter((rule) => (rule.requiredInputs || []).some(isCorrectiveMeasureInput)).map((rule) => rule.id);
+    // Article 15(8), first sentence, names "Articles 5 to 12". Their packaging rules are judged once before the corrective-measure inputs are set, so that the
+    // findings of this run count as well as the recorded ones and the first assessment already gives the final answer. A recomputation dates them as the run
+    // it checks did: it has left that run out of the history above.
+    const findingRules = correctiveMeasureRuleIds.length
+      ? rules.filter((rule) => (rule.subjectKind ?? 'packaging') === 'packaging' && !correctiveMeasureRuleIds.includes(rule.id))
+      : [];
+    const checkedRunAt = new Map(persist ? [] : (await client.query(
+      `SELECT packaging_id, max(evaluated_at) AS evaluated_at FROM assessments WHERE status = 'completed' AND subject_kind = 'packaging' AND evaluated_at <= $${dateIndex}::timestamptz ${scoped ? 'AND packaging_id = ANY($1::text[])' : ''} GROUP BY packaging_id`,
+      [...scopeArgs, at.toISOString()],
+    )).rows.map((row) => [row.packaging_id, row.evaluated_at]));
     const responses = [];
     // The rules by the kind of their subject. The packaging pass below judges the rules about a packaging as it always did; the rules about a
     // packaging on a market are judged once per market of the packaging; the rules about a producer are judged by their own pass after it; a rule of
@@ -755,7 +770,10 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
     const packagingRules = rulesInRun.filter((rule) => kindOfRule(rule) === 'packaging');
     const marketRules = rulesInRun.filter((rule) => kindOfRule(rule) === 'packaging_market');
     // The inputs that exist only for a packaging on one market (format of the packaging, home composting, the re-use incentive of the country): read once for the run.
-    const marketContext = marketRules.length && packages.rows.length
+    // Article 15(8) from rule version 2.0.0: the failing results about a packaging on a market and about a plant in a year count as well.
+    const readsSubjectFindings = rules.some((rule) => (rule.requiredInputs || []).includes('derived.correctiveMeasureRecordedForEveryFinding'));
+    const marketFindingRules = readsSubjectFindings ? rules.filter((rule) => kindOfRule(rule) === 'packaging_market' && onArticles5To12(rule)) : [];
+    const marketContext = (marketRules.length || marketFindingRules.length) && packages.rows.length
       ? await loadMarketSubjectContext(client, identity.tenantId, packages.rows.map((row) => ({ id: row.id, reusable: row.reusable ?? null })), { at })
       : null;
     const operatorRules = rulesInRun.filter((rule) => COMPUTED_KINDS.includes(kindOfRule(rule)));
@@ -763,6 +781,12 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
     const operatorKindsInRun = [...new Set(operatorRules.map(kindOfRule))];
     const universe = operatorKindsInRun.length ? await loadSubjectUniverse(client, identity.tenantId, operatorKindsInRun, { at }) : null;
     const unassignedOfOperator = new Map(); // packaging id -> [{ kind, country, missing }]
+    const subjectFindings = readsSubjectFindings && packages.rows.length
+      ? await loadSubjectFindings(client, identity.tenantId, {
+        rules: rules.filter(onArticles5To12), universe, marketContext, at, persist, packagingIds: scoped ? packagingIds : null,
+        evaluate: ({ rule, input: subjectInput, evidence, subject }) => evaluateRuleForPackaging({ assessmentId: randomUUID(), rule, input: subjectInput, evidence, at, subject }).outcome,
+      })
+      : null;
     if (universe) {
       for (const [packagingId, links] of unassignedByPackaging(operatorKindsInRun.map((kind) => universe.sets[kind]))) unassignedOfOperator.set(packagingId, links);
     }
@@ -908,12 +932,6 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
           .map((row) => ({ declarationId: row.declaration_id, dateOfIssue: row.date_of_issue, signatoryName: row.signatory_name })),
       });
       const retention = computeDocumentationRetention({ documentation });
-      const failingFindings = computeFailingFindings({
-        results: (resultHistoryByPackaging.get(item.id) || []).map((row) => ({ ruleId: row.rule_id, outcome: row.outcome, evaluatedAt: row.evaluated_at, evaluatedAtUs: row.evaluated_at_us, legalArticle: row.legal_article })),
-        excludeRuleIds: correctiveMeasureRuleIds,
-        // Article 15(8): "the applicable requirements laid down in or pursuant to Articles 5 to 12".
-        articles: { from: 5, to: 12 },
-      });
       // The register and the country recorded on the packaging together: a packaging imported after migration 056 has
       // no register row for its main country, and recording a second market must not make the first one disappear. A value that is not a two-letter code leaves the notification input null (see the function).
       const registeredMarkets = (marketsByPackaging.get(item.id) || []).map((row) => row.country_code);
@@ -924,17 +942,17 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
       // which is how every record made before the column existed was written; the other three roles have rules of their own.
       const roleOf = (row) => row.acting_role ?? 'manufacturer';
       const measureRowsOf = (role) => (measuresByPackaging.get(item.id) || []).filter((row) => roleOf(row) === role);
-      const correctiveFor = (role, withFindings) => computeCorrectiveMeasures({
+      const correctiveFor = (role, findings = null) => computeCorrectiveMeasures({
         measures: measureRowsOf(role).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, measureTakenOn: row.measure_taken_on, nonconformityIdentifiedOn: row.nonconformity_identified_on })),
         notifications: (notificationsByPackaging.get(item.id) || []).map((row) => ({
           id: row.id, measureId: row.measure_id, supersedesId: row.supersedes_id, authorityMemberState: row.authority_member_state,
           informedOfNonCompliance: row.informed_of_non_compliance, informedOfMeasures: row.informed_of_measures,
         })),
-        findings: withFindings ? failingFindings : null,
+        findings,
         markets,
         at,
       });
-      const corrective = correctiveFor('manufacturer', true);
+      const corrective = correctiveFor('manufacturer');
       const authorityRequestsFor = (role) => computeAuthorityRequests({
         requests: (requestsByPackaging.get(item.id) || []).filter((row) => roleOf(row) === role).map((row) => ({
           id: row.id, supersedesId: row.supersedes_id, receivedOn: row.received_on, responseDueOn: row.response_due_on, responsePeriodDays: row.response_period_days,
@@ -1076,7 +1094,7 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
       }));
       const ordered58 = computeOrderedMeasures({ measures: orderedMeasureRows, basis: 'article_58_non_compliance', at });
       const ordered60 = computeOrderedMeasures({ measures: orderedMeasureRows, basis: 'article_60_risk_although_compliant', at });
-      const roleMeasures = { importer: correctiveFor('importer', false), distributor: correctiveFor('distributor', false) };
+      const roleMeasures = { importer: correctiveFor('importer'), distributor: correctiveFor('distributor') };
       const distributorRequests = computeDistributorResponses({
         requests: (requestsByPackaging.get(item.id) || []).filter((row) => roleOf(row) === 'distributor').map((row) => ({ id: row.id, supersedesId: row.supersedes_id })),
         responses: (requestResponsesByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, requestId: row.request_id, completeness: row.completeness })),
@@ -1087,6 +1105,7 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
           facts: (statementsByPackaging.get(item.id) || []).map((row) => ({ id: row.id, supersedesId: row.supersedes_id, statementKind: row.statement_kind, statementValue: row.statement_value, statedOn: row.stated_on })),
           at,
         }),
+        ...declaredRecordInputs.get(item.id),
         ...exemptionInputs(exemptionFactsByPackaging.get(item.id) || [], at),
         'derived.technicalDocumentationCompleteWithExclusions': annexExclusions.complete,
         'derived.technicalDocumentationExcludedElementCount': annexExclusions.excluded.length,
@@ -1135,14 +1154,14 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.documentationRetentionObserved': retention.observed,
         'derived.technicalDocumentationComplete': technicalDocumentation.complete,
         'derived.euDeclarationSigned': technicalDocumentation.signed,
-        'derived.correctiveMeasureRecordedForFinding': corrective.recorded,
+        'derived.correctiveMeasureRecordedForFinding': null,
         'derived.correctiveMeasureAuthoritiesInformed': corrective.informed,
         'derived.correctiveMeasureCount': corrective.count,
         // The count of findings, not of measures. A rule about corrective measures only arises where something is
         // failing, so this is what its applicability condition reads: 0 means the duty did not arise (a real
         // answer), null means there is no assessment history to judge it by (not an answer). Without it a
         // packaging with nothing failing reports UNKNOWN, which reads as a gap where there is none.
-        'derived.failingFindingCount': Array.isArray(failingFindings) ? failingFindings.length : null,
+        'derived.failingFindingCount': null,
         'derived.authorityRequestCount': authorityRequests.count,
         'derived.authorityRequestsAnsweredInTime': authorityRequests.inTime,
         'derived.authorityResponsesComplete': authorityRequests.complete,
@@ -1216,6 +1235,25 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         'derived.identificationElementDeclared': identification.declared,
         'derived.manufacturerDetailsComplete': manufacturer.complete,
       });
+      // Article 14(a): the property each standing claim is about, compared with the minimum from what was just assembled.
+      const claimMinimums = computeClaimMinimumComparison({
+        claims: claimsByPackaging.get(item.id) || [],
+        at,
+        record: {
+          heavyMetals: { sumMgPerKg: metals.sumMgPerKg, limitSatisfied: input['derived.heavyMetalsLimitSatisfied'] },
+          pfas: { foodContact, singleMaxPpb: pfas.singleMaxPpb, targetedSumPpb: pfas.targetedSumPpb, totalPpm: pfas.totalPpm },
+          recycledContent: {
+            category: recycledCategory.category,
+            reached71: input['derived.recycledContentActDateReached71'], average71: input['derived.recycledContentPlantYearAverageLowest'],
+            reached72: input['derived.recycledContentActDateReached72'], average72: input['derived.recycledContentPlantYearAverageLowest72'],
+          },
+          compostability: { formatApplies: input['derived.art91FormatApplies'], homeRequiredMarketCount: input['derived.homeCompostingRequiredMarketCount'] },
+        },
+      });
+      Object.assign(input, {
+        'derived.environmentalClaimsComparableCount': claimMinimums.comparableCount,
+        'derived.environmentalClaimsRecordNotBeyondMinimumCount': claimMinimums.notBeyondCount,
+      });
       // One result is handed on (to `onResult` or to the response) the same way whether it was written or only computed. A run
       // that writes collects the results of the packaging and writes them together once every rule has been evaluated.
       const pending = [];
@@ -1255,6 +1293,35 @@ async function evaluateTenant(client, identity, { packagingIds = null, at = new 
         expiresAt: row.expires_at?.toISOString() || null,
         expired: Boolean(row.expires_at && row.expires_at <= at),
       }));
+      // The findings of Article 15(8): the recorded results and what the rules of Articles 5 to 12 say now, whether or not this run writes them.
+      const judgedAt = checkedRunAt.get(item.id) ?? at;
+      const packagingResults = [
+          ...(resultHistoryByPackaging.get(item.id) || []).map((row) => ({ ruleId: row.rule_id, outcome: row.outcome, evaluatedAt: row.evaluated_at, evaluatedAtUs: row.evaluated_at_us, legalArticle: row.legal_article })),
+          ...findingRules.map((rule) => ({
+            ruleId: rule.id,
+            outcome: evaluateRuleForPackaging({ assessmentId: randomUUID(), rule, input, evidence: evidenceFor(rule), at }).outcome,
+            evaluatedAt: judgedAt,
+            evaluatedAtUs: String(BigInt(judgedAt.getTime()) * 1000n),
+            legalArticle: rule.legalBasis?.article ?? null,
+          })),
+      ];
+      const failingFindings = computeFailingFindings({
+        results: packagingResults,
+        excludeRuleIds: correctiveMeasureRuleIds,
+        // Article 15(8): "the applicable requirements laid down in or pursuant to Articles 5 to 12".
+        articles: { from: 5, to: 12 },
+      });
+      input['derived.failingFindingCount'] = Array.isArray(failingFindings) ? failingFindings.length : null;
+      input['derived.correctiveMeasureRecordedForFinding'] = correctiveFor('manufacturer', failingFindings).recorded;
+      // The same duty over every subject the packaging belongs to: its markets and the plants that made it. Computed from what the
+      // rules say now, so that the result does not depend on which of those results this run, or an earlier one, has written.
+      const everyFinding = subjectFindings ? computeFailingFindings({
+        results: [...packagingResults, ...subjectFindings.resultsFor({ packagingId: item.id, input, judgedAt, evidence: evidenceFor })],
+        excludeRuleIds: correctiveMeasureRuleIds,
+        articles: { from: 5, to: 12 },
+      }) : null;
+      input['derived.failingFindingCountAllSubjects'] = Array.isArray(everyFinding) ? new Set(everyFinding.map((finding) => finding.ruleId)).size : null;
+      input['derived.correctiveMeasureRecordedForEveryFinding'] = correctiveFor('manufacturer', everyFinding).recorded;
       // Which rules this packaging is evaluated against. A pair filter may leave rules out (an incremental run); `ruleIds` narrows
       // the set the run is about. Neither changes what the inputs above were assembled from.
       const inScope = packagingRules;

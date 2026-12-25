@@ -30,7 +30,8 @@ assert.doesNotMatch(compose,/image:\s+[^\n]*:latest/);
 // through a stubbed `compose()` function correctly.
 const windowsShell=process.platform!=='win32'
   ? null
-  : spawnSync('wsl.exe',['-e','sh','-c','exit 0'],{encoding:'utf8'}).status===0
+  // WSL only when it can read this checkout (docker-desktop has no /mnt/c).
+  : spawnSync('wsl.exe',['-e','test','-r',`/mnt/${installer[0].toLowerCase()}/${installer.slice(3).replaceAll('\\','/')}`],{encoding:'utf8'}).status===0
     ? {kind:'wsl',executable:'wsl.exe'}
     : {kind:'git',executable:join(process.env.ProgramFiles??'C:\\Program Files','Git','usr','bin','sh.exe')};
 
@@ -363,7 +364,9 @@ try{
     `OPENPPWR_WORKER_TOKEN=${'c'.repeat(64)}`,
     '',
   ].join('\n'));
-  const lib=[`OPENPPWR_INSTALL_ROOT=${shellPath(backupKeyRoot)}`,'OPENPPWR_INSTALLER_LIB=1',`. ${shellPath(installer)}`,'need_root(){ :; }'].join('; ');
+  // Git for Windows rewrites an argument that starts with a slash into a Windows path, so openssl would receive the certificate subject
+  // `/CN=...` as a file name. That one prefix is excluded from the rewriting; on Linux the variable means nothing.
+  const lib=[`OPENPPWR_INSTALL_ROOT=${shellPath(backupKeyRoot)}`,'OPENPPWR_INSTALLER_LIB=1','export MSYS2_ARG_CONV_EXCL=/CN=',`. ${shellPath(installer)}`,'need_root(){ :; }'].join('; ');
   const privateKey=join(keyStore,'openppwr-backup-key.pem');
 
   // A private key under the deployment root would be copied off the host by the same process that copies
@@ -430,7 +433,9 @@ try{
   assert.equal(sh(['-c',`cd ${shellPath(backupSet)} && sha256sum ENCRYPTION openppwr.pgdump.gz.enc evidence.tar.gz.enc openppwr.env.enc > SHA256SUMS`]).status,0);
 
   const recorder=shellPath(join(backupKeyRoot,'restore-attempt.log'));
-  const restoreLib=[lib,'need(){ :; }',`compose(){ printf '%s\\n' "$*" >> ${recorder}; }`,`docker(){ printf 'docker %s\\n' "$*" >> ${recorder}; }`,'OPENPPWR_CONFIRM_RESTORE=yes'].join('; ');
+  // Git for Windows mounts NTFS without ACLs, so `install -d -m` creates the directory and then exits 1 on the mode. The installer runs on Debian.
+  const gitInstall=windowsShell?.kind==='git'?['install(){ for last; do :; done; mkdir -p "$last"; }']:[];
+  const restoreLib=[lib,...gitInstall,'need(){ :; }',`compose(){ printf '%s\\n' "$*" >> ${recorder}; }`,`docker(){ printf 'docker %s\\n' "$*" >> ${recorder}; }`,'OPENPPWR_CONFIRM_RESTORE=yes'].join('; ');
   const noKey=sh(['-c',[restoreLib,`restore ${shellPath(backupSet)}`].join('; ')]);
   assert.equal(noKey.status,104,`restore without a key did not refuse cleanly: ${noKey.stdout}${noKey.stderr}`);
   assert.match(noKey.stderr,/Nothing has been changed/);

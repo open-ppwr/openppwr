@@ -127,7 +127,7 @@ export function AssessmentRunPanel({ locale, api, lock, busy, onFinished }) {
   </div>;
 }
 
-export function FreezeRunPanel({ locale, api, lock, busy, ready, canRead, onDownloadWorkingReport, onFrozen }) {
+export function FreezeRunPanel({ locale, api, lock, busy, ready, canRead, onDownloadWorkingReport, onFrozen, canRecord = false }) {
   const t = useCallback((key) => translate(locale, key), [locale]);
   const [run, setRun] = useState(null);
   const [message, setMessage] = useState(null);
@@ -164,7 +164,7 @@ export function FreezeRunPanel({ locale, api, lock, busy, ready, canRead, onDown
     </div>
     {refusal && <div data-testid="freeze-refused">
       <p className="table-empty" role="alert">{t('freezeRefused')}</p>
-      {readinessOf({ error: refusal }) && <ReadinessNotice locale={locale} readiness={readinessOf({ error: refusal })} ready={ready} canRead={canRead} busy={busy} onDownloadWorkingReport={onDownloadWorkingReport} />}
+      {readinessOf({ error: refusal }) && <ReadinessNotice locale={locale} api={api} canRecord={canRecord} readiness={readinessOf({ error: refusal })} ready={ready} canRead={canRead} busy={busy} onDownloadWorkingReport={onDownloadWorkingReport} />}
     </div>}
     {message && <p className="table-empty" role="alert" data-testid="freeze-error">{message.text}</p>}
   </div>;

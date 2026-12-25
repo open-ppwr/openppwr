@@ -13,6 +13,7 @@
 import { BULK_MESSAGES } from './bulk-messages.mjs';
 import { SURVEY_MESSAGES } from './survey-messages.mjs';
 import { V2_MESSAGES } from './v2-messages.mjs';
+import { RECORDED_INFRINGEMENT_MESSAGES } from './recorded-infringements.mjs';
 import { ASSESSMENT_RUN_MESSAGES } from './assessment-run-service.mjs';
 import { EPR_MESSAGES, EPR_REGISTER_PREFIXES } from './epr-messages.mjs';
 import { EPR_REGISTRATION_MESSAGES, EPR_REGISTRATION_REGISTER_PREFIXES } from './epr-registration-messages.mjs';
@@ -328,7 +329,7 @@ export const REGISTER_PREFIXES=Object.freeze(['DEEMED_MANUFACTURER_FACT','MICRO_
   // Registers of migrations 064-079 (`reuse-systems-service.mjs`, `minimisation-service.mjs`, `site-duties-service.mjs`,
   // `reuse-targets-service.mjs`, `derogation-facts-service.mjs`). The generic texts are added below for every prefix.
   'REUSE_SYSTEM_FACT','REUSE_SYSTEM_MARKET','REUSE_SYSTEM_REQUIREMENT','REUSE_SYSTEM_CONFIRMATION','MINIMISATION_ASSESSMENT','MINIMISATION_CRITERION','DISTRIBUTION_SITE','SITE_DUTY_STATEMENT','TRANSPORT_CLASSIFICATION',
-  'PACKAGING_STATEMENT','ANNEX_VII_EXCLUSION','INNOVATIVE_NOTIFICATION','DIRECTIVE_2019_904_CLASSIFICATION','EPR_CHANGE_NOTIFICATION',
+  'SUBSTANCE_REPORT_LINK','LANGUAGE_RECORD','INNOVATIVE_DECISION','PACKAGING_MARK','RECYCLING_DESIGN','RECYCLING_PROCESS','BEVERAGE_SALES_PART','DISTRIBUTOR_POOL','DISTRIBUTOR_POOL_MEMBER','REUSE_REPORT','PRODUCER_DRAFT_PARTICULARS','DRAFT_REPORT_CATEGORY','PACKAGING_STATEMENT','ANNEX_VII_EXCLUSION','INNOVATIVE_NOTIFICATION','DIRECTIVE_2019_904_CLASSIFICATION','EPR_CHANGE_NOTIFICATION',
   // Registers of migrations 082-085 (`obligation-records-service.mjs`).
   'OWN_NAME_ARRANGEMENT','IMPORTER_RETENTION','RECIPIENT_COMPLETENESS','EPR_AUTHORISATION','EPR_AUTHORISATION_CHANGE',
   ...EPR_REGISTER_PREFIXES,
@@ -341,6 +342,7 @@ const REGISTER_GENERIC={
 };
 for(const prefix of REGISTER_PREFIXES)for(const locale of Object.keys(REGISTER_GENERIC))for(const [suffix,text] of Object.entries(REGISTER_GENERIC[locale]))messages[locale][`${prefix}_${suffix}`]=text;
 Object.assign(messages.en,{
+  SUBSTANCE_REPORT_LINK_REPORT_NOT_IN_DOCUMENTATION:'Field "{field}" names no test report of the latest version of the technical documentation of this packaging.',
   DEEMED_MANUFACTURER_FACT_ROLE_NOT_HELD:'Field "{field}" names an operator that does not hold the role stated in the request. The operator is first given that role.',
   REUSE_DECLARATION_NOTHING_STATED:'A declaration states a reuse system, a number of rotations or both; this one states neither.',
   EPR_REFERENCE_NOTHING_STATED:'A row states a registration reference, an identification by data carrier or both; this one states neither.',
@@ -356,6 +358,7 @@ Object.assign(messages.en,{
   CUSTODY_REUSABILITY_CONFLICT:'Field "{field}" contradicts the reusability stated on the packaging. Either the packaging statement or the transfer is corrected.',
 });
 Object.assign(messages.pl,{
+  SUBSTANCE_REPORT_LINK_REPORT_NOT_IN_DOCUMENTATION:'Pole „{field}” nie wskazuje żadnego sprawozdania z badań z najnowszej wersji dokumentacji technicznej tego opakowania.',
   DEEMED_MANUFACTURER_FACT_ROLE_NOT_HELD:'Pole „{field}” wskazuje podmiot, który nie ma roli podanej w żądaniu. Najpierw nadaje się mu tę rolę.',
   REUSE_DECLARATION_NOTHING_STATED:'Deklaracja podaje system ponownego użycia, liczbę rotacji albo jedno i drugie; ta nie podaje żadnego z nich.',
   EPR_REFERENCE_NOTHING_STATED:'Wiersz podaje numer rejestracyjny, oznaczenie nośnikiem danych albo jedno i drugie; ten nie podaje żadnego z nich.',
@@ -371,6 +374,7 @@ Object.assign(messages.pl,{
   CUSTODY_REUSABILITY_CONFLICT:'Pole „{field}” przeczy wielokrotnemu użyciu podanemu na opakowaniu. Poprawia się albo oświadczenie na opakowaniu, albo przekazanie.',
 });
 Object.assign(messages.de,{
+  SUBSTANCE_REPORT_LINK_REPORT_NOT_IN_DOCUMENTATION:'Das Feld „{field}“ nennt keinen Prüfbericht der neuesten Fassung der technischen Dokumentation dieser Verpackung.',
   DEEMED_MANUFACTURER_FACT_ROLE_NOT_HELD:'Das Feld „{field}” nennt einen Akteur, der die in der Anfrage genannte Rolle nicht hat. Dem Akteur wird zuerst diese Rolle zugewiesen.',
   REUSE_DECLARATION_NOTHING_STATED:'Eine Erklärung nennt ein Mehrwegsystem, eine Anzahl Umläufe oder beides; diese nennt keines von beiden.',
   EPR_REFERENCE_NOTHING_STATED:'Eine Zeile nennt eine Registrierungsnummer, eine Kennzeichnung per Datenträger oder beides; diese nennt keines von beiden.',
@@ -451,7 +455,7 @@ const WAVE13_EXTRA={
   }
 };
 for(const locale of Object.keys(messages)){
-  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],EPR_REGISTRATION_MESSAGES[locale],PREPARED_ACTS_ERROR_MESSAGES[locale],BULK_MESSAGES[locale],SURVEY_MESSAGES[locale],ASSESSMENT_RUN_MESSAGES[locale],V2_MESSAGES[locale]);
+  Object.assign(messages[locale],WAVE13_EXTRA[locale],EPR_MESSAGES[locale],EPR_REGISTRATION_MESSAGES[locale],PREPARED_ACTS_ERROR_MESSAGES[locale],BULK_MESSAGES[locale],SURVEY_MESSAGES[locale],ASSESSMENT_RUN_MESSAGES[locale],RECORDED_INFRINGEMENT_MESSAGES[locale],V2_MESSAGES[locale]);
   for(const code of masterDataMessageCodes()){messages[locale][code]=masterDataMessage(locale,code);}
 }
 // For these codes the English message raised by the service carries detail the template cannot (the reason,

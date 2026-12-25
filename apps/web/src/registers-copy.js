@@ -10,10 +10,14 @@
 
 import { EPR_REGISTRATION_COPY } from './registers-spec-epr-registration.js';
 import { PREPARED_ACTS_COPY } from './registers-spec-prepared-acts.js';
+import { DECLARED_COPY } from './registers-spec-declared-records.js';
+import { AWAITING_ACT_COPY } from './registers-spec-awaiting-acts.js';
 
 const ROWS = {
   ...EPR_REGISTRATION_COPY,
   ...PREPARED_ACTS_COPY,
+  ...DECLARED_COPY,
+  ...AWAITING_ACT_COPY,
   rg_epr_registration_inputs: ['Inputs of the registration rules', 'Dane wejściowe reguł rejestracji', 'Eingaben der Registrierungsregeln'],
   rgHelp_epr_registration_inputs: [
     'What the registration rules of Article 44 read from the records of this packaging, with the reason for each figure that is not established. "Not established" means the records do not settle the figure.',
@@ -316,6 +320,7 @@ const ROWS = {
   rf_claimText: ['Wording of the claim', 'Treść oświadczenia', 'Wortlaut der Aussage'],
   rf_characteristic: ['Characteristic claimed', 'Deklarowana cecha', 'Behauptete Eigenschaft'],
   rf_partReference: ['Part of the packaging unit', 'Część jednostki opakowania', 'Teil der Verpackungseinheit'],
+  rf_regulatedProperty: ['Regulated property the claim is about', 'Regulowana właściwość, której dotyczy oświadczenie', 'Geregelte Eigenschaft, auf die sich die Aussage bezieht'],
   rf_declaredBeyondMinimum: ['Declared beyond the minimum', 'Deklarowane ponad minimum', 'Über das Minimum hinaus erklärt'],
   rf_minimumRequirementReference: ['Reference of the minimum requirement', 'Odniesienie do wymogu minimalnego', 'Verweis auf die Mindestanforderung'],
   rf_criterionOrMethodReference: ['Reference of the criterion or method', 'Odniesienie do kryterium lub metody', 'Verweis auf Kriterium oder Methode'],
@@ -472,6 +477,16 @@ const ROWS = {
   rv_recorded: ['Entered by a person', 'Wpisane przez osobę', 'Von einer Person erfasst'],
   rv_backfilled_from_packaging_country: ['Copied from the packaging country', 'Skopiowane z kraju opakowania', 'Aus dem Land der Verpackung übernommen'],
   rv_single_use: ['Single use', 'Jednorazowe', 'Einweg'],
+  rv_heavy_metals: ['Heavy metals (Article 5(4))', 'Metale ciężkie (art. 5 ust. 4)', 'Schwermetalle (Artikel 5 Absatz 4)'],
+  rv_pfas: ['PFAS (Article 5(5))', 'PFAS (art. 5 ust. 5)', 'PFAS (Artikel 5 Absatz 5)'],
+  rv_recycled_content: ['Recycled content (Article 7)', 'Zawartość recyklatu (art. 7)', 'Rezyklatanteil (Artikel 7)'],
+  rv_industrial_compostability: ['Industrial compostability (Article 9)', 'Kompostowalność przemysłowa (art. 9)', 'Industrielle Kompostierbarkeit (Artikel 9)'],
+  rv_home_compostability: ['Home compostability (Article 9)', 'Kompostowalność w kompostowniku przydomowym (art. 9)', 'Heimkompostierbarkeit (Artikel 9)'],
+  rv_recyclability: ['Recyclability (Article 6)', 'Nadawanie się do recyklingu (art. 6)', 'Recyclingfähigkeit (Artikel 6)'],
+  rv_reusability: ['Re-usability (Article 11)', 'Nadawanie się do ponownego użycia (art. 11)', 'Wiederverwendbarkeit (Artikel 11)'],
+  rv_minimisation: ['Minimisation (Article 10)', 'Minimalizacja (art. 10)', 'Minimierung (Artikel 10)'],
+  rv_empty_space: ['Empty space (Article 24)', 'Pusta przestrzeń (art. 24)', 'Leerraum (Artikel 24)'],
+  rv_substances_of_concern: ['Substances of concern (Article 5(1))', 'Substancje potencjalnie niebezpieczne (art. 5 ust. 1)', 'Besorgniserregende Stoffe (Artikel 5 Absatz 1)'],
   rv_reusable: ['Reusable', 'Wielokrotnego użytku', 'Wiederverwendbar'],
   rv_conceptual_design: ['Conceptual design', 'Projekt koncepcyjny', 'Konstruktionsentwurf'],
   rv_manufacturing_drawing: ['Manufacturing drawing', 'Rysunek produkcyjny', 'Fertigungszeichnung'],
@@ -1048,6 +1063,8 @@ const ROWS = {
   regSearchSystem: ['Find a re-use system by name', 'Znajdź system ponownego użycia po nazwie', 'Wiederverwendungssystem nach Name finden'],
   regSearchCount: ['{shown} of {total} shown', 'Pokazano {shown} z {total}', '{shown} von {total} angezeigt'],
   regReuseSystem: ['Re-use system', 'System ponownego użycia', 'Wiederverwendungssystem'],
+  regComponent: ['Component', 'Komponent', 'Komponente'],
+  regNoComponent: ['The packaging has no component in an approved bill of materials.', 'To opakowanie nie ma komponentu w zatwierdzonym zestawieniu materiałowym.', 'Diese Verpackung hat keine Komponente in einer freigegebenen Stückliste.'],
   regNoReuseSystem: ['No re-use system is recorded. Enter one in the register of re-use systems first.', 'Nie zapisano żadnego systemu ponownego użycia. Najpierw wpisz go w rejestrze systemów ponownego użycia.', 'Es ist kein Wiederverwendungssystem erfasst. Zuerst eines im Register der Wiederverwendungssysteme eintragen.'],
 
   // ---- Fields of the views ---------------------------------------------------------------------------------------------

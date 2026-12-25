@@ -211,6 +211,7 @@ export const DOCS_PL_MORE = {
       p('GET /v2/assessment-runs/{id} podaje status (queued, running, succeeded, failed lub cancelled), totalPairs, donePairs i outcomeCounts. GET /v2/assessment-runs/{id}/results wymienia oceny zapisane przez przebieg, stronami. POST /v2/assessment-runs/{id}/cancel anuluje przebieg w kolejce od razu, a trwający po bieżącej porcji; to, co zapisano, zostaje. Przebieg, którego proces stanął, jest przejmowany ponownie po pięciu minutach i nie powtarza porcji już wykonanych.'),
       h('Zamrożenie przeglądu'),
       p('POST /v2/review-freeze-runs (opcjonalnie z locale en, pl lub de) kolejkuje zamrożenie, a GET /v2/review-freeze-runs/{id} je pokazuje. Zamrożenie zakończone powodzeniem niesie snapshotId; odrzucone niesie kod i raport gotowości, który nazywa braki. Zamrożenie w kolejce można anulować przez POST /v2/review-freeze-runs/{id}/cancel. Przegląd można zamrozić tylko na wynikach policzonych z obecnych danych i tylko wtedy, gdy żadna reguła w mocy nie ma wyniku UNKNOWN.'),
+      p('Wyniku FAIL za recyklat zakładu w zakończonym roku (art. 7) nie da się naprawić. POST /v2/recorded-infringements (uprawnienie zarządzania lukami; operatorId, plantCode, year, ruleId, note, actions) zapisuje go jako stwierdzone naruszenie: wynik pozostaje FAIL, on i jego luka nie wstrzymują już przeglądu, a dossier pokazuje zapis jawnie. Zapisać można tylko FAIL zakończonego roku, w którym niczego nie brakuje; zapis przestaje działać, gdy zmienią się liczby lub wersja reguły. GET /v2/recorded-infringements wymienia zapisy.'),
       h('Gdy nic się nie dzieje'),
       ul([
         'Przebieg, który zostaje w kolejce, oznacza, że assessor nie działa albo nie ma hasła do bazy: sprawdź OPENPPWR_ASSESSOR_DATABASE_PASSWORD i openppwr-installer status. Przebieg, który zostaje w stanie verifying, oznacza, że verifier nie działa albo nie ma hasła do bazy: sprawdź OPENPPWR_VERIFIER_DATABASE_PASSWORD i openppwr-installer status.',
@@ -541,9 +542,20 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.1.0'),
+      p('Wersję 2.1.0 opublikowano 2026-12-25. Czyta z zapisów więcej obowiązków. Zapisuje dane dla obowiązków czekających na akt Komisji i niczego z nich nie ocenia; pola z opublikowanego projektu aktu z art. 44 ust. 14 mogą się zmienić. Żaden prawnik nie sprawdził reguł, a każda reguła pozostaje wersją roboczą. Schemat: migracja 129 (120 do 129 są nowe). Kontrakt /v2 ma wersję 2.1.0 i tylko dodaje do 2.0.0. Poprzednie wydanie publiczne: 2.0.0.'),
+      h('Nowe w 2.1.0'),
+      ul([
+        'Rejestry: sprawozdanie z badań stojące za wynikiem substancji (art. 5 ust. 6), języki (art. 16 ust. 1 i art. 39 ust. 2), decyzja organu o opakowaniu innowacyjnym (art. 6 ust. 10) oraz oznaczenia na opakowaniu (art. 12 ust. 8).',
+        'Oświadczenie środowiskowe wskazuje właściwość regulowaną, której dotyczy, i jest porównywane z minimum z rozporządzenia tam, gdzie tekst je podaje (art. 14 lit. a). Informacja zapisana jako nieudostępniona daje FAIL dla art. 55 ust. 2.',
+        'Niedobór recyklatu zakładu w zakończonym roku można zapisać jako stwierdzone naruszenie; wynik pozostaje FAIL.',
+        'Art. 15 ust. 8: negatywny wynik dotyczący rynku albo zakładu i roku wymaga działania naprawczego tak samo jak wynik dotyczący opakowania.',
+        'Instalator: wewnętrzne CA trafia do każdej usługi, port TLS jest pytany po HTTPS, a upgrade odmawia usunięcia ustawień TLS wpisanych do docker-compose.yml.',
+      ]),
+      p('Aktualizacja z 2.0.0: uruchom openppwr-installer upgrade z drzewa 2.1.0, potem załaduj pakiet K1 w formacie 2 i uruchom ocenę. Wcześniej zapisane oświadczenia nie wskazują właściwości i dają UNKNOWN do czasu korekty. Ani tej ścieżki, ani ekranów tego wydania nie przećwiczono na instalacji.'),
       h('2.0.0'),
       p('Wersja 2.0.0 jest wydaniem głównym: API przechodzi z /v1 na /v2 w jednym kroku, a wynik mówi teraz, czego dotyczy. To podstawa do dalszej pracy, nie gwarancja zgodności. Żaden prawnik nie sprawdził reguł, nikt poza Attentus nie ocenił bezpieczeństwa produktu i żadna osoba nie sprawdziła polskich i niemieckich tekstów. Każda reguła pozostaje wersją roboczą.'),
-      p('Poprzednie wydanie publiczne: 1.4.0. Schemat: migracja ' + RELEASE.highestMigration + ' (098 do ' + RELEASE.highestMigration + ' są nowe). Licencja Apache-2.0. Wdrożenie własne, Debian 13 x86_64; obraz jest tylko linux/amd64. Aktualizacja startuje wyłącznie z 1.4.0, w jednym kroku. Nie było 1.5 ani 1.6. Od 2.0.0 poprawki, także bezpieczeństwa, dostaje tylko 2.x; 1.x nie dostaje żadnych.'),
+      p('Poprzednie wydanie publiczne: 1.4.0. Schemat: migracja ' + '119' + ' (098 do ' + '119' + ' są nowe). Licencja Apache-2.0. Wdrożenie własne, Debian 13 x86_64; obraz jest tylko linux/amd64. Aktualizacja startuje wyłącznie z 1.4.0, w jednym kroku. Nie było 1.5 ani 1.6. Od 2.0.0 poprawki, także bezpieczeństwa, dostaje tylko 2.x; 1.x nie dostaje żadnych.'),
       h('Nowe w 2.0.0'),
       ul([
         'Wynik dotyczy podmiotu. Wynik i luka niosą podmiot jednego z sześciu rodzajów: packaging, packaging_market, operator, operator_market, operator_market_year i plant_year. Obowiązek producenta w jednym państwie członkowskim jest oceniany raz, a nie raz na opakowanie, a reguły zakładowe z art. 7 są oceniane według zakładu i roku. Klient musi przyjąć rodzaj, którego nie zna: lista może rosnąć w ramach wersji głównej.',
@@ -583,7 +595,7 @@ Object.assign(DOCS_PL_MORE, {
         'Trzy nowe hasła bazy są generowane i dopisywane do pliku środowiska: jedno dla kont personelu, jedno dla usługi assessor i jedno dla usługi verifier.',
         'Po aktualizacji: załaduj pakiet reguł K1 w formacie 2, załóż imienne konta, uruchom ocenę.',
         'Cofnięcie to openppwr-installer rollback, który odtwarza kopię zrobioną przez aktualizację. Migracji w dół nie ma.',
-        'Weryfikacja: GET /v2/version podaje nową wersję i poziom migracji ' + RELEASE.highestMigration + '; GET /v2/audit/verify przechodzi.',
+        'Weryfikacja: GET /v2/version podaje nową wersję i poziom migracji ' + '119' + '; GET /v2/audit/verify przechodzi.',
       ]),
       p('Pakiet K1 w formacie 1 z poprzedniego wydania ma wersję 2026.12.14. Znane ograniczenia tego wydania są na stronie Znane ograniczenia.'),
       h('1.4.0'),

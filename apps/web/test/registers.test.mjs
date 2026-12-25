@@ -39,6 +39,9 @@ const serviceSources = [
   // Migrations 090-096: the registration records of Article 44, compostability, plants, re-use counts and their closed value sets.
   'apps/api/src/epr-registration-registers.mjs', 'packages/packaging-master/src/epr-registration.mjs', 'apps/api/src/compostability-service.mjs',
   'apps/api/src/recycled-content-plants-service.mjs', 'apps/api/src/reuse-counts-service.mjs', 'packages/packaging-master/src/reuse-counts.mjs',
+  'apps/api/src/declared-records-service.mjs', 'packages/packaging-master/src/declared-records.mjs',
+  'apps/api/src/awaiting-act-records-service.mjs', 'packages/packaging-master/src/awaiting-act-records.mjs',
+  'packages/packaging-master/src/claim-minimums.mjs',
 ].map(read);
 const allApiSource = [appSource, ...serviceSources].join('\n');
 
@@ -51,6 +54,8 @@ const { SITE_REGISTERS } = await import(new URL('apps/api/src/site-duties-servic
 const { TRANSPORT_REGISTERS } = await import(new URL('apps/api/src/reuse-targets-service.mjs', root));
 const OBLIGATIONS = await import(new URL('apps/api/src/obligation-records-service.mjs', root));
 const DEROGATION = await import(new URL('apps/api/src/derogation-facts-service.mjs', root));
+const AWAITING = await import(new URL('apps/api/src/awaiting-act-records-service.mjs', root));
+const DECLARED = await import(new URL('apps/api/src/declared-records-service.mjs', root));
 const REGISTRATION = await import(new URL('apps/api/src/epr-registration-registers.mjs', root));
 const COMPOST = await import(new URL('apps/api/src/compostability-service.mjs', root));
 const PLANTS = await import(new URL('apps/api/src/recycled-content-plants-service.mjs', root));
@@ -208,6 +213,20 @@ const ACCEPTED = {
   'annex-vii-exclusions': { top: () => fieldsOf(DEROGATION.annexViiElementExclusions) },
   'innovative-notification': { top: () => fieldsOf(DEROGATION.innovativePackagingNotifications) },
   'directive-2019-904': { top: () => fieldsOf(DEROGATION.directive2019904PartBClassifications) },
+  'substance-report-links': { top: () => fieldsOf(DECLARED.substanceResultReportLinks) },
+  'language-records': { top: () => fieldsOf(DECLARED.packagingLanguageRecords) },
+  'component-kinds': { top: () => fieldsOf(PLANTS.componentKinds) },
+  'recycled-origins': { top: () => fieldsOf(PLANTS.recycledOrigins) },
+  'recycling-design': { top: () => fieldsOf(AWAITING.recyclingDesignStatements) },
+  'recycling-process': { top: () => fieldsOf(AWAITING.recyclingProcessStatements) },
+  'beverage-sales-parts': { top: () => fieldsOf(AWAITING.beverageSalesParts) },
+  'distributor-pools': { top: () => fieldsOf(AWAITING.distributorPools) },
+  'distributor-pool-members': { top: () => fieldsOf(AWAITING.distributorPoolMembers) },
+  'reuse-reports': { top: () => fieldsOf(AWAITING.reuseReportSubmissions) },
+  'producer-draft-particulars': { top: () => fieldsOf(AWAITING.producerDraftParticulars) },
+  'draft-report-categories': { top: () => fieldsOf(AWAITING.draftReportCategories) },
+  'packaging-marks': { top: () => fieldsOf(DECLARED.packagingMarks) },
+  'innovative-decisions': { top: () => fieldsOf(DECLARED.innovativePackagingDecisions) },
 };
 
 const topLevel = (fields) => fields.map((field) => field.name);
@@ -540,6 +559,20 @@ test('the values a form offers equal the values the API accepts, for every regis
     'heavy-metal-derogation-facts': DEROGATION.heavyMetalDerogationFacts, 'exemption-facts': DEROGATION.exemptionFacts, statements: DEROGATION.packagingStatements,
     'annex-vii-exclusions': DEROGATION.annexViiElementExclusions, 'innovative-notification': DEROGATION.innovativePackagingNotifications,
     'directive-2019-904': DEROGATION.directive2019904PartBClassifications,
+    'substance-report-links': DECLARED.substanceResultReportLinks,
+    'language-records': DECLARED.packagingLanguageRecords,
+    'component-kinds': PLANTS.componentKinds,
+    'recycled-origins': PLANTS.recycledOrigins,
+    'recycling-design': AWAITING.recyclingDesignStatements,
+    'recycling-process': AWAITING.recyclingProcessStatements,
+    'beverage-sales-parts': AWAITING.beverageSalesParts,
+    'distributor-pools': AWAITING.distributorPools,
+    'distributor-pool-members': AWAITING.distributorPoolMembers,
+    'reuse-reports': AWAITING.reuseReportSubmissions,
+    'producer-draft-particulars': AWAITING.producerDraftParticulars,
+    'draft-report-categories': AWAITING.draftReportCategories,
+    'packaging-marks': DECLARED.packagingMarks,
+    'innovative-decisions': DECLARED.innovativePackagingDecisions,
     'epr-status': EPR_REGISTERS.producerStatus, 'epr-mandates': EPR_REGISTERS.eprMandates, 'epr-data-transfers': EPR_REGISTERS.eprTransfers,
     'epr-end-user-information': EPR_REGISTERS.endUserInformation, 'epr-categories': EPR_REGISTERS.eprCategories, 'market-quantities': EPR_REGISTERS.eprQuantities,
     'reuse-system-facts': REUSE_SYSTEM_REGISTERS.reuseSystemFacts, 'reuse-system-markets': REUSE_SYSTEM_REGISTERS.reuseSystemMarkets,

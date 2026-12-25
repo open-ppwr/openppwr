@@ -25,6 +25,13 @@ const text2 = readFileSync(TARGET_V2, 'utf8');
 const v2 = JSON.parse(text2);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const fragment = (name) => JSON.parse(readFileSync(`${root}docs/examples/fragments/${name}.json`, 'utf8'));
+// Rules added after the package of format 1 that read the records of migrations 120 to 123; new rule identifiers and new versions.
+const declared = fragment('ppwr-k1-declared-records').rules;
+const recordFindings = fragment('ppwr-k1-record-findings-2.1').rules;
+// A new version of the Article 15(8) rule that counts the findings of every subject of a packaging.
+const corrective = fragment('ppwr-k1-corrective-measures-2.1').rules;
+const declaredKeys = new Set(declared.map((rule) => `${rule.ruleId}@${rule.version}`));
+const declaredIds = new Set([...declared, ...corrective].map((rule) => rule.ruleId));
 const replaced = new Set([...fragment('ppwr-k1-producer-subjects').rules, ...fragment('ppwr-k1-market-plant-subjects').rules].map((rule) => rule.ruleId));
 
 const V1_SHA256 = '07abd00f9efb461e76368d1f2c5b4360d8dd66cc207f26fe1729c8bfaa9e602a';
@@ -47,10 +54,10 @@ test('the package of format 2 is valid, reads only inputs of the contract that a
   assert.equal(v2.schemaVersion, 'rule-package-2');
   assert.equal(v2.packageId, v1.packageId);
   assert.doesNotThrow(() => assertInputsInContract(validated));
-  assert.equal(v2.rules.length, v1.rules.length - 3 + 12 + 13);
+  assert.equal(v2.rules.length, v1.rules.length - 3 + 12 + 13 + declared.length + recordFindings.length + corrective.length);
   const kinds = {};
   for (const rule of v2.rules) { kinds[rule.subjectKind] = (kinds[rule.subjectKind] ?? 0) + 1; assert.equal(rule.lifecycleStatus, 'draft'); assert.equal(rule.reviewerStatus, 'requires_human_regulatory_review'); }
-  assert.deepEqual(kinds, { packaging: v1.rules.length - 3 + 2, packaging_market: 3, plant_year: 8, operator_market: 9, operator_market_year: 1, operator: 2 });
+  assert.deepEqual(kinds, { packaging: v1.rules.length - 3 + 2 + declared.length + recordFindings.length + corrective.length, packaging_market: 3, plant_year: 8, operator_market: 9, operator_market_year: 1, operator: 2 });
   assert.equal(new Set(v2.rules.map((rule) => `${rule.ruleId}@${rule.version}`)).size, v2.rules.length, 'every rule version is once in the package');
 });
 
@@ -134,7 +141,7 @@ test('the rules about a packaging in force on a day are the rules of format 1 mi
     const at = new Date(`${day}T12:00:00.000Z`);
     const before = selectApplicableRules(rules1, { at });
     const after = selectApplicableRules(rules2, { at });
-    const packaging = after.filter((rule) => rule.subjectKind === 'packaging');
+    const packaging = after.filter((rule) => rule.subjectKind === 'packaging' && !(declaredKeys.has(`${rule.ruleId}@${rule.version}`) && !before.some((old) => old.ruleId === rule.ruleId)));
     // a rule without a country scope gives one result per packaging in format 1 and still one in format 2
     assert.ok(packaging.length <= before.length, `${day}: ${packaging.length} rules about a packaging, ${before.length} in format 1`);
     const stillPackaging = new Set(packaging.map((rule) => `${rule.ruleId}@${rule.version}`));
@@ -142,7 +149,7 @@ test('the rules about a packaging in force on a day are the rules of format 1 mi
       const key = `${rule.ruleId}@${rule.version}`;
       const now = after.find((item) => item.ruleId === rule.ruleId);
       assert.ok(now, `${day}: ${rule.ruleId} is in force in format 2`);
-      if (replaced.has(rule.ruleId)) continue;
+      if (replaced.has(rule.ruleId) || declaredIds.has(rule.ruleId)) continue;
       assert.ok(stillPackaging.has(key), `${day}: ${key} is unchanged and about a packaging`);
     }
     // every rule in force in format 2 that is not about a packaging replaces one of format 1 (nothing new appears without a replaced rule)

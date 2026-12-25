@@ -5,7 +5,10 @@
 //   1. the K1 package of format 1 (`docs/examples/ppwr-k1-rule-package.json`), which stays byte for byte as it is: every rule version of it is carried over
 //      about the subject `packaging`, with the same deciding content (the same checks, conditions, inputs and thresholds);
 //   2. the rules about a producer (`docs/examples/fragments/ppwr-k1-producer-subjects.json`);
-//   3. the rules about a packaging on a market and about a plant in a year (`docs/examples/fragments/ppwr-k1-market-plant-subjects.json`).
+//   3. the rules about a packaging on a market and about a plant in a year (`docs/examples/fragments/ppwr-k1-market-plant-subjects.json`);
+//   4. the rules that read the records of migrations 120 to 123 (`docs/examples/fragments/ppwr-k1-declared-records.json`).
+//   5. the rules that read a finding from the record beside a statement (`docs/examples/fragments/ppwr-k1-record-findings-2.1.json`);
+//   6. the version of the Article 15(8) rule that counts the findings of every subject of a packaging (`docs/examples/fragments/ppwr-k1-corrective-measures-2.1.json`).
 //
 // A rule version of the package of format 1 that scopes by `packagingTypes` has no counterpart in format 2 (the successor is `packagingLevels`, a different
 // field of the packaging) and is therefore not carried over; the fragment holds a new version of each such rule with the scope by level. The versions left
@@ -25,10 +28,13 @@ export const SOURCE_V1 = join(root, 'docs', 'examples', 'ppwr-k1-rule-package.js
 export const FRAGMENTS = Object.freeze([
   join(root, 'docs', 'examples', 'fragments', 'ppwr-k1-producer-subjects.json'),
   join(root, 'docs', 'examples', 'fragments', 'ppwr-k1-market-plant-subjects.json'),
+  join(root, 'docs', 'examples', 'fragments', 'ppwr-k1-declared-records.json'),
+  join(root, 'docs', 'examples', 'fragments', 'ppwr-k1-record-findings-2.1.json'),
+  join(root, 'docs', 'examples', 'fragments', 'ppwr-k1-corrective-measures-2.1.json'),
 ]);
 export const TARGET_V2 = join(root, 'docs', 'examples', 'ppwr-k1-rule-package-2.json');
-export const PACKAGE_VERSION_V2 = '2026.12.23-format-2';
-export const ISSUED_AT_V2 = '2026-12-23T00:00:00.000Z';
+export const PACKAGE_VERSION_V2 = '2026.12.25-format-2';
+export const ISSUED_AT_V2 = '2026-12-25T00:00:00.000Z';
 
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const key = (rule) => `${rule.ruleId}@${rule.version}`;

@@ -1,6 +1,6 @@
 {
   "name": "@openppwr/api",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "license": "Apache-2.0",
   "author": "Attentus sp. z o.o. (https://attentus.pl)",
@@ -15,20 +15,20 @@
     "test:integration": "node ../../scripts/testing/run-integration-tests.mjs api test/*.integration.test.mjs"
   },
   "dependencies": {
-    "@openppwr/assessment": "2.0.0",
-    "@openppwr/database": "2.0.0",
-    "@openppwr/dossier": "2.0.0",
-    "@openppwr/observability": "2.0.0",
-    "@openppwr/packaging-domain": "2.0.0",
-    "@openppwr/rule-packages": "2.0.0",
-    "@openppwr/security": "2.0.0",
-    "@openppwr/testing": "2.0.0",
+    "@openppwr/assessment": "2.1.0",
+    "@openppwr/database": "2.1.0",
+    "@openppwr/dossier": "2.1.0",
+    "@openppwr/observability": "2.1.0",
+    "@openppwr/packaging-domain": "2.1.0",
+    "@openppwr/rule-packages": "2.1.0",
+    "@openppwr/security": "2.1.0",
+    "@openppwr/testing": "2.1.0",
     "busboy": "1.6.0",
     "express": "5.3.0",
     "pg": "8.16.3"
   },
   "devDependencies": {
-    "@openppwr/worker": "2.0.0",
+    "@openppwr/worker": "2.1.0",
     "embedded-postgres": "18.4.0-beta.17"
   }
 }

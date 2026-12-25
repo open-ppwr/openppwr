@@ -212,6 +212,7 @@ export const DOCS_DE_MORE = {
       p('GET /v2/assessment-runs/{id} meldet status (queued, running, succeeded, failed oder cancelled), totalPairs, donePairs und outcomeCounts. GET /v2/assessment-runs/{id}/results listet seitenweise die Bewertungen, die der Lauf geschrieben hat. POST /v2/assessment-runs/{id}/cancel bricht einen wartenden Lauf sofort ab und einen laufenden nach seinem Abschnitt; was geschrieben wurde, bleibt. Ein Lauf, dessen Prozess stehen bleibt, wird nach fünf Minuten neu übernommen und wiederholt bereits erledigte Abschnitte nicht.'),
       h('Einen Review einfrieren'),
       p('POST /v2/review-freeze-runs (optional mit locale en, pl oder de) stellt ein Einfrieren in die Warteschlange, und GET /v2/review-freeze-runs/{id} zeigt es. Ein erfolgreiches Einfrieren trägt die snapshotId; ein abgelehntes trägt den Code und den Bereitschaftsbericht, der benennt, was fehlt. Ein wartendes Einfrieren lässt sich mit POST /v2/review-freeze-runs/{id}/cancel abbrechen. Ein Review lässt sich nur auf Ergebnissen einfrieren, die aus den gegenwärtigen Daten berechnet sind, und nur, wenn keine geltende Regel UNKNOWN ist.'),
+      p('Ein FAIL beim Rezyklat eines Werks in einem abgelaufenen Jahr (Artikel 7) lässt sich nicht beheben. POST /v2/recorded-infringements (Berechtigung zur Verwaltung von Lücken; operatorId, plantCode, year, ruleId, note, actions) erfasst ihn als festgestellten Verstoß: Das Ergebnis bleibt FAIL, es und seine Lücke halten die Prüfung nicht mehr auf, und das Dossier zeigt den Eintrag offen. Erfasst werden kann nur ein FAIL eines abgelaufenen Jahres, bei dem nichts fehlt; der Eintrag verliert seine Wirkung, wenn sich die Zahlen oder die Regelversion ändern. GET /v2/recorded-infringements listet die Einträge.'),
       h('Wenn nichts passiert'),
       ul([
         'Ein Lauf, der in der Warteschlange bleibt, bedeutet: Der assessor läuft nicht oder hat kein Datenbankpasswort. Prüfen Sie OPENPPWR_ASSESSOR_DATABASE_PASSWORD und openppwr-installer status. Ein Lauf, der im Zustand verifying bleibt, bedeutet: Der verifier läuft nicht oder hat kein Datenbankpasswort. Prüfen Sie OPENPPWR_VERIFIER_DATABASE_PASSWORD und openppwr-installer status.',
@@ -542,9 +543,20 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.1.0'),
+      p('Version 2.1.0 wurde am 2026-12-25 veröffentlicht. Sie liest mehr Pflichten aus den Aufzeichnungen. Sie erfasst Daten zu Pflichten, die auf einen Rechtsakt der Kommission warten, und bewertet davon nichts; die Felder aus dem veröffentlichten Entwurf des Rechtsakts nach Artikel 44 Absatz 14 können sich ändern. Kein Jurist hat die Regeln geprüft, und jede Regel bleibt ein Entwurf. Schema: Migration 129 (120 bis 129 sind neu). Der /v2-Vertrag hat die Version 2.1.0 und ergänzt 2.0.0 nur. Vorheriges öffentliches Release: 2.0.0.'),
+      h('Neu in 2.1.0'),
+      ul([
+        'Register für den Prüfbericht hinter einem Stoffergebnis (Artikel 5 Absatz 6), für Sprachen (Artikel 16 Absatz 1 und Artikel 39 Absatz 2), für die Entscheidung einer Behörde über innovative Verpackungen (Artikel 6 Absatz 10) und für die Kennzeichnungen auf einer Verpackung (Artikel 12 Absatz 8).',
+        'Eine Umweltaussage nennt die geregelte Eigenschaft, die sie betrifft, und wird mit der Mindestanforderung der Verordnung verglichen, wo der Text eine nennt (Artikel 14 Buchstabe a). Als nicht bereitgestellt erfasste Informationen ergeben FAIL für Artikel 55 Absatz 2.',
+        'Eine Unterschreitung des Rezyklatanteils eines Werks in einem abgelaufenen Jahr kann als festgestellter Verstoß erfasst werden; das Ergebnis bleibt FAIL.',
+        'Artikel 15 Absatz 8: Ein negatives Ergebnis zu einem Markt oder zu Werk und Jahr verlangt ebenso eine Korrekturmaßnahme wie eines zur Verpackung.',
+        'Installationsprogramm: Die interne CA erreicht jeden Dienst, der TLS-Web-Port wird über HTTPS abgefragt, und upgrade lehnt es ab, in docker-compose.yml eingetragene TLS-Einstellungen zu verwerfen.',
+      ]),
+      p('Upgrade von 2.0.0: openppwr-installer upgrade aus dem Verzeichnisbaum von 2.1.0 ausführen, dann das K1-Paket im Format 2 laden und eine Bewertung starten. Früher erfasste Aussagen nennen keine Eigenschaft und ergeben UNKNOWN, bis sie korrigiert sind. Weder dieser Pfad noch die Bildschirme dieses Releases wurden auf einer Installation erprobt.'),
       h('2.0.0'),
       p('Version 2.0.0 ist ein Hauptrelease: Die API wechselt in einem Schritt von /v1 auf /v2, und ein Ergebnis sagt jetzt, worauf es sich bezieht. Es ist eine Grundlage zum Weiterbauen, keine Konformitätsgarantie. Keine Juristin und kein Jurist hat die Regeln geprüft, niemand außerhalb von Attentus hat die Sicherheit des Produkts bewertet, und keine Person hat die polnischen und deutschen Texte geprüft. Jede Regel bleibt ein Entwurf.'),
-      p('Vorheriges öffentliches Release: 1.4.0. Schema: Migration ' + RELEASE.highestMigration + ' (098 bis ' + RELEASE.highestMigration + ' sind neu). Lizenz Apache-2.0. Selbstbetrieb, Debian 13 x86_64; das Image ist nur linux/amd64. Das Upgrade beginnt nur bei 1.4.0, in einem Schritt. Es gab kein 1.5 und kein 1.6. Ab 2.0.0 erhält nur 2.x Korrekturen, Sicherheitskorrekturen eingeschlossen; 1.x erhält keine.'),
+      p('Vorheriges öffentliches Release: 1.4.0. Schema: Migration ' + '119' + ' (098 bis ' + '119' + ' sind neu). Lizenz Apache-2.0. Selbstbetrieb, Debian 13 x86_64; das Image ist nur linux/amd64. Das Upgrade beginnt nur bei 1.4.0, in einem Schritt. Es gab kein 1.5 und kein 1.6. Ab 2.0.0 erhält nur 2.x Korrekturen, Sicherheitskorrekturen eingeschlossen; 1.x erhält keine.'),
       h('Neu in 2.0.0'),
       ul([
         'Ein Ergebnis bezieht sich auf ein Subjekt. Ergebnis und Lücke tragen ein Subjekt einer von sechs Arten: packaging, packaging_market, operator, operator_market, operator_market_year und plant_year. Eine Herstellerpflicht in einem Mitgliedstaat wird einmal beurteilt, nicht einmal je Verpackung, und die Betriebsregeln aus Art. 7 werden je Betrieb und Jahr beurteilt. Ein Client muss eine ihm unbekannte Art akzeptieren: Die Liste kann innerhalb der Hauptversion wachsen.',
@@ -584,7 +596,7 @@ Object.assign(DOCS_DE_MORE, {
         'Drei neue Datenbankpasswörter werden erzeugt und in die Umgebungsdatei geschrieben: eines für die Personalkonten, eines für den Dienst assessor und eines für den Dienst verifier.',
         'Nach dem Upgrade: das K1-Regelpaket im Format 2 laden, namentliche Konten anlegen, eine Bewertung ausführen.',
         'Rückgängig machen heißt openppwr-installer rollback, das die vom Upgrade angelegte Sicherung wiederherstellt. Down-Migrationen gibt es nicht.',
-        'Prüfung: GET /v2/version meldet die neue Version und die Migrationsstufe ' + RELEASE.highestMigration + '; GET /v2/audit/verify besteht.',
+        'Prüfung: GET /v2/version meldet die neue Version und die Migrationsstufe ' + '119' + '; GET /v2/audit/verify besteht.',
       ]),
       p('Das K1-Paket im Format 1 des vorherigen Releases hat die Version 2026.12.14. Bekannte Einschränkungen dieses Releases stehen auf der Seite Bekannte Einschränkungen.'),
       h('1.4.0'),

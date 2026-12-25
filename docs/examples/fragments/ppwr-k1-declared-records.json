@@ -1,0 +1,209 @@
+{
+  "fragmentFor": "openppwr-ppwr-k1",
+  "schemaVersion": "rule-package-2",
+  "notes": [],
+  "rules": [
+    {
+      "ruleId": "PPWR-ART5-6-RESULTS-LINKED-TO-TEST-REPORTS",
+      "version": "1.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 5(6) - \"Compliance with the requirements set out in paragraphs 4 and 5 of this Article shall be demonstrated in the technical documentation drawn up in accordance with Annex VII.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). No numeric threshold. Data-completeness check only: every heavy-metal and PFAS result recorded for the packaging names, in the register substance_result_report_links, a test report that the latest version of the technical documentation lists under Annex VII point 2(f). True PASS; no result recorded, or a result without such a link, UNKNOWN. A missing link does not show that the report is missing, so the rule gives no FAIL. It does NOT read the report, test that it covers the result, or test that the results are complete. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 5",
+        "paragraph": "6",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.substanceResultsLinkedToTestReports"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "results-linked-to-test-reports",
+          "input": "derived.substanceResultsLinkedToTestReports",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.technical_documentation.results_linked_to_reports"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.technical_documentation.results_linked_to_reports"
+      ],
+      "applicability": {
+        "countries": []
+      }
+    },
+    {
+      "ruleId": "PPWR-ART16-1-SUPPLIER-INFORMATION-LANGUAGE",
+      "version": "1.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 16(1) - \"Suppliers shall provide the manufacturer with all the information and documentation necessary for the manufacturer to demonstrate the conformity of the packaging and the packaging materials with this Regulation, including the technical documentation referred to in Annex VII and required under or pursuant to Articles 5 to 11, in one or more languages which can be easily understood by the manufacturer.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). No numeric threshold. Data comparison only: for every supplier of a component in the approved bill of materials, a recorded language of its information is among the recorded languages the manufacturer understands (register packaging_language_records). A supplier whose recorded languages include none of them gives FAIL; a missing language record otherwise gives UNKNOWN. It does NOT test how easily a language is understood, or that the information is complete. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 16",
+        "paragraph": "1",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.supplierInformationLanguageUnderstood"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "supplier-information-language-understood",
+          "input": "derived.supplierInformationLanguageUnderstood",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.supplier_information.language_understood"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.supplier_information.language_understood"
+      ],
+      "applicability": {
+        "countries": []
+      }
+    },
+    {
+      "ruleId": "PPWR-ART39-2-DECLARATION-LANGUAGES",
+      "version": "2.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 39(2), last sentence - the EU declaration of conformity \"shall be drawn up in, or translated into, one or more languages required by the Member State in which the packaging is placed on the market or made available on the market\". Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). No numeric threshold. Data comparison only: for every Member State with a recorded market of the packaging, every language recorded as required there is among the recorded languages of the declaration (register packaging_language_records). A required language that is missing gives FAIL, as does the statement art_39_2_declaration_languages_cover_markets_of_placing recorded as false; no recorded market, no recorded required language of a market or no recorded language of the declaration gives UNKNOWN. A statement recorded as true alone no longer gives PASS. It does NOT test which languages a Member State requires, or read the declaration. Article 15(11) exemption as in version 1.0.0. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 39",
+        "paragraph": "2",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.exemptionArt15DocumentationApplies",
+        "derived.declarationLanguagesCoverRequired"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "declaration-languages-cover-required",
+          "input": "derived.declarationLanguagesCoverRequired",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.declaration.languages_cover_required"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.declaration.languages_cover_required"
+      ],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "art15-11-not-exempt",
+            "input": "derived.exemptionArt15DocumentationApplies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "PPWR-ART6-10-INNOVATIVE-STATUS-NOT-REFUSED",
+      "version": "2.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 6(10) - \"If the competent authority considers that the packaging is not innovative packaging, the economic operator shall comply with the existing design for recycling criteria.\" Article 6(10) applies from 1 January 2030. No numeric threshold. Data comparison only, from the register innovative_packaging_authority_decisions: a current record that an authority considers the packaging not innovative gives FAIL, because the derogation cannot be relied on; records that hold no refusal (considered innovative, or no decision received) give PASS. The rule applies where an innovative-packaging notification (register innovative_packaging_notifications) or a decision is recorded: with a notification and no decision, or statement that none was received, the result is UNKNOWN. With neither record the derogation is not used on record and the rule is NOT_APPLICABLE, like the other rules of Article 6(10). It does NOT test whether the packaging meets the design for recycling criteria, which no act in force sets. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 6",
+        "paragraph": "10",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2030-01-01",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.innovativeDerogationUsedOrDecided",
+        "derived.innovativeDerogationNotRefused"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "innovative-status-not-refused",
+          "input": "derived.innovativeDerogationNotRefused",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.innovative.status_not_refused"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.innovative.status_not_refused"
+      ],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "derogation-used-or-decided",
+            "input": "derived.innovativeDerogationUsedOrDecided",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "PPWR-ART12-8-MARKS-INVENTORY-NONE-MISLEADING",
+      "version": "1.0.0",
+      "subjectKind": "packaging",
+      "sourceReference": "Requirement from the text of Regulation (EU) 2025/40: Article 12(8) - \"Without prejudice to requirements concerning other harmonised EU labels, economic operators shall not provide or display labels, marks, symbols or inscriptions that are likely to mislead or confuse consumers or other end users with respect to the sustainability requirements for packaging, other packaging characteristics or packaging waste management options for which harmonised labelling has been laid down in this Regulation.\" Applies from 12 August 2026 (Article 71, \"It shall apply from 12 August 2026\"). No numeric threshold. Data comparison only, from the register packaging_marks: a present label, mark, symbol or inscription about those subjects that a person recorded as likely to mislead gives FAIL; an inventory with every such entry judged not misleading gives PASS; no present entry, or an entry not judged, gives UNKNOWN. It does NOT test that the inventory is complete, judge a mark, or test for which subjects harmonised labelling has been laid down. Article 12(11) exemption as in PPWR-ART12-8-MARKS-NOT-MISLEADING. DRAFT: no legal review has taken place (decision D-AI-76); requires legal review before any use beyond preparing that review.",
+      "legalBasis": {
+        "act": "Regulation (EU) 2025/40",
+        "article": "Article 12",
+        "paragraph": "8",
+        "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj"
+      },
+      "publicationDate": "2025-01-22",
+      "effectiveFrom": "2026-08-12",
+      "lifecycleStatus": "draft",
+      "reviewerStatus": "requires_human_regulatory_review",
+      "requiredInputs": [
+        "derived.exemptionArt12Applies",
+        "derived.marksInventoryNoneMisleading"
+      ],
+      "requiredEvidence": [],
+      "checks": [
+        {
+          "id": "marks-inventory-none-misleading",
+          "input": "derived.marksInventoryNoneMisleading",
+          "operator": "eq",
+          "value": true,
+          "explanationKey": "assessment.k1.marks.inventory_none_misleading"
+        }
+      ],
+      "explanationKeys": [
+        "assessment.k1.marks.inventory_none_misleading"
+      ],
+      "applicability": {
+        "countries": [],
+        "inputConditions": [
+          {
+            "id": "art12-11-not-exempt",
+            "input": "derived.exemptionArt12Applies",
+            "operator": "eq",
+            "value": false
+          }
+        ]
+      }
+    }
+  ]
+}

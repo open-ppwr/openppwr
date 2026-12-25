@@ -17,9 +17,110 @@ need_root(){ [ "$(id -u)" -eq 0 ] || fail 'root or sudo is required' 10; }
 need(){ command -v "$1" >/dev/null 2>&1 || fail "$1 is required" 11; }
 # Optional host-managed overlay (internal TLS sidecars, see deploy/community/docker-compose.internal-tls.yml). Never overwritten by install or upgrade.
 TLS_OVERLAY="$ROOT/docker-compose.internal-tls.yml"
+# Files order matters: the release compose file, the host's overlay, then what sync_tls_clients derived from them. A derived file is added only while the
+# compose file in use defines its service: after a rollback to a release without it, naming it would make `compose` refuse every command.
 compose(){
-  if [ -f "$TLS_OVERLAY" ]; then docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" -f "$TLS_OVERLAY" "$@"
-  else docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; fi
+  for tls_client in verifier assessor; do
+    tls_client_file="${STATE_DIR:-$ROOT/state}/tls-client-$tls_client.json"
+    if [ -f "$tls_client_file" ] && grep -q "^  $tls_client:" "$COMPOSE_FILE"; then set -- -f "$tls_client_file" "$@"; fi
+  done
+  if [ -f "$TLS_OVERLAY" ]; then set -- -f "$TLS_OVERLAY" "$@"; fi
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
+# The overlay is host-managed and never overwritten, so one copied before a release added a database client gives api and worker the internal CA and
+# gives the new service nothing: it dies on UNABLE_TO_VERIFY_LEAF_SIGNATURE and no run ever completes. What the worker (or else the api) holds for TLS
+# (PGSSLMODE, PGSSLROOTCERT, NODE_EXTRA_CA_CERTS and the mounts those paths name) is therefore copied to every such service that lacks it. Only missing
+# settings are added. The rendered configuration holds passwords: it goes to a network-less container on stdin, and only TLS settings come back.
+TLS_CLIENT_SCRIPT='let t="";process.stdin.on("data",(d)=>{t+=d}).on("end",()=>{const all=JSON.parse(t).services||{};
+const paths=["PGSSLROOTCERT","NODE_EXTRA_CA_CERTS"],keys=["PGSSLMODE",...paths];
+const env=(s)=>(s&&s.environment)||{},mounts=(s)=>(s&&s.volumes)||[];
+const source=["worker","api"].map((n)=>all[n]).find((s)=>keys.some((k)=>env(s)[k]));if(!source)return;
+for(const name of ["assessor","verifier"]){const target=all[name];if(!target)continue;
+const environment={};for(const k of keys)if(env(source)[k]&&!env(target)[k])environment[k]=env(source)[k];
+const volumes=[];for(const p of new Set(paths.map((k)=>env(target)[k]||env(source)[k]).filter(Boolean))){const m=mounts(source).find((v)=>v.target===p);
+if(m&&!mounts(target).some((v)=>v.target===p))volumes.push({type:m.type,source:m.source,target:p,read_only:true})}
+if(!volumes.length&&!Object.keys(environment).length)continue;
+process.stdout.write(name+"\t"+JSON.stringify({services:{[name]:{environment,volumes}}})+"\n")}})'
+sync_tls_clients(){
+  rm -f "$STATE_DIR/tls-client-assessor.json" "$STATE_DIR/tls-client-verifier.json"
+  # A default installation has no internal TLS anywhere: nothing is rendered and no container is started.
+  [ -f "$TLS_OVERLAY" ] || grep -qE 'NODE_EXTRA_CA_CERTS|PGSSLROOTCERT' "$COMPOSE_FILE" 2>/dev/null || return 0
+  tls_image=$(sed -n 's/^OPENPPWR_IMAGE=//p' "$ENV_FILE")
+  tls_config=$(compose config --format json) || fail 'the compose configuration could not be rendered; check the internal TLS overlay' 98
+  tls_derived=$(printf '%s' "$tls_config" | docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint /nodejs/bin/node "$tls_image" -e "$TLS_CLIENT_SCRIPT") \
+    || fail 'the internal TLS settings of the assessor and the verifier could not be derived' 98
+  unset tls_config
+  [ -n "$tls_derived" ] || return 0
+  printf '%s\n' "$tls_derived" | while IFS="$(printf '\t')" read -r tls_client tls_body; do
+    case $tls_client in assessor|verifier) ;; *) continue;; esac
+    (umask 077; printf '%s\n' "$tls_body" > "$STATE_DIR/tls-client-$tls_client.json")
+    printf 'TLS_CLIENT_SYNC service=%s internal_ca=copied_from_worker_or_api file=%s\n' "$tls_client" "$STATE_DIR/tls-client-$tls_client.json"
+  done
+}
+# upgrade replaces docker-compose.yml with the file of the new release. TLS settings written into that file by hand (instead of the overlay, which is never
+# overwritten) would be gone without a word: the services would talk plain text, or be rejected by a database that accepts TLS only. Upgrade refuses before
+# anything changes. Both configurations are rendered without interpolation, so no secret of the environment file is part of them.
+TLS_KEEP_SCRIPT='let t="";process.stdin.on("data",(d)=>{t+=d}).on("end",()=>{const [old,next]=JSON.parse(t).map((c)=>c.services||{});
+const keys=["PGSSLMODE","PGSSLROOTCERT","NODE_EXTRA_CA_CERTS"];
+const env=(s)=>{const e=(s&&s.environment)||{};return Array.isArray(e)?Object.fromEntries(e.map((x)=>{const i=x.indexOf("=");return i<0?[x,""]:[x.slice(0,i),x.slice(i+1)]})):e};
+const mounted=(s,p)=>((s&&s.volumes)||[]).some((v)=>v.target===p);
+const copied=(name,has)=>(name==="assessor"||name==="verifier")&&["worker","api"].some((n)=>has(next[n]));
+for(const name of ["migrate","api","worker","web","assessor","verifier"]){const a=old[name],b=next[name];if(!a||!b)continue;
+for(const k of keys){const v=env(a)[k];if(v&&env(b)[k]!==v&&!copied(name,(s)=>env(s)[k]===v))process.stdout.write(name+": "+k+"\n");
+if(v&&k!=="PGSSLMODE"&&mounted(a,v)&&!mounted(b,v)&&!copied(name,(s)=>mounted(s,v)))process.stdout.write(name+": mount of "+v+"\n")}}})'
+require_tls_survives_upgrade(){
+  [ -f "$COMPOSE_FILE" ] && grep -qE 'PGSSLMODE|PGSSLROOTCERT|NODE_EXTRA_CA_CERTS' "$COMPOSE_FILE" || return 0
+  keep_image=$(sed -n 's/^OPENPPWR_IMAGE=//p' "$ENV_FILE")
+  keep_old=$(compose config --no-interpolate --format json) || fail 'the installed compose configuration could not be rendered; nothing was changed' 99
+  keep_new=$(COMPOSE_FILE="$SOURCE_ROOT/deploy/community/docker-compose.yml"; compose config --no-interpolate --format json) \
+    || fail 'the compose configuration of the new release could not be rendered with the internal TLS overlay; nothing was changed' 99
+  keep_lost=$(printf '[%s,%s]' "$keep_old" "$keep_new" | docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint /nodejs/bin/node "$keep_image" -e "$TLS_KEEP_SCRIPT") \
+    || fail 'the internal TLS settings could not be compared; nothing was changed' 99
+  [ -n "$keep_lost" ] || return 0
+  printf '%s\n' "$keep_lost" | sed 's/^/TLS_SETTING_WOULD_BE_LOST /' >&2
+  fail "the upgrade replaces $COMPOSE_FILE and would drop the internal TLS settings listed above; no backup was taken and nothing was changed. Move them to $TLS_OVERLAY (copy $SOURCE_ROOT/deploy/community/docker-compose.internal-tls.yml and its files; the comments of that file describe them), which upgrade never overwrites, and run upgrade again" 99
+}
+# Where the web service answers on this host. With internal TLS the published port is the TLS sidecar (container port 8443), or a port of the web
+# service mapped onto 8443; plain HTTP there answers 400. Verification of the certificate is never switched off: the CA is the file the web container
+# mounts (OPENPPWR_VERIFY_CA_FILE overrides it) and otherwise the system trust store.
+web_tls_port(){
+  web_published=$(compose port web 8443 2>/dev/null | head -n 1) || web_published=''
+  case $web_published in *:0|'') return 0;; *:*) printf '%s' "${web_published##*:}";; esac
+}
+web_ca_file(){
+  if [ -n "${OPENPPWR_VERIFY_CA_FILE:-}" ]; then printf '%s' "$OPENPPWR_VERIFY_CA_FILE"; return 0; fi
+  web_container=$(compose ps -q web 2>/dev/null) || web_container=''
+  [ -n "$web_container" ] || return 0
+  docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/ssl/internal-ca.crt"}}{{.Source}}{{end}}{{end}}' "$web_container" 2>/dev/null || true
+}
+# The name the certificate is checked against: OPENPPWR_WEB_TLS_NAME, otherwise the first of the app and demo hosts of OPENPPWR_HOST_MAP, `web`, and the
+# other mapped hosts whose `/health` answers with a certificate that verifies for that name. Every probe is a fully verified request.
+web_tls_name(){
+  if [ -n "${OPENPPWR_WEB_TLS_NAME:-}" ]; then printf '%s' "$OPENPPWR_WEB_TLS_NAME"; return 0; fi
+  web_map=$(sed -n 's/^OPENPPWR_HOST_MAP=//p' "$ENV_FILE" 2>/dev/null | tr -d '\r' | tr ',' '\n')
+  for web_candidate in $(printf '%s\n' "$web_map" | sed -n 's/^ *app://p;s/^ *demo://p') web $(printf '%s\n' "$web_map" | sed -n 's/^ *[a-z]*://p'); do
+    if curl --silent --max-time 10 -o /dev/null --resolve "$web_candidate:$1:127.0.0.1" ${2:+--cacert "$2"} "https://$web_candidate:$1/health"; then
+      printf '%s' "$web_candidate"; return 0
+    fi
+  done
+  printf 'web'
+}
+# curl against the web service. The URL is written as http://127.0.0.1:<port>/... by every caller and rewritten here when that port speaks TLS.
+web_curl(){
+  web_tls=$(web_tls_port)
+  if [ -n "$web_tls" ]; then
+    web_ca=$(web_ca_file)
+    web_name=$(web_tls_name "$web_tls" "$web_ca")
+    web_count=$#
+    while [ "$web_count" -gt 0 ]; do
+      web_arg=$1; shift; web_count=$((web_count - 1))
+      case $web_arg in http://127.0.0.1:*/*) web_path=${web_arg#http://127.0.0.1:}; web_arg="https://$web_name:$web_tls/${web_path#*/}";; esac
+      set -- "$@" "$web_arg"
+    done
+    set -- --resolve "$web_name:$web_tls:127.0.0.1" "$@"
+    if [ -n "$web_ca" ]; then set -- --cacert "$web_ca" "$@"; fi
+  fi
+  curl "$@"
 }
 # The TLS sidecars share the network namespace of `api` and `web` (network_mode: service:<name>). Whenever api or web is
 # stopped, started or recreated, a sidecar left running stays attached to the old, dead namespace and keeps reporting
@@ -621,6 +722,7 @@ configure(){
 
 start(){
   need_root; [ -f "$ENV_FILE" ] || fail 'run configure first' 50
+  sync_tls_clients
   compose up -d postgres clamav migrate api $(with_assessor) $(with_verifier) web
   # The worker is excluded before bootstrap because it has no token yet. Once bootstrap has
   # configured one, start must bring it back too: after `uninstall` followed by `start` the
@@ -675,7 +777,7 @@ record_image_digest(){
 # 1.4.0 knows only `/v1` while 2.0.0 answers every `/v1` route with 410. A server that does not answer at
 # all is reported as 1, the older shape, and the request that follows fails with its own message.
 api_generation(){
-  generation_code=$(curl --silent --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/v2/version" 2>/dev/null || true)
+  generation_code=$(web_curl --silent --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/v2/version" 2>/dev/null || true)
   case $generation_code in
     200) printf '2\n';;
     *) printf '1\n';;
@@ -807,7 +909,7 @@ seed_demonstration(){
     return 0
   fi
   sample="$STATE_DIR/acme-import-valid.json"
-  if ! curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$port/downloads/acme-import-valid.json" -o "$sample"; then
+  if ! web_curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$port/downloads/acme-import-valid.json" -o "$sample"; then
     rm -f "$sample"
     unset editor
     printf 'BOOTSTRAP_WARN demonstration_data=not_seeded reason=sample_not_served repair=import-through-the-interface\n' >&2
@@ -856,7 +958,7 @@ seed_guide_rule(){
     return 1
   fi
   guide_file="$STATE_DIR/demonstration-guide-rule-package.json"
-  if ! curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$guide_port/rule-packages/demonstration-guide-rule-package.json" -o "$guide_file"; then
+  if ! web_curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$guide_port/rule-packages/demonstration-guide-rule-package.json" -o "$guide_file"; then
     rm -f "$guide_file"; unset guide_admin
     printf 'BOOTSTRAP_WARN demonstration_state=catalogue_only reason=guide_rule_not_served repair=load-the-guide-rule-from-the-workbench\n' >&2
     return 1
@@ -891,7 +993,7 @@ curl_secret_header(){
   chmod 0600 "$csh_file"
   printf '%s: %s\n' "$csh_name" "$csh_value" > "$csh_file"
   csh_code=0
-  curl -H "@$csh_file" "$@" || csh_code=$?
+  web_curl -H "@$csh_file" "$@" || csh_code=$?
   rm -f "$csh_file"
   return "$csh_code"
 }
@@ -1144,7 +1246,8 @@ verify(){
   need_root; [ -f "$ENV_FILE" ] || fail 'not configured' 70
   compose ps --status running
   port=$(sed -n 's/^OPENPPWR_WEB_PORT=//p' "$ENV_FILE")
-  curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$port/health" >/dev/null
+  web_curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$port/health" >/dev/null \
+    || fail "web does not answer on its published port; with internal TLS check the CA and the name of the web certificate (see the comments of docker-compose.internal-tls.yml)" 72
   compose exec -T postgres pg_isready -U openppwr_migrator -d openppwr >/dev/null
   worker_id=$(compose ps -q worker)
   [ -n "$worker_id" ] || fail 'worker is not running; run bootstrap-acme' 71
@@ -1466,10 +1569,11 @@ upgrade(){
   [ -f "$SOURCE_ROOT/deploy/community/docker-compose.yml" ] || fail 'run upgrade from the new release tree, not the installed copy — see docs/deployment/CLEAN_SERVER_INSTALLER.md' 45
   # The check comes before everything that changes anything: before the backup, before the environment file is touched, before
   # the first migration. A blocker ends the command here, and nothing in this command's reach can carry it past that point:
-  # there is no option, no environment variable and no second path. Upgrading to 2.0.0 is supported from 1.4.0 only, and a
+  # there is no option, no environment variable and no second path. Upgrading is supported from 1.4.0 and 2.0.0 only, and a
   # database at an older release is one of the blockers (B1), so there is no way to reach the migrations from one.
   [ -f "$ENV_FILE" ] || fail 'not configured' 80
   need docker
+  require_tls_survives_upgrade
   check_rc=0; run_upgrade_check "$image" || check_rc=$?
   if [ "$check_rc" -ne 0 ]; then
     if [ "$check_rc" -eq 2 ] && grep -q '"reason":"older"' "$STATE_DIR/upgrade-check.json" 2>/dev/null; then printf '%s: this installation is older than 1.4.0; upgrade to 1.4.0 first, then run this upgrade again\n' "$PROGRAM" >&2; fi
@@ -1591,6 +1695,7 @@ upgrade(){
   # `install`, which predates the worker service being wired to its own principal at all — silently
   # reverting the entire worker/API credential separation on every upgrade until this line existed.
   install -m 0644 "$SOURCE_ROOT/deploy/community/docker-compose.yml" "$COMPOSE_FILE"
+  sync_tls_clients
   # Ordered so that nothing serves traffic on a database the check has not passed: the database comes up, the migrations run to their end
   # and the check after them runs (SPEC_2.0.0 section 7.2), and only then do api, assessor, web and worker start. Starting them first, as
   # this used to, left a failed check on a system that was already accepting writes which the rollback then deletes.
@@ -1811,7 +1916,8 @@ credentials(){
   fi
   image=$(sed -n 's/^OPENPPWR_IMAGE=//p' "$ENV_FILE")
   port=$(sed -n 's/^OPENPPWR_WEB_PORT=//p' "$ENV_FILE")
-  printf 'OpenPPWR access credentials — treat as secrets. Workbench: http://127.0.0.1:%s/en/app\n\n' "${port:-31114}"
+  scheme=http; tls_port=$(web_tls_port); if [ -n "$tls_port" ]; then scheme=https; port=$tls_port; fi
+  printf 'OpenPPWR access credentials — treat as secrets. Workbench: %s://127.0.0.1:%s/en/app\n\n' "$scheme" "${port:-31114}"
   docker run --rm --user 0:0 --network none --entrypoint /nodejs/bin/node -v "$STATE_DIR:/state:ro" "$image" -e "
     const x=require('/state/acme-bootstrap.json');
     for(const [role,identity] of Object.entries(x.identities))process.stdout.write(role.padEnd(22)+identity.token+'\n');

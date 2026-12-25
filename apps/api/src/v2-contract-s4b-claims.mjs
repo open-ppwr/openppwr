@@ -4,7 +4,7 @@
 // packaging. The shapes are the ones `claimDto`, `reviewDto`, `heavyMetalDto` and `identificationDto` (`substance-service.mjs`)
 // build. PUT and DELETE on these collections only refuse (405) and are not mirrored.
 
-import { HEAVY_METALS, CONCENTRATION_UNITS } from '@openppwr/packaging-domain';
+import { CLAIM_PROPERTIES, HEAVY_METALS, CONCENTRATION_UNITS } from '@openppwr/packaging-domain';
 import {
   CLAIM_SCOPES, IDENTIFICATION_KINDS, IDENTIFICATION_MEDIA, VALUE_QUALIFIERS,
 } from './substance-service.mjs';
@@ -18,7 +18,7 @@ const UUID_PARAMS = { claimId: 'uuid' };
 
 const CLAIM = closed({
   id: UUID, packagingId: TEXT_ID, claimText: text(2000, { minLength: 1 }), characteristic: nullableText(200), scope: enumOf(CLAIM_SCOPES, { nullable: true }),
-  partReference: nullableText(200), declaredBeyondMinimum: NULLABLE_BOOLEAN, minimumRequirementReference: nullableText(500), criterionOrMethodReference: nullableText(500),
+  partReference: nullableText(200), declaredBeyondMinimum: NULLABLE_BOOLEAN, regulatedProperty: enumOf(CLAIM_PROPERTIES, { nullable: true }), minimumRequirementReference: nullableText(500), criterionOrMethodReference: nullableText(500),
   evidenceId: nullableUuid, supersedesId: nullableUuid, recordedBy: nullableUuid, createdAt: TIMESTAMP, superseded: { type: 'boolean' }, withdrawn: { type: 'boolean' },
   withdrawalReason: nullableText(2000), withdrawnAt: nullable(TIMESTAMP),
 });
@@ -49,8 +49,8 @@ export const S4B_CLAIMS_DESCRIPTORS = Object.freeze({
     permission: 'packaging:write',
     body: closed({
       claimText: text(2000, { minLength: 1 }), characteristic: nullableText(200), scope: enumOf(CLAIM_SCOPES, { nullable: true }), partReference: nullableText(200),
-      declaredBeyondMinimum: NULLABLE_BOOLEAN, minimumRequirementReference: nullableText(500), criterionOrMethodReference: nullableText(500), evidenceId: nullableUuid, supersedesId: nullableUuid,
-    }, { optional: ['characteristic', 'scope', 'partReference', 'declaredBeyondMinimum', 'minimumRequirementReference', 'criterionOrMethodReference', 'evidenceId', 'supersedesId'] }),
+      declaredBeyondMinimum: NULLABLE_BOOLEAN, regulatedProperty: enumOf(CLAIM_PROPERTIES, { nullable: true }), minimumRequirementReference: nullableText(500), criterionOrMethodReference: nullableText(500), evidenceId: nullableUuid, supersedesId: nullableUuid,
+    }, { optional: ['characteristic', 'scope', 'partReference', 'declaredBeyondMinimum', 'minimumRequirementReference', 'criterionOrMethodReference', 'evidenceId', 'supersedesId', 'regulatedProperty'] }),
     schema: CLAIM,
   }),
   'POST /v2/packaging/:id/environmental-claims/:claimId/withdrawal': writeDescriptor({

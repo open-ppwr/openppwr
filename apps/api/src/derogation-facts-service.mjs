@@ -142,11 +142,13 @@ export const eprRegistrationChangeNotifications = defineRegister({
     { name: 'countryCode', column: 'country_code', type: 'country', required: true },
     { name: 'changedOn', column: 'changed_on', type: 'date', required: true },
     { name: 'notifiedOn', column: 'notified_on', type: 'date' },
+    // Migration 129: the two things Article 44(12) asks to be notified.
+    { name: 'notificationKind', column: 'notification_kind', type: 'enum', values: ['changed_information', 'permanent_cessation'] },
     evidenceId,
   ],
   identity: ['countryCode'],
   originalKey: ['countryCode', 'changedOn'],
-  auditFields: ['countryCode', 'changedOn', 'notifiedOn'],
+  auditFields: ['countryCode', 'changedOn', 'notifiedOn', 'notificationKind'],
   filters: [],
 });
 

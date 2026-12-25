@@ -828,18 +828,21 @@ export function computeFailingFindings({ results = [], excludeRuleIds = [], arti
   if (!considered.length) return null;
   const byRule = new Map();
   for (const row of considered) {
-    if (!byRule.has(row.ruleId)) byRule.set(row.ruleId, []);
-    byRule.get(row.ruleId).push(row);
+    // A row about a market or a plant carries the key of its subject: a pass on one market does not end the finding on another.
+    const key = `${row.ruleId}\u0001${row.subjectKey ?? ''}`;
+    if (!byRule.has(key)) byRule.set(key, []);
+    byRule.get(key).push(row);
   }
   const findings = [];
-  for (const [ruleId, rows] of byRule) {
+  for (const rows of byRule.values()) {
+    const { ruleId, subjectKey } = rows[0];
     rows.sort((a, b) => { const x = recordInstant(a, 'evaluatedAt', 'evaluated_at') ?? 0n; const y = recordInstant(b, 'evaluatedAt', 'evaluated_at') ?? 0n; return x < y ? -1 : x > y ? 1 : 0; });
     if (rows[rows.length - 1].outcome !== 'FAIL') continue;
     let start = rows.length - 1;
     while (start > 0 && rows[start - 1].outcome === 'FAIL') start -= 1;
     // The last PASS before this run of failures, if any: a measure older than it answered an earlier episode (B4).
     const earlierPass = rows.slice(0, start).filter((row) => row.outcome === 'PASS').map((row) => dateOnly(row.evaluatedAt)).sort().pop() ?? null;
-    findings.push({ ruleId, failingSince: dateOnly(rows[start].evaluatedAt), lastPassBefore: earlierPass });
+    findings.push({ ruleId, ...(subjectKey ? { subjectKey } : {}), failingSince: dateOnly(rows[start].evaluatedAt), lastPassBefore: earlierPass });
   }
   return findings.sort((a, b) => a.ruleId.localeCompare(b.ruleId));
 }
@@ -1653,3 +1656,4 @@ export function computeProhibitedFormats({ classifications = [], derogations = [
 }
 
 export * from './derogations.mjs';
+export * from './claim-minimums.mjs';
