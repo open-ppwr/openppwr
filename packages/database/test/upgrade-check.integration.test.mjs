@@ -301,12 +301,15 @@ describe('every blocker is reported for its own state and for no other', () => {
     const short = await check(name, { freeBytes: required - 1 });
     assert.deepEqual(codesOf(short), ['B5']);
     assert.equal(byCode(short, 'B5').data.missingBytes, short.facts.requiredFreeBytes - (required - 1), 'the missing bytes are the measured requirement minus what is free');
+    // A database that grew once (autovacuum of the fresh clone) stays grown, so each attempt offers the figure the call before it measured.
     let exact;
+    let offered = required;
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      exact = await check(name, { freeBytes: required });
-      if (exact.facts.requiredFreeBytes <= required) break;   // the database did not grow between the two measurements
+      exact = await check(name, { freeBytes: offered });
+      if (exact.facts.requiredFreeBytes <= offered) break;   // the database did not grow between the two measurements
+      offered = exact.facts.requiredFreeBytes;
     }
-    assert.ok(exact.facts.requiredFreeBytes <= required, 'the size of the database was stable enough to measure');
+    assert.ok(exact.facts.requiredFreeBytes <= offered, 'the size of the database was stable enough to measure');
     assert.deepEqual(codesOf(exact), [], 'control: exactly enough is enough');
     const lacking = await check(name, { freeBytes: exact.facts.requiredFreeBytes - 1 });
     assert.deepEqual(codesOf(lacking), ['B5'], 'control: one byte less than the figure measured is refused');

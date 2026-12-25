@@ -58,6 +58,8 @@ const EXPECTED_DEFINER_FUNCTIONS = Object.freeze([
   'purge_openppwr_assessment_run_chunks',
   // Migration 118. The trigger of review_snapshots that records what the database held at the freeze.
   'review_snapshot_record_basis',
+  // Migration 125. The trigger of review_snapshots that copies the recorded infringements in effect into the record of the freeze (reviewed below).
+  'review_snapshot_record_infringements',
   // Migration 115 (reviewed one by one, see the test "the functions of migration 115 are each reviewed" below): the verifier claims the runs awaiting
   // verification, promotes or rejects the proposals of the run it is bound to and returns a chunk to the assessor; the assessor plans the chunks of its run.
   'claim_openppwr_verification',
@@ -231,6 +233,23 @@ const REVIEWED_115 = Object.freeze({
   promote_openppwr_assessment_proposals: 'openppwr_verifier',
   return_openppwr_chunk_for_recomputation: 'openppwr_verifier',
   plan_openppwr_run_chunks: 'openppwr_assessor',
+});
+
+// Migration 125. It must run with the rights of the security owner: the freeze is written by a role that holds no INSERT on review_snapshot_basis, so that
+// no application role can write or leave out a line of the record. It is a trigger function, nobody holds EXECUTE on it, and its search_path is fixed.
+test('the function of migration 125 is reviewed: a trigger of the security owner that no role can execute', async () => {
+  const row = (await definerFunctions()).find((item) => item.name === 'review_snapshot_record_infringements');
+  assert.ok(row, 'the function exists');
+  assert.equal(row.owner, 'openppwr_security_owner');
+  assert.ok((row.config || []).includes('search_path=public, pg_temp'));
+  const holders = row.acl.split(',').map((entry) => entry.split('=')[0]).filter((grantee) => grantee !== 'openppwr_security_owner');
+  assert.deepEqual(holders, [], 'no other role holds EXECUTE');
+  const facts = (await database.admin.query(`SELECT pg_get_function_result(p.oid) AS result,
+      (SELECT count(*)::int FROM pg_trigger t WHERE t.tgfoid = p.oid AND t.tgrelid = 'review_snapshots'::regclass) AS triggers,
+      (SELECT count(*)::int FROM pg_roles r WHERE r.rolname LIKE 'openppwr\\_%' AND r.rolname <> 'openppwr_security_owner' AND NOT r.rolsuper
+          AND has_table_privilege(r.oid, 'review_snapshot_basis', 'INSERT')) AS writers
+    FROM pg_proc p WHERE p.proname = 'review_snapshot_record_infringements'`)).rows[0];
+  assert.deepEqual(facts, { result: 'trigger', triggers: 1, writers: 0 });
 });
 
 test('the functions of migration 115 are each reviewed: owner, fixed search_path, session user checked in the body, EXECUTE for one role only', async () => {

@@ -34,6 +34,11 @@ import * as reuseCounts from '../src/reuse-counts-service.mjs';
 import * as eprRegistration from '../src/epr-registration-registers.mjs';
 import * as actCriteria from '../src/act-criteria-service.mjs';
 import * as recycledContentPlants from '../src/recycled-content-plants-service.mjs';
+import * as declaredRecords from '../src/declared-records-service.mjs';
+import * as awaitingActRecords from '../src/awaiting-act-records-service.mjs';
+import { BEVERAGE_SALES_PARTS, DESIGN_PARAMETERS } from '../../../packages/packaging-master/src/awaiting-act-records.mjs';
+import { MARK_KINDS, MARK_SUBJECTS } from '../../../packages/packaging-master/src/declared-records.mjs';
+import { BEVERAGE_MEASURES } from '../../../packages/packaging-master/src/reuse-counts.mjs';
 import { catalogueV2 } from './v2-client.mjs';
 
 let database; let pool; let server; let baseUrl; let identities; let tenantId; let actorId;
@@ -183,6 +188,23 @@ test('a record about a re-use system cites a file of the operator that runs the 
   assert.equal(codeOf(await post(`/v2/reuse-systems/${systemId}/facts`, fact(files.supplier2Only), 'packaging_editor')), 'EVIDENCE_OTHER_OPERATOR');
 });
 
+test('the registers of 2.1.0 refuse a file of another packaging, of another supplier or for an operator without a supplier', async () => {
+  for (const writer of PACKAGING_WRITERS_2_1) {
+    for (const evidenceId of [files.ofB, files.supplierOnly]) {
+      const refused = await writer.send(evidenceId);
+      assert.equal(refused.status, 422, `${writer.name}: ${JSON.stringify(refused.body)}`);
+      assert.equal(codeOf(refused), 'EVIDENCE_OTHER_PACKAGING', writer.name);
+    }
+  }
+  for (const writer of OPERATOR_WRITERS_2_1) {
+    for (const [operatorId, evidenceId] of [[operators.bridged, files.supplier2Only], [operators.unbridged, files.supplierOnly]]) {
+      const refused = await writer.send(evidenceId, operatorId);
+      assert.equal(refused.status, 422, `${writer.name}: ${JSON.stringify(refused.body)}`);
+      assert.equal(codeOf(refused), 'EVIDENCE_OTHER_OPERATOR', writer.name);
+    }
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------
 // Writers outside the engine
 
@@ -230,12 +252,31 @@ const BAD_STATES = [
   ['expired', { expires: '2020-01-01T00:00:00Z' }, 'EVIDENCE_EXPIRED'],
 ];
 let microDay = 0;
+// A register that keeps one standing record per Member State needs another state for every accepted write.
+const COUNTRIES = ['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'];
+let countryIndex = 0;
+const nextCountry = () => COUNTRIES[countryIndex++ % COUNTRIES.length];
+const operatorPath = (path, operatorId = operators.bridged) => `/v2/economic-operators/${operatorId}/${path}`;
+
+// The registers of migrations 122, 123 and 126 to 128.
+const PACKAGING_WRITERS_2_1 = [
+  { name: 'innovative packaging decision', send: (evidenceId) => post('/v2/packaging/PKG-A/innovative-decisions', { countryCode: nextCountry(), decision: 'no_decision_received', statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
+  { name: 'mark on a packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/marks', { markReference: `M-${randomUUID()}`, markKind: MARK_KINDS[0], description: 'x', concerns: MARK_SUBJECTS[0], present: true, statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
+  { name: 'recycling design statement', send: (evidenceId) => post('/v2/packaging/PKG-A/recycling-design-statements', { parameter: DESIGN_PARAMETERS[0], itemReference: `I-${randomUUID()}`, present: false, statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
+  { name: 'recycling process statement', send: (evidenceId) => post('/v2/packaging/PKG-A/recycling-process-statements', { componentId: 'CMP-A', postConsumer: true, statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
+];
+const OPERATOR_WRITERS_2_1 = [
+  { name: 'beverage sales part', send: (evidenceId, operatorId) => post(operatorPath('beverage-sales-parts', operatorId), { countryCode: nextCountry(), calendarYear: 2025, part: BEVERAGE_SALES_PARTS[0], measure: BEVERAGE_MEASURES[0], reusableInSystemQuantity: 1, otherQuantity: 1, evidenceId }) },
+  { name: 're-use report submission', send: (evidenceId, operatorId) => post(operatorPath('reuse-report-submissions', operatorId), { countryCode: nextCountry(), reportingYear: 2025, submissionState: 'not_submitted', evidenceId }) },
+];
 const WRITERS = [
   { name: 'engine register about a packaging (reuse conditions)', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/reuse-conditions', { conditionKind: 'art_11_1_d_emptied_without_damage', conditionMet: true, statedOn: '2026-05-01', evidenceId }) },
   { name: 'engine register about an operator (micro-enterprise statement)', subject: 'operator', send: (evidenceId) => post(`/v2/economic-operators/${operators.bridged}/micro-enterprise-statements`, { isMicroEnterprise: true, validFrom: `2024-${String(1 + (microDay++ % 12)).padStart(2, '0')}-0${1 + Math.floor(microDay / 12)}`, evidenceId }) },
   { name: 'engine register about a re-use system', subject: 'operator', send: (evidenceId) => post('/v2/reuse-systems', { systemName: `System ${randomUUID()}`, loopType: 'open_loop', systemOperatorId: operators.bridged, evidenceId }) },
   { name: 'engine register of 1.4.0 about a packaging (formats of Article 9(1))', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/art91-formats', { beverageBagOrSoftSingleServeUnit: false, stickyLabelFruitVegetables: false, statedOn: '2026-06-01', evidenceId }, 'packaging_editor') },
   { name: 'engine register of 1.4.0 about a packaging (transport units)', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/transport-annual-units', { countryCode: 'DE', calendarYear: 2025, target: 'art_29_1', reusableInSystemUnits: 1, otherUnits: 1, evidenceId }, 'packaging_editor') },
+  ...PACKAGING_WRITERS_2_1.map((writer) => ({ ...writer, subject: 'packaging' })),
+  ...OPERATOR_WRITERS_2_1.map((writer) => ({ ...writer, subject: 'operator', send: (evidenceId) => writer.send(evidenceId, operators.bridged) })),
   { name: 'heavy-metal result', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/heavy-metal-results', { componentId: 'CMP-A', metal: 'lead', value: 1, valueUnit: 'mg/kg', valueQualifier: 'measured', measuredOn: '2026-12-01', evidenceId }) },
   { name: 'corrective measure', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/corrective-measures', { nonconformityDescription: 'x', nonconformityIdentifiedOn: '2026-12-01', measureKind: 'recall', evidenceId }) },
   { name: 'operator verification', subject: 'packaging', send: (evidenceId) => post('/v2/packaging/PKG-A/operator-verifications', { operatorId: operators.bridged, operatorRole: 'importer', verificationKind: 'art_18_2_b_labelling', verifiedOn: '2026-01-15', outcome: 'confirmed', evidenceId }) },
@@ -291,7 +332,7 @@ test('the refusals have a stable code and a text in English, Polish and German, 
 // ---------------------------------------------------------------------------------------------------
 // The catalogue: every table that holds an evidence_id has a writer guarded here
 
-const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords, compostability, reuseCounts, eprRegistration, actCriteria, recycledContentPlants];
+const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords, compostability, reuseCounts, eprRegistration, actCriteria, recycledContentPlants, declaredRecords, awaitingActRecords];
 // Tables written outside the engine, with the function that guards the file (each driven by a test above).
 const GUARDED_OUTSIDE_THE_ENGINE = {
   packaging_heavy_metal_results: 'substance-service.mjs recordHeavyMetalResult',
@@ -308,7 +349,7 @@ const GUARDED_OUTSIDE_THE_ENGINE = {
   survey_answers: 'survey-service.mjs the answers of a survey request',
 };
 
-test('every table with an evidence_id has a guarded writer (the count is stated: 55 tables, 45 of the engine and 10 outside it)', async () => {
+test('every table with an evidence_id has a guarded writer (the count is stated: 61 tables, 51 of the engine and 10 outside it)', async () => {
   const columns = await admin(
     `SELECT DISTINCT c.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class f ON f.oid = k.confrelid
       WHERE k.contype = 'f' AND f.relname = 'evidence_files' AND c.relname <> 'scan_jobs'`);
@@ -325,7 +366,7 @@ test('every table with an evidence_id has a guarded writer (the count is stated:
   const accounted = new Set([...engine, ...Object.keys(GUARDED_OUTSIDE_THE_ENGINE)]);
   assert.deepEqual([...inDatabase].filter((table) => !accounted.has(table)).sort(), [], 'a table that takes a file with no guarded writer');
   assert.deepEqual([...accounted].filter((table) => !inDatabase.has(table)).sort(), [], 'a writer for a table that does not hold a file');
-  assert.equal(engine.size, 45, [...engine].sort().join(', '));
+  assert.equal(engine.size, 51, [...engine].sort().join(', '));
   assert.equal(Object.keys(GUARDED_OUTSIDE_THE_ENGINE).length, 10);
-  assert.equal(inDatabase.size, 55);
+  assert.equal(inDatabase.size, 61);
 });

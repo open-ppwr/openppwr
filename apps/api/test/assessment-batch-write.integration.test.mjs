@@ -222,6 +222,12 @@ async function scenario({ name, rulePackageFile, packagingTotal = 32, runs = 2 }
       for (const env of [reference, batched]) {
         await env.database.admin.query(`UPDATE packaging SET recycled_content_pct = CASE WHEN recycled_content_pct IS NULL THEN 33 ELSE recycled_content_pct + 17 END WHERE id IN (SELECT id FROM packaging ORDER BY id LIMIT 12)`);
         await env.database.admin.query(`UPDATE packaging SET mass_g = NULL WHERE id IN (SELECT id FROM packaging ORDER BY id OFFSET 12 LIMIT 5) OR id = 'ACME-PKG-009'`);
+        // The K1 package reads neither of the two columns above. An identification element recorded for eight packaging records turns the
+        // failing check of Article 15(5) into a passing one, so that the second run has gaps to close under that package too.
+        await env.database.admin.query(
+          `INSERT INTO packaging_identification (tenant_id, id, packaging_id, element, element_kind, medium, recorded_by)
+           SELECT tenant_id, md5('batch-write-identification|' || id)::uuid, id, 'LOT-1', 'batch_number', 'on_packaging', $1::uuid
+             FROM packaging ORDER BY id LIMIT 8`, [env.identities.compliance_manager.id]);
       }
     } else if (index === 2) {
       for (const env of [reference, batched]) await env.database.admin.query(`UPDATE packaging SET mass_g = $1 WHERE id = 'ACME-PKG-009'`, [offBalance]);
@@ -242,6 +248,10 @@ async function scenario({ name, rulePackageFile, packagingTotal = 32, runs = 2 }
   assert.ok(runs < 2 || a.assessments.some((row) => row.supersedes !== null), 'control: the second run chained to the first');
   const recorded = new Set(a.gaps.flatMap((gap) => gap.history.map((event) => event.action)));
   assert.ok(runs < 2 || recorded.has('closed_by_reassessment'), 'control: the second run closed a gap');
+  if (runs >= 2 && rulePackageFile === 'ppwr-k1-rule-package.json') {
+    const identified = a.gaps.filter((gap) => gap.identity.includes('|PPWR-K1-A15-5-IDENTIFICATION|') && gap.status === 'closed');
+    assert.equal(identified.length, 8, 'control: the recorded identification element closed the gap of Article 15(5) of eight packaging records');
+  }
   assert.ok(runs < 3 || recorded.has('reopened'), 'control: the third run reopened a gap');
   assert.deepEqual(b.assessments, a.assessments, 'assessments, inputs, evidence snapshots, results and the supersedes chain');
   assert.deepEqual(b.gaps, a.gaps, 'gaps and their history');
