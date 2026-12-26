@@ -152,3 +152,11 @@ test('cors with no Origin header (same-origin or non-browser client) passes thro
   assert.equal(called, true);
   assert.equal(headers['Access-Control-Allow-Origin'], undefined);
 });
+
+test('the web CSP lets the page connect to its own origin only: no address of a deployment is built in', () => {
+  const connectSources = (csp) => csp.split(';').map((part) => part.trim().split(/\s+/u)).find(([name]) => name === 'connect-src')?.slice(1);
+  assert.deepEqual(connectSources(WEB_CSP), ["'self'"]);
+  assert.doesNotMatch(WEB_CSP, /https?:|openppwr/u);
+  // negative control: the policy of 2.2.0 is caught by the same reading
+  assert.deepEqual(connectSources("default-src 'self'; connect-src 'self' https://api.openppwr.eu; object-src 'none'"), ["'self'", 'https://api.openppwr.eu']);
+});

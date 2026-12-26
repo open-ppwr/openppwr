@@ -195,18 +195,9 @@ services:
       # functions is not authority by itself. The API verifies at startup that this URL connects as openppwr_staff_access.
       OPENPPWR_STAFF_ACCESS_DATABASE_URL: ${OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD:+postgres://openppwr_staff_access:${OPENPPWR_STAFF_ACCESS_DATABASE_PASSWORD}@postgres/openppwr}
       OPENPPWR_IMAGE_DIGEST: ${OPENPPWR_IMAGE_DIGEST:-}
-      # The browser origins the API will answer. Absent means the built-in list, which names this project's
-      # own hostnames and therefore no self-hoster's.
-      #
-      # Named here because it was not, and the omission made the documented escape hatch inert: the API reads
-      # OPENPPWR_CORS_ALLOWED_ORIGINS, `openppwr.env.example` did not mention it, and `--env-file` only
-      # supplies values for this file's own `${...}` interpolation — it never injects a variable into a
-      # container. So an operator who found the setting, set it correctly, and restarted saw no change, with
-      # nothing to distinguish "wrong value" from "never delivered". Same defect the host-map variables had.
-      #
-      # Usually unnecessary now: the same-origin path works once `web` forwards the real scheme, which it
-      # does. This is for the cases same-origin cannot cover -- a separate front-end origin, or an operator
-      # who wants the answer pinned explicitly rather than derived.
+      # Browser origins the API answers besides its own, comma-separated. Empty means same-origin only, which is what
+      # the shipped web service needs. Set it when a front end on another origin calls the API, or when a proxy in front
+      # of `web` changes the `Host` header. Named here because `--env-file` never injects a variable into a container.
       OPENPPWR_CORS_ALLOWED_ORIGINS: ${OPENPPWR_CORS_ALLOWED_ORIGINS:-}
       # Where security events go besides stdout. All five are absent by default and absent means off:
       # nothing is sent, nothing is attempted, and the API says nothing about alerting at all. Naming
@@ -440,6 +431,9 @@ services:
       # untrusted-by-default posture the application code already enforces on its own.
       OPENPPWR_TRUST_X_FORWARDED_HOST: ${OPENPPWR_TRUST_X_FORWARDED_HOST:-}
       OPENPPWR_TRUST_CF_CONNECTING_IP: ${OPENPPWR_TRUST_CF_CONNECTING_IP:-}
+      # `true` only when an external load balancer or monitor asks `/health/ready` through this service. It queries the
+      # database for a caller without a credential, so it answers 404 otherwise. No healthcheck in this file needs it.
+      OPENPPWR_WEB_PUBLIC_READINESS: ${OPENPPWR_WEB_PUBLIC_READINESS:-}
     depends_on:
       api: {condition: service_healthy}
     # `edge` for the published port; `app` to reach the API. Not `data` or `scanner` — the one

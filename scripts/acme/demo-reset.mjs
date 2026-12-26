@@ -31,15 +31,23 @@ const expectedSlug = process.env.OPENPPWR_DEMO_TENANT_SLUG || 'acme-eu-demo';
 const scopedArgument = process.argv.find((argument) => argument.startsWith('--tenant-slug='));
 const scopedSlug = scopedArgument ? scopedArgument.slice('--tenant-slug='.length) : null;
 
-// Tables truncated on reset, ordered so dependants go first. `tenants` and `identities` are
-// deliberately absent: bootstrap is a one-time operation and deleting identities would destroy
-// credentials that cannot be reissued, which is how a demo reset turns into a bricked deployment.
-const DEMO_TABLES = [
-  'dossier_artifacts', 'review_snapshots', 'assessment_results', 'assessments', 'gaps',
-  'scan_jobs', 'evidence_files', 'evidence_requirements',
-  'bom_lines', 'boms', 'packaging', 'components', 'materials', 'suppliers',
-  'import_row_results', 'import_runs', 'audit_events',
-];
+// What is cleared is not listed here. It is read from the body of `reset_openppwr_demo_tenant()`, the function behind the reset
+// of the web interface: one list, in an order its references allow, held complete by its own integration test. A list of this
+// script's own fell behind it and left registers of the previous demonstration in place. `tenants` and `identities` are not on
+// it: bootstrap is a one-time operation and deleted credentials cannot be reissued.
+//
+// Three tables of that list are left out. `assessment_runs`, its chunks and `review_freeze_runs` are run history that a trigger
+// lets only the owner of the function delete, and this script does not get around that guard. The reset of the web interface
+// clears them.
+const RUN_HISTORY = ['assessment_runs', 'assessment_run_chunks', 'review_freeze_runs'];
+
+async function demoTables(client) {
+  const found = await client.query(`SELECT prosrc FROM pg_proc WHERE proname = 'reset_openppwr_demo_tenant'`);
+  const body = found.rows[0]?.prosrc ?? '';
+  const named = [...body.matchAll(/DELETE FROM ([a-z_][a-z0-9_]*)/gu)].map((match) => match[1]).filter((table) => !RUN_HISTORY.includes(table));
+  if (!named.includes('packaging')) throw new Error('the reset function of this database names no table to clear; apply the migrations first');
+  return named;
+}
 
 // Tables never cleared by any reset path. audit_events is append-only: migration 001 blocks row-level
 // mutation and migration 007 blocks TRUNCATE.
@@ -113,77 +121,38 @@ async function resetOneTenant(client, slug) {
     return fail(`refusing to act: tenant "${slug}" carries no synthetic-data disclaimer`);
   }
 
-  const before = await tenantCounts(client, DEMO_TABLES);
+  const cleared = await demoTables(client);
+  const measured = [...cleared, ...AUDIT_PRESERVED];
+  const before = await tenantCounts(client, measured);
   const mine = (counts) => Object.entries(counts).reduce((sum, [table, byTenant]) => sum + (byTenant[tenant.id] || 0), 0);
 
   if (dryRun) {
-    console.log(`DEMO_RESET_SCOPED_DRY_RUN tenant=${slug} id=${tenant.id} tables=${DEMO_TABLES.length} rows_for_this_tenant=${mine(before)} other_tenants_preserved=yes dataset_sha256=${createHash('sha256').update(canonicalAcmeJson()).digest('hex')}`);
+    console.log(`DEMO_RESET_SCOPED_DRY_RUN tenant=${slug} id=${tenant.id} tables=${measured.length} rows_for_this_tenant=${mine(before)} other_tenants_preserved=yes dataset_sha256=${createHash('sha256').update(canonicalAcmeJson()).digest('hex')}`);
     return null;
   }
 
-  // Single transaction, dependants first. A partially reset tenant is worse than one never reset.
-  //
-  // The order below is NOT the same as DEMO_TABLES, and the difference is load-bearing. The global path
-  // uses TRUNCATE ... CASCADE, which resolves foreign keys itself, so its list only has to be roughly
-  // right. A scoped DELETE has no CASCADE and must satisfy every constraint as it goes.
-  //
-  // Found by this failing, closed, and rolling back: `gaps.current_assessment_id` references
-  // `assessments`, and DEMO_TABLES deletes assessments first. Nothing was lost, because the whole
-  // thing is one transaction — but the ordering had to be stated explicitly rather than inherited.
-  const SCOPED_DELETE_ORDER = [
-    'dossier_artifacts', 'review_snapshots',
-    // gaps first: it points at assessments, and at packaging.
-    'gaps', 'assessment_results', 'assessments',
-    'scan_jobs', 'evidence_files', 'evidence_requirements',
-    'bom_lines', 'boms', 'packaging', 'components', 'materials', 'suppliers',
-    'import_row_results', 'import_runs', 'audit_events',
-  ];
-
-  // Preserved on purpose, and the reason is a security property rather than a convenience.
-  //
-  // `audit_events` carries a BEFORE UPDATE OR DELETE row trigger that raises 'audit events are
-  // append-only'. A scoped reset therefore cannot delete audit history even if asked to, which is the
-  // behaviour we want: clearing a demonstration's business data should not erase the record that the
-  // demonstration happened.
-  //
-  // Worth knowing, and recorded rather than smoothed over: a row trigger does not fire on TRUNCATE, so
-  // the global reset path above *can* erase the audit chain. Append-only is therefore append-only for
-  // the application role and for any DELETE, but not against a privileged operator using TRUNCATE.
-  const SCOPED_PRESERVED = ['audit_events'];
-  // The two lists must describe the same tables, or a scoped reset would silently leave rows behind.
-  const missing = DEMO_TABLES.filter((table) => !SCOPED_DELETE_ORDER.includes(table));
-  const extra = SCOPED_DELETE_ORDER.filter((table) => !DEMO_TABLES.includes(table));
-  if (missing.length || extra.length) {
-    return fail(`scoped delete order disagrees with DEMO_TABLES: missing=${missing.join(',') || 'none'} extra=${extra.join(',') || 'none'}`);
-  }
-
+  // Single transaction, dependants first: a partially reset tenant is worse than one never reset. A scoped DELETE has no
+  // CASCADE of its own to lean on, so the order of the function body is used as it stands. `audit_events` is not on that list
+  // and is never deleted: its row trigger would refuse, and a reset must not erase the record that the demonstration happened.
   await client.query('BEGIN');
-  for (const table of SCOPED_DELETE_ORDER) {
-    if (SCOPED_PRESERVED.includes(table)) continue;
-    const hasTenant = await client.query(
-      `SELECT 1 FROM information_schema.columns WHERE table_name=$1 AND column_name='tenant_id'`,
-      [table],
-    );
-    if (!hasTenant.rowCount) continue;
-    await client.query(`DELETE FROM ${table} WHERE tenant_id=$1`, [tenant.id]);
-  }
+  await client.query("SELECT set_config('openppwr.tenant_id', $1, true)", [tenant.id]);
+  for (const table of cleared) await client.query(`DELETE FROM ${table} WHERE tenant_id=$1`, [tenant.id]);
   await client.query('COMMIT');
   // PostgreSQL cannot make one transaction span two independently authenticated sessions. Destructive work
   // commits first; only then may the maintenance principal truthfully record completion. A missing
   // maintenance URL is rejected before BEGIN, so normal operation never knowingly performs an unaudited reset.
   await recordResetEvent({
-    tenantId: tenant.id, mode: 'scoped', clearedTables: SCOPED_DELETE_ORDER.length - SCOPED_PRESERVED.length, clearedRows: mine(before),
+    tenantId: tenant.id, mode: 'scoped', clearedTables: cleared.length, clearedRows: mine(before),
   });
 
-  const after = await tenantCounts(client, DEMO_TABLES);
-  const clearable = DEMO_TABLES.filter((table) => !SCOPED_PRESERVED.includes(table));
-  const remaining = clearable.reduce((sum, table) => sum + ((after[table] || {})[tenant.id] || 0), 0);
+  const after = await tenantCounts(client, measured);
+  const remaining = cleared.reduce((sum, table) => sum + ((after[table] || {})[tenant.id] || 0), 0);
   if (remaining !== 0) return fail(`domain data was not cleared for "${slug}": ${remaining} rows remain`);
-  const preserved = SCOPED_PRESERVED.reduce((sum, table) => sum + ((after[table] || {})[tenant.id] || 0), 0);
+  const preserved = AUDIT_PRESERVED.reduce((sum, table) => sum + ((after[table] || {})[tenant.id] || 0), 0);
 
   // The point of this mode: prove nothing else moved.
   const collateral = [];
-  for (const table of DEMO_TABLES) {
+  for (const table of measured) {
     for (const [tenantId, count] of Object.entries(before[table] || {})) {
       if (tenantId === tenant.id) continue;
       const now = (after[table] || {})[tenantId] ?? 0;
@@ -226,9 +195,10 @@ async function main() {
 
     const checksum = createHash('sha256').update(canonicalAcmeJson()).digest('hex');
     const before = await client.query('SELECT count(*)::int AS packaging FROM packaging');
+    const truncatable = await demoTables(client);
 
     if (dryRun) {
-      console.log(`DEMO_RESET_DRY_RUN tenant=${tenant.slug} tables=${DEMO_TABLES.length} packaging_now=${before.rows[0].packaging} seed=${ACME_DATASET.seed} generator=${ACME_DATASET.generatorVersion} dataset_sha256=${checksum}`);
+      console.log(`DEMO_RESET_DRY_RUN tenant=${tenant.slug} tables=${truncatable.length} packaging_now=${before.rows[0].packaging} seed=${ACME_DATASET.seed} generator=${ACME_DATASET.generatorVersion} dataset_sha256=${checksum}`);
       return null;
     }
 
@@ -239,7 +209,6 @@ async function main() {
     // global reset: the row-level immutability trigger from migration 001 does not fire on TRUNCATE,
     // because there are no rows to iterate. Clearing a demonstration's business data must not erase the
     // record that the demonstration happened.
-    const truncatable = DEMO_TABLES.filter((table) => !AUDIT_PRESERVED.includes(table));
     await client.query('BEGIN');
     await client.query(`TRUNCATE TABLE ${truncatable.join(', ')} RESTART IDENTITY CASCADE`);
     await client.query('COMMIT');
@@ -252,7 +221,7 @@ async function main() {
     if (after.rows[0].packaging !== 0) return fail('domain data was not cleared');
     if (identities.rows[0].identities === 0) return fail('identities were destroyed; credentials cannot be reissued');
 
-    console.log(`DEMO_RESET_PASS tenant=${tenant.slug} cleared_tables=${DEMO_TABLES.length} identities_preserved=${identities.rows[0].identities} seed=${ACME_DATASET.seed} schema=${ACME_DATASET.schemaVersion} generator=${ACME_DATASET.generatorVersion} dataset_sha256=${checksum} next=import-acme-dataset`);
+    console.log(`DEMO_RESET_PASS tenant=${tenant.slug} cleared_tables=${truncatable.length} identities_preserved=${identities.rows[0].identities} seed=${ACME_DATASET.seed} schema=${ACME_DATASET.schemaVersion} generator=${ACME_DATASET.generatorVersion} dataset_sha256=${checksum} next=import-acme-dataset`);
     return null;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

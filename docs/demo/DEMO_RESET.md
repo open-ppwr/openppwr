@@ -77,9 +77,13 @@ It refuses to run when:
 
 ## What it clears, and what it deliberately keeps
 
-Cleared, in one transaction, so a partially reset demo cannot exist: dossier artifacts, review
-snapshots, assessment results, assessments, gaps, scan jobs, evidence files, evidence requirements,
-BOM lines, BOMs, packaging, components, materials, suppliers, import runs and results, audit events.
+Cleared, in one transaction, so a partially reset demo cannot exist: every table that the reset of the web interface
+(`reset_openppwr_demo_tenant()`) clears, which the script reads from that function, so it keeps no list of its own. That is
+the catalogue, the assessments, gaps and evidence, the economic operators, the re-use systems and every register, the
+import records and the dossiers.
+
+Not cleared by the script: the run history (`assessment_runs`, its chunks, `review_freeze_runs`), which a database trigger
+lets only the reset function delete (the reset of the web interface clears it); the survey templates; the audit chain.
 
 **Kept: `tenants` and `identities`.** Bootstrap is a one-time, whole-deployment operation — the API
 refuses it once a tenant exists, and credentials are stored only as hashes. Deleting identities
@@ -102,6 +106,32 @@ node scripts/acme/demo-reset.mjs
 
 Then re-import the deterministic dataset through the normal import path, exactly as a user would:
 the files produced by `npm run acme:export` are the same ones published on the demo page.
+
+## Example entries of the registers
+
+After the import and before the first assessment, record the fictional register entries (see `ACME_DATA_SPEC.md`):
+
+```sh
+OPENPPWR_DEMO_SEED_CONFIRM=yes \
+OPENPPWR_SEED_API_URL=https://... \
+node scripts/acme/seed-registers.mjs --identities /path/to/acme-bootstrap.json
+```
+
+`OPENPPWR_SEED_TOKEN` can be given in place of `--identities`. The script writes through the API as that signed-in actor,
+records nothing twice, and refuses without the confirmation or when the tenant does not hold the ACME catalogue. Run it
+again after every reset, after the import. A run after an assessment marks the results read from the same subjects as out of
+date until the assessment is run again.
+
+`openppwr-installer bootstrap-acme` runs it after the catalogue import and before the first assessment, inside the `api`
+container. On an installed deployment the same run, after a reset and the import, is:
+
+```sh
+OPENPPWR_SEED_TOKEN=... docker compose exec -T -e OPENPPWR_SEED_TOKEN -e OPENPPWR_DEMO_SEED_CONFIRM=yes \\
+  -e OPENPPWR_SEED_API_URL=http://127.0.0.1:3000 api /nodejs/bin/node scripts/acme/seed-registers.mjs
+```
+
+`OPENPPWR_SEED_TOKEN` is the `compliance_manager` token; `docker compose` takes the files and the environment file of the
+deployment (see `openppwr-installer status`).
 
 | Variable | Purpose |
 |---|---|

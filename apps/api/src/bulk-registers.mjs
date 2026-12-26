@@ -18,6 +18,13 @@ import { MARKET_ROLES, recordPackagingMarket } from './packaging-markets-service
 import { COMPOSTABILITY_BULK_REGISTERS } from './compostability-service.mjs';
 import { PLANT_BULK_REGISTERS } from './recycled-content-plants-service.mjs';
 import { REUSE_COUNT_BULK_REGISTERS } from './reuse-counts-service.mjs';
+import { appendOnlyBulk } from './bulk-register-adapter.mjs';
+import {
+  innovativePackagingDecisions, packagingLanguageRecords, packagingMarks, substanceResultReportLinks,
+} from './declared-records-service.mjs';
+import { AWAITING_ACT_REGISTERS } from './awaiting-act-records-service.mjs';
+import { RECORDED_INFRINGEMENT_BULK_REGISTER } from './recorded-infringements.mjs';
+import { ACT_INDEPENDENT_REGISTERS } from './act-independent-records-service.mjs';
 
 const column = (name, field, type, extra = {}) => Object.freeze({ name, field, type, ...extra });
 const packagingColumn = column('packaging_id', 'packagingId', 'text', { required: true, description: 'Identifier of the packaging record, as in the catalogue.' });
@@ -103,6 +110,26 @@ export const BULK_REGISTERS = Object.freeze([
   ...COMPOSTABILITY_BULK_REGISTERS,
   ...PLANT_BULK_REGISTERS,
   ...REUSE_COUNT_BULK_REGISTERS,
+  // Registers of migrations 120-129. A register of `defineRegister` needs one entry here and nothing else
+  // (`bulk-register-adapter.mjs`): import, template, exchange export and screen follow from it.
+  appendOnlyBulk({ key: 'substance-report-links', title: 'Test reports of the substance results (Article 5(6))', register: substanceResultReportLinks }),
+  appendOnlyBulk({ key: 'language-records', title: 'Languages understood, required and used (Article 16(1), 39(2))', register: packagingLanguageRecords }),
+  appendOnlyBulk({ key: 'innovative-decisions', title: 'Decisions of authorities on innovative packaging (Article 6(10))', register: innovativePackagingDecisions }),
+  appendOnlyBulk({ key: 'packaging-marks', title: 'Marks on the packaging (Article 12(8))', register: packagingMarks }),
+  RECORDED_INFRINGEMENT_BULK_REGISTER,
+  appendOnlyBulk({ key: 'recycling-design-statements', title: 'Design for recycling: stated parameters (Annex II, Table 4)', register: AWAITING_ACT_REGISTERS.recyclingDesignStatements }),
+  appendOnlyBulk({ key: 'recycling-process-statements', title: 'Recycling of the plastic part: stated facts (Article 7(3), 7(9))', register: AWAITING_ACT_REGISTERS.recyclingProcessStatements }),
+  appendOnlyBulk({ key: 'beverage-sales-parts', title: 'Beverage sales by part (Article 29(6), 29(7))', register: AWAITING_ACT_REGISTERS.beverageSalesParts }),
+  appendOnlyBulk({ key: 'distributor-pools', title: 'Pools of final distributors (Article 29(12))', register: AWAITING_ACT_REGISTERS.distributorPools }),
+  appendOnlyBulk({ key: 'distributor-pool-members', title: 'Members of pools of final distributors (Article 29(12))', register: AWAITING_ACT_REGISTERS.distributorPoolMembers }),
+  appendOnlyBulk({ key: 'reuse-report-submissions', title: 'Submissions of the re-use report (Article 31(1))', register: AWAITING_ACT_REGISTERS.reuseReportSubmissions }),
+  appendOnlyBulk({ key: 'producer-draft-particulars', title: 'Producer particulars of the DRAFT format of Article 44(14), Ares(2026)7688068', register: AWAITING_ACT_REGISTERS.producerDraftParticulars }),
+  appendOnlyBulk({ key: 'draft-report-categories', title: 'Report categories of the DRAFT format of Article 44(14), Ares(2026)7688068', register: AWAITING_ACT_REGISTERS.draftReportCategories }),
+  // Registers of migrations 130-132.
+  appendOnlyBulk({ key: 'component-separability', title: 'Components separable under mechanical stress (Article 6(9))', register: ACT_INDEPENDENT_REGISTERS.componentSeparabilityStatements }),
+  appendOnlyBulk({ key: 'label-statements', title: 'Labels on the packaging (Article 12)', register: ACT_INDEPENDENT_REGISTERS.packagingLabelStatements }),
+  appendOnlyBulk({ key: 'data-carriers', title: 'Data carriers of the packaging (Article 12)', register: ACT_INDEPENDENT_REGISTERS.packagingDataCarriers }),
+  appendOnlyBulk({ key: 'sales-area-exemptions', title: 'Exempted sales areas (Article 29(11))', register: ACT_INDEPENDENT_REGISTERS.salesAreaExemptionStatements }),
 ]);
 
 const BY_KEY = new Map(BULK_REGISTERS.map((spec) => [spec.key, spec]));

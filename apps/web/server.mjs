@@ -27,6 +27,9 @@ const trustCloudflare=String(process.env.OPENPPWR_TRUST_CF_CONNECTING_IP||'').to
 // Off by default: an unconfirmed proxy chain must not let a client choose its own surface via a header
 // it controls. Cloudflare Tunnel does not need this — it sets Host directly per hostname.
 const trustForwardedHost=String(process.env.OPENPPWR_TRUST_X_FORWARDED_HOST||'').toLowerCase()==='true';
+// Off by default: `/health/ready` of the API asks the database, so this tier forwards it only when the operator says that an
+// external load balancer or monitor needs it. No shipped healthcheck crosses this tier (see the route below).
+const publicReadiness=String(process.env.OPENPPWR_WEB_PUBLIC_READINESS||'').toLowerCase()==='true';
 const forwardedHeaderNames=['x-forwarded-for','x-real-ip','cf-connecting-ip','forwarded'];
 
 // The scheme the browser actually used, which this tier used to discard and replace with a guess.
@@ -161,23 +164,24 @@ async function serve(request,response){
     response.end('{"error":{"code":"UNKNOWN_HOST"}}');
     return;
   }
-  // The API's liveness and readiness are proxied, and were not.
+  // The API's liveness is proxied on every surface rather than routed by hostname, because a load balancer or an
+  // orchestrator sends whatever Host header it was configured with. Its body is a constant and it consults nothing.
   //
-  // Only the versioned API paths reached the proxy, so `/health/live` and `/health/ready` fell through to static
-  // file serving and answered 404 on every deployment -- while the release and upgrade notes tell an
-  // operator to point a load balancer at exactly those paths. Found on a live multi-host deployment, by
-  // a verification script, not by any test: the container healthcheck asks the API container directly
-  // and never crosses this tier, so the only probe that worked was the one nobody had to be told about.
-  //
-  // Proxied on every surface rather than routed by hostname, because a load balancer or an orchestrator
-  // sends whatever Host header it was configured with -- frequently a bare IP address -- and a readiness
-  // check that depends on getting the hostname right fails closed exactly when it matters. Neither body
-  // discloses anything: liveness is a constant, and readiness is a boolean plus the name of the
-  // subsystem that is not ready.
+  // Readiness is not public. It asks the database on behalf of a caller that has shown no credential and is not rate
+  // limited, and nothing that ships with the product reaches it through this tier: the container healthchecks ask each
+  // service on its own loopback address, and `openppwr-installer verify` asks `/health` here and the container states.
+  // An operator whose load balancer needs it turns it on with OPENPPWR_WEB_PUBLIC_READINESS=true. Refused explicitly,
+  // because a path left to fall through would reach the single-page fallback and answer 200 to every probe.
   //
   // `/health` is deliberately not here. It is answered above by this tier about itself, and a probe
   // asking the web server whether the web server is alive should not start depending on the API.
-  if(url.pathname==='/health/live'||url.pathname==='/health/ready'){proxy(request,response);return;}
+  if(url.pathname==='/health/live'){proxy(request,response);return;}
+  if(url.pathname==='/health/ready'){
+    if(publicReadiness){proxy(request,response);return;}
+    response.writeHead(404,withSecurityHeaders({'content-type':'application/json','cache-control':'no-store'}));
+    response.end('{"error":{"code":"RESOURCE_NOT_FOUND"}}');
+    return;
+  }
   if(isApiPath(url.pathname)){
     // The API is reachable through its own host, and through the application and demonstration hosts
     // because their pages call it same-origin. It is not reachable through the documentation, status

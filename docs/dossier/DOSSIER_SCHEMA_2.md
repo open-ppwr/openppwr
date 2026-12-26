@@ -1,8 +1,17 @@
-# OpenPPWR Community Dossier Schema 2.0.0
+# OpenPPWR Community Dossier Schema 2.0.0 and 2.1.0
 
 Status: schema `2.0.0`, written by releases from 2.0.0. The schema of `1.0.0` stays valid forever: `DOSSIER_SCHEMA.md` describes it, and
 its program (`packages/dossier/src/v1`) is frozen. A dossier is rendered and verified by the program of the `schemaVersion` written in
 its own snapshot or archive, never by the version of the code that runs.
+
+## Schema 2.1.0: operator records (from 2.3.0)
+
+A review that holds entries of the registers of the operator is written in schema `2.1.0`: schema `2.0.0` plus the section `operatorRecords`
+(`register`, `title`, `record`, optionally `withheldFields`). An entry is a statement of the operator and carries no rule, outcome, effect or
+status. A review without entries stays in `2.0.0`, byte for byte as before. `2.0.0` with the section, or `2.1.0` without it, is refused.
+
+A verifier of 2.1.0 or earlier refuses a `2.1.0` archive by name (`DOSSIER_SCHEMA_UNSUPPORTED`); verify it with 2.3.0 or later. Archives of
+`1.0.0` and `2.0.0` verify as before. Everything said below about schema 2 holds for both versions.
 
 ## What changed against 1.0.0
 
@@ -72,12 +81,12 @@ the manifest (`reviewNotice`). The verifier refuses a German archive without it.
 ## Verification without a server
 
 ```
-node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0] [--json]
+node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0|2.1.0] [--json]
 ```
 
 Exit 0 valid, 1 invalid (reasons printed), 2 wrong use. In code: `verifyDossierArchive(buffer, options)` from `@openppwr/dossier` (also
 `@openppwr/dossier/verify`). It needs no database and no network and accepts the archives of 1.0.0 (names with `_` in place of `/`, with a
-warning), 1.3.0, 1.4.0 and 2.0.0.
+warning), 1.3.0, 1.4.0, 2.0.0 and 2.3.0 (schema 2.1.0).
 
 ### What is checked in every archive (no hash needed)
 

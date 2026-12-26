@@ -46,9 +46,9 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `2.1.0` |
+| Verified against version | `2.3.0` |
 | First migration | `001` |
-| Last migration | `129` |
+| Last migration | `134` |
 | Named permissions | `20` |
 | Login principals | `9` |
 | Roles in the registry | `9` |
@@ -418,7 +418,7 @@ should be read as asserting that they are complete.
 
 **Installer.** One script, `scripts/installer/openppwr-installer`, with a fixed dispatch table:
 `preflight`, `install`, `verify-archive`, `configure`, `start`, `bootstrap`, `bootstrap-acme`, `verify`,
-`credentials`, `backup-key init|show`, `journal-retention apply|show`, `backup`, `restore`, `upgrade-check`, `upgrade`,
+`credentials`, `backup-key init|show`, `journal-retention apply|show`, `backup`, `restore`, `upgrade-check`, `tls-adopt`, `upgrade`,
 `rollback`, `status`, `stop`, `uninstall`. `bootstrap` creates an operator's own tenant and
 `bootstrap-acme` creates the fictional demonstration one; they differ in whether the tenant is marked as a
 demonstration and whether the synthetic catalogue is loaded, which is why they are two commands rather than
@@ -450,7 +450,8 @@ not, bounded so that a probe cannot hang. `/health` keeps its published meaning 
 defect was that the container healthcheck asked the wrong question rather than that the answer to this one
 was wrong — and an orchestrator restarting on failed liveness would restart a healthy API on every database
 blink, which is the failure this separation exists to prevent. The container healthcheck, in both the image
-and the Compose file, probes `/health/ready`.
+and the Compose file, probes `/health/ready`. Through the web port `/health/live` is forwarded and `/health/ready` answers 404 unless
+`OPENPPWR_WEB_PUBLIC_READINESS=true` (since 2.3.0).
 
 **Logs and redaction.** Every service logs to `journald` with a per-service tag. Retention is bounded by
 both age and size — `scripts/validation/log-retention-gate.mjs` fails the build if a service loses its

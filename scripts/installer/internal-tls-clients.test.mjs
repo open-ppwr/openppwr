@@ -19,6 +19,8 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { OWN_SIDECAR_NAME, handWrittenTls } from './hand-written-tls.fixture.mjs';
+
 const installer = fileURLToPath(new URL('./openppwr-installer', import.meta.url));
 const source = readFileSync(installer, 'utf8');
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -178,6 +180,71 @@ test('a default installation passes without starting a container, and upgrade as
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const upgrade = source.slice(source.indexOf('\nupgrade(){'));
   assert.ok(upgrade.indexOf('require_tls_survives_upgrade') < upgrade.indexOf('backup "$upgrade_backup"'));
+});
+
+// ---- 1c. tls-adopt moves the hand-written settings into the overlay -----------------------------------------------------------------------
+const fullHand = handWrittenTls(releaseCompose, releaseOverlay);
+
+function run(dir, text) {
+  return spawnSync('sh', ['-c', lib(dir, [load(), `SOURCE_ROOT='${posix(root)}'`, dockerStub, 'need_root(){ :; }', 'need(){ :; }', text].join('\n'))], { encoding: 'utf8' });
+}
+const rendered = (dir) => {
+  const result = run(dir, 'compose config --format json');
+  assert.equal(result.status, 0, result.stderr);
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted).map((x) => JSON.stringify(x)).sort()
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  return sorted(JSON.parse(result.stdout).services);
+};
+
+test('sidecars written into docker-compose.yml block the upgrade, tls-adopt moves them, and nothing that runs changes', { skip: noCompose }, () => {
+  const dir = installation(null, fullHand);
+  const overlay = join(dir, 'docker-compose.internal-tls.yml');
+  try {
+    const refused = keep(dir);
+    assert.equal(refused.status, 99, `${refused.stdout}${refused.stderr}`);
+    for (const expected of ['service openppwr-api-tls', 'service openppwr-web-tls', `service ${OWN_SIDECAR_NAME}`, 'service openppwr-clamd-client', 'web: ports', 'web: OPENPPWR_API_ORIGIN', 'clamav: CLAMD_CONF_TCPAddr']) {
+      assert.ok(refused.stderr.includes(`TLS_SETTING_WOULD_BE_LOST ${expected}`), expected);
+    }
+    assert.match(refused.stderr, /tls-adopt/u);
+    const before = rendered(dir);
+
+    const adopted = run(dir, 'tls_adopt');
+    assert.equal(adopted.status, 0, `${adopted.stdout}${adopted.stderr}`);
+    assert.match(adopted.stdout, /TLS_ADOPT_PASS overlay=/u);
+    assert.deepEqual(rendered(dir), before, 'installed file plus adopted overlay renders as the installed file alone');
+    assert.doesNotMatch(readFileSync(overlay, 'utf8'), /D0|R0|W0|postgres:\/\//u, 'no value of the environment file is written into the overlay');
+
+    const kept = keep(dir);
+    assert.equal(kept.status, 0, kept.stderr);
+
+    // What upgrade then does: the release file replaces the hand-written one. Every TLS setting is still there.
+    writeFileSync(join(dir, 'docker-compose.yml'), releaseCompose);
+    assert.deepEqual(rendered(dir), before);
+
+    // A second run does not overwrite a file the host owns.
+    const text = readFileSync(overlay, 'utf8');
+    const again = run(dir, 'tls_adopt');
+    assert.equal(again.status, 98, again.stderr);
+    assert.equal(readFileSync(overlay, 'utf8'), text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tls-adopt writes nothing on a default installation, and removes a derived overlay that would not keep every setting', { skip: noCompose }, () => {
+  const plain = installation(null);
+  try {
+    const result = run(plain, 'tls_adopt');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /nothing_to_adopt=true/u);
+    assert.equal(existsSync(join(plain, 'docker-compose.internal-tls.yml')), false);
+  } finally { rmSync(plain, { recursive: true, force: true }); }
+  const dir = installation(null, fullHand);
+  try {
+    // A derivation that forgets one sidecar must not leave its file behind.
+    const result = run(dir, `TLS_ADOPT_SCRIPT=$(printf '%s' "$TLS_ADOPT_SCRIPT" | sed 's/Object.entries(by)){/Object.entries(by)){if(name==="openppwr-api-tls")continue;/')\ntls_adopt`);
+    assert.equal(result.status, 98, `${result.stdout}${result.stderr}`);
+    assert.match(result.stderr, /settings would still be lost/u);
+    assert.equal(existsSync(join(dir, 'docker-compose.internal-tls.yml')), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 // ---- 2. the web port over TLS ------------------------------------------------------------------------------------------------------------

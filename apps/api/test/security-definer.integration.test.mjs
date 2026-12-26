@@ -60,6 +60,10 @@ const EXPECTED_DEFINER_FUNCTIONS = Object.freeze([
   'review_snapshot_record_basis',
   // Migration 125. The trigger of review_snapshots that copies the recorded infringements in effect into the record of the freeze (reviewed below).
   'review_snapshot_record_infringements',
+  // Migration 133. The records of the attached registers, for the freeze and the working report (the current tenant only; the verifier only inside its job),
+  // and the trigger that copies them into the record of the freeze.
+  'openppwr_current_register_records',
+  'review_snapshot_record_registers',
   // Migration 115 (reviewed one by one, see the test "the functions of migration 115 are each reviewed" below): the verifier claims the runs awaiting
   // verification, promotes or rejects the proposals of the run it is bound to and returns a chunk to the assessor; the assessor plans the chunks of its run.
   'claim_openppwr_verification',
@@ -128,6 +132,8 @@ const EXECUTE_BY_ROLE = Object.freeze({
     'bootstrap_openppwr_demo_users',
     'bootstrap_openppwr_identities',
     'create_openppwr_tenant',
+    // Migration 133: the register entries of the tenant of the transaction, which this role may already read table by table.
+    'openppwr_current_register_records',
     'openppwr_tenant_count',
     // Migration 028. The route it backs (`POST /v1/scan-jobs/:id/requeue`) is gated on the tenant-admin
     // permission inside the function body — the request-serving role must still hold EXECUTE to reach it.
@@ -164,7 +170,7 @@ const EXECUTE_BY_ROLE = Object.freeze({
   openppwr_assessor: ['append_openppwr_audit_event', 'claim_openppwr_assessment_run', 'plan_openppwr_run_chunks', 'purge_openppwr_assessment_run_chunks'],
   // Migration 115. The verifier recomputes what the assessor proposed and is the only principal that completes a run: it claims verification work and the freeze
   // runs, promotes proposals and returns a chunk, and records its audit events.
-  openppwr_verifier: ['append_openppwr_audit_event', 'claim_openppwr_review_freeze_run', 'claim_openppwr_verification', 'confirm_openppwr_assessments', 'promote_openppwr_assessment_proposals', 'return_openppwr_chunk_for_recomputation', 'update_openppwr_gaps'],
+  openppwr_verifier: ['append_openppwr_audit_event', 'claim_openppwr_review_freeze_run', 'claim_openppwr_verification', 'confirm_openppwr_assessments', 'openppwr_current_register_records', 'promote_openppwr_assessment_proposals', 'return_openppwr_chunk_for_recomputation', 'update_openppwr_gaps'],
   // The reset, and the right to record that it happened — nothing else. The append function refuses any
   // action other than `demo.reset` from this principal.
   openppwr_maintenance: ['append_openppwr_audit_event', 'openppwr_demo_reset_available', 'reset_openppwr_demo_tenant'],

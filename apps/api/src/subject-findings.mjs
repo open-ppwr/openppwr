@@ -27,6 +27,31 @@ const row = (rule, subjectKey, outcome, judgedAt) => ({
   ruleId: rule.id, subjectKey, outcome, evaluatedAt: judgedAt, evaluatedAtUs: String(BigInt(judgedAt.getTime()) * 1000n), legalArticle: rule.legalBasis?.article ?? null,
 });
 
+// A restricted read looks every result up by its assessment (LATERAL with OFFSET 0 keeps the planner from turning it into a scan of
+// every result of the tenant, which is what it chooses for the few thousand assessments of a chunk).
+const historySql = (restriction, restricted) => `SELECT a.subject_kind, a.subject, a.rule_id, a.evaluated_at, (extract(epoch from a.evaluated_at) * 1000000)::bigint::text AS evaluated_at_us, r.outcome,
+       v.legal_basis->>'article' AS legal_article
+  FROM assessments a
+  ${restricted ? 'CROSS JOIN LATERAL (SELECT x.outcome FROM assessment_results x WHERE x.tenant_id = a.tenant_id AND x.assessment_id = a.id OFFSET 0) r' : 'JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id'}
+  JOIN rule_versions v ON v.tenant_id = a.tenant_id AND v.rule_id = a.rule_id AND v.version = a.rule_version
+ WHERE a.status IN ('completed', 'superseded') AND a.evaluated_at <= $1::timestamptz${restriction}
+ ORDER BY a.evaluated_at, a.id`;
+
+// A run over some packagings (one chunk of a background run) reads only the history it can use: the markets of those packagings
+// and the plants and years they have a failing finding about. Without the restriction every chunk read the history of the whole
+// tenant again. A run over all packagings reads everything. The two kinds are grouped apart, so each is ordered on its own.
+async function readSubjectHistory(client, { at, packagingIds, failingByPackaging }) {
+  const until = at.toISOString();
+  const plantKeys = packagingIds && [...new Set(packagingIds.flatMap((id) => (failingByPackaging.get(id) ?? []).map((found) => found.key)))];
+  const read = async (kind, column, values) => (await client.query(
+    historySql(` AND a.subject_kind = '${kind}'${values ? ` AND a.${column} = ANY($2::text[])` : ''}`, Boolean(values)),
+    values ? [until, values] : [until],
+  )).rows;
+  const market = await read('packaging_market', 'packaging_id', packagingIds);
+  const plant = plantKeys && !plantKeys.length ? [] : await read('plant_year', 'subject_key', plantKeys);
+  return [...market, ...plant];
+}
+
 /**
  * @param rules    the rules in force on Articles 5 to 12, of every kind
  * @param evaluate ({ rule, input, evidence, subject }) => outcome
@@ -46,23 +71,13 @@ export async function loadSubjectFindings(client, tenantId, { rules, universe = 
       }
     }
   }
-  const history = (await client.query(
-    `SELECT a.subject_kind, a.subject, a.rule_id, a.evaluated_at, (extract(epoch from a.evaluated_at) * 1000000)::bigint::text AS evaluated_at_us, r.outcome,
-            v.legal_basis->>'article' AS legal_article
-       FROM assessments a JOIN assessment_results r ON r.tenant_id = a.tenant_id AND r.assessment_id = a.id
-       JOIN rule_versions v ON v.tenant_id = a.tenant_id AND v.rule_id = a.rule_id AND v.version = a.rule_version
-      WHERE a.subject_kind IN ('packaging_market', 'plant_year') AND a.status IN ('completed', 'superseded') AND a.evaluated_at <= $1::timestamptz
-      ORDER BY a.evaluated_at, a.id`,
-    [at.toISOString()],
-  )).rows;
+  const history = await readSubjectHistory(client, { at, packagingIds, failingByPackaging });
   const marketHistory = new Map();
   const plantHistory = new Map();
-  const wanted = packagingIds ? new Set(packagingIds) : null;
   for (const past of history) {
     const record = { ruleId: past.rule_id, outcome: past.outcome, evaluatedAt: past.evaluated_at, evaluatedAtUs: past.evaluated_at_us, legalArticle: past.legal_article };
     if (past.subject_kind === 'packaging_market') {
       const { packagingId, country } = past.subject;
-      if (wanted && !wanted.has(packagingId)) continue;
       if (!marketHistory.has(packagingId)) marketHistory.set(packagingId, []);
       marketHistory.get(packagingId).push({ ...record, subjectKey: `market:${country}` });
     } else {

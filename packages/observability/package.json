@@ -1,2 +1,2 @@
-{"name":"@openppwr/observability","version":"2.1.0","private":true,"license":"Apache-2.0",
+{"name":"@openppwr/observability","version":"2.3.0","private":true,"license":"Apache-2.0",
   "author": "Attentus sp. z o.o. (https://attentus.pl)","type":"module","exports":"./src/index.mjs","scripts":{"lint":"node --check src/index.mjs && node --check src/smtp.mjs","typecheck":"node --check src/index.mjs && node --check src/smtp.mjs","test":"node --test test/observability.test.mjs test/redaction.test.mjs test/alert-routing.test.mjs test/alert-email.test.mjs test/smtp.test.mjs","test:unit":"npm test","build":"node --check src/index.mjs && node --check src/smtp.mjs"}}

@@ -187,6 +187,7 @@ const ERROR_MESSAGE_KEYS={
   READY_FOR_REVIEW_INCOMPLETE:'errReviewIncomplete',
   NO_RULES_IN_FORCE:'errNoRulesInForce',
   READY_FOR_REVIEW_STALE:'errReviewStale',
+  REVIEW_RECORDS_CHANGED:'errReviewRecordsChanged',
   BULK_EXPORT_BUSY:'errExportBusy',
   BULK_EXPORT_CLIENT_TOO_SLOW:'errExportTooSlow',
 };

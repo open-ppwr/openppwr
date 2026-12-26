@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verifies a dossier archive on this computer: no server, no database, no network.
 //
-//   node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0] [--json]
+//   node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0|2.1.0] [--json]
 //
 // Exit code 0: the archive is valid. 1: it is not valid (the reasons are printed). 2: the command was used wrongly.
 // A valid archive is internally consistent. The first line says how far it is tied to a record held outside it:
@@ -23,7 +23,7 @@ const expectedSchemaVersion = flag('--schema');
 const [file, ...rest] = args;
 
 if (!file || rest.length || expectedSnapshotSha256 === '' || expectedManifestSha256 === '' || expectedSchemaVersion === '') {
-  console.error('Usage: node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0] [--json]');
+  console.error('Usage: node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0|2.1.0] [--json]');
   process.exit(2);
 }
 

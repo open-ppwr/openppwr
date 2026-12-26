@@ -219,7 +219,7 @@
 #dossier tr:target,#gaps tr:target{outline:3px solid currentColor}
 .rd-block .table-wrap{margin:.5rem 0}
 .rd-block p.field-help{margin:.25rem 0 .5rem}
-.registers td .badge,.exchange td .badge{white-space:normal;overflow-wrap:anywhere}
+.registers td .badge,.exchange td .badge{white-space:normal;overflow-wrap:break-word}
 /* Spacing of text around framed groups and tables. `.field-help` pulls itself up by .5rem to sit under a control, which made it
    touch a legend above it and the bottom border of a table above it. */
 .actions{align-items:flex-start}

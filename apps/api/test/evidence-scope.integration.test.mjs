@@ -36,6 +36,7 @@ import * as actCriteria from '../src/act-criteria-service.mjs';
 import * as recycledContentPlants from '../src/recycled-content-plants-service.mjs';
 import * as declaredRecords from '../src/declared-records-service.mjs';
 import * as awaitingActRecords from '../src/awaiting-act-records-service.mjs';
+import * as actIndependentRecords from '../src/act-independent-records-service.mjs';
 import { BEVERAGE_SALES_PARTS, DESIGN_PARAMETERS } from '../../../packages/packaging-master/src/awaiting-act-records.mjs';
 import { MARK_KINDS, MARK_SUBJECTS } from '../../../packages/packaging-master/src/declared-records.mjs';
 import { BEVERAGE_MEASURES } from '../../../packages/packaging-master/src/reuse-counts.mjs';
@@ -332,7 +333,7 @@ test('the refusals have a stable code and a text in English, Polish and German, 
 // ---------------------------------------------------------------------------------------------------
 // The catalogue: every table that holds an evidence_id has a writer guarded here
 
-const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords, compostability, reuseCounts, eprRegistration, actCriteria, recycledContentPlants, declaredRecords, awaitingActRecords];
+const REGISTER_MODULES = [producerFacts, derogationFacts, eprRegisters, minimisation, reuseSystems, reuseTargets, restrictedFormats, siteDuties, substancesOfConcern, obligationRecords, compostability, reuseCounts, eprRegistration, actCriteria, recycledContentPlants, declaredRecords, awaitingActRecords, actIndependentRecords];
 // Tables written outside the engine, with the function that guards the file (each driven by a test above).
 const GUARDED_OUTSIDE_THE_ENGINE = {
   packaging_heavy_metal_results: 'substance-service.mjs recordHeavyMetalResult',
@@ -349,7 +350,7 @@ const GUARDED_OUTSIDE_THE_ENGINE = {
   survey_answers: 'survey-service.mjs the answers of a survey request',
 };
 
-test('every table with an evidence_id has a guarded writer (the count is stated: 61 tables, 51 of the engine and 10 outside it)', async () => {
+test('every table with an evidence_id has a guarded writer (the count is stated: 65 tables, 55 of the engine and 10 outside it)', async () => {
   const columns = await admin(
     `SELECT DISTINCT c.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class f ON f.oid = k.confrelid
       WHERE k.contype = 'f' AND f.relname = 'evidence_files' AND c.relname <> 'scan_jobs'`);
@@ -366,7 +367,7 @@ test('every table with an evidence_id has a guarded writer (the count is stated:
   const accounted = new Set([...engine, ...Object.keys(GUARDED_OUTSIDE_THE_ENGINE)]);
   assert.deepEqual([...inDatabase].filter((table) => !accounted.has(table)).sort(), [], 'a table that takes a file with no guarded writer');
   assert.deepEqual([...accounted].filter((table) => !inDatabase.has(table)).sort(), [], 'a writer for a table that does not hold a file');
-  assert.equal(engine.size, 51, [...engine].sort().join(', '));
+  assert.equal(engine.size, 55, [...engine].sort().join(', '));
   assert.equal(Object.keys(GUARDED_OUTSIDE_THE_ENGINE).length, 10);
-  assert.equal(inDatabase.size, 61);
+  assert.equal(inDatabase.size, 65);
 });

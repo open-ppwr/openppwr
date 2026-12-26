@@ -43,6 +43,9 @@ export const BASELINE_MIGRATION_NAME = '097_working_report_audit_action.sql';
 // the model and of the API, so the checks and notices about 1.4.0 data do not apply to it.
 export const SECOND_BASELINE_MIGRATION_NUMBER = 119;
 export const SECOND_BASELINE_MIGRATION_NAME = '119_verifier_write_limits.sql';
+// The last migration of 2.1.0. A later build installs over it; it is treated as 2.0.0 is, because no check or notice about 1.4.0 data applies.
+export const THIRD_BASELINE_MIGRATION_NUMBER = 129;
+export const THIRD_BASELINE_MIGRATION_NAME = '129_epr_draft_format_fields.sql';
 // Verified, not merely hoped: every gate of this repository runs PostgreSQL 18, and so does the Compose file of 1.4.0 and of 2.0.0.
 // A data directory cannot change its major version under a container upgrade, so an installation that runs another major is
 // not one this upgrade has ever been exercised on.
@@ -58,6 +61,10 @@ export class UpgradeCheckError extends Error {
 }
 
 const migrationNumber = (name) => Number(/^(\d+)/u.exec(name)?.[1] ?? NaN);
+const RELEASE_BASELINES = Object.freeze([
+  { version: '2.0.0', level: SECOND_BASELINE_MIGRATION_NUMBER, name: SECOND_BASELINE_MIGRATION_NAME },
+  { version: '2.1.0', level: THIRD_BASELINE_MIGRATION_NUMBER, name: THIRD_BASELINE_MIGRATION_NAME },
+]);
 const cut = (items) => ({ items: items.slice(0, LIST_LIMIT), truncated: Math.max(0, items.length - LIST_LIMIT) });
 
 function finding(code, kind, title, summary, action, { count = null, items = [], data = {} } = {}) {
@@ -136,20 +143,21 @@ async function checkB1(context) {
   const newer = migrationFiles.filter((name) => migrationNumber(name) > BASELINE_MIGRATION_NUMBER && applied.has(name));
   const level = Math.max(0, ...[...applied].map(migrationNumber).filter(Number.isFinite));
   context.schemaLevel = level;
-  // Exactly the schema of 2.0.0: every migration up to its last one, none above it and none unknown.
-  if (unknown.length === 0 && missing.length === 0 && level === SECOND_BASELINE_MIGRATION_NUMBER
-    && migrationFiles.every((name) => migrationNumber(name) > SECOND_BASELINE_MIGRATION_NUMBER || applied.has(name))) {
-    context.from = '2.0.0';
+  // Exactly the schema of 2.0.0 or of 2.1.0: every migration up to its last one, none above it and none unknown.
+  const later = RELEASE_BASELINES.find((release) => release.level === level);
+  if (later && unknown.length === 0 && missing.length === 0
+    && migrationFiles.every((name) => migrationNumber(name) > later.level || applied.has(name))) {
+    context.from = later.version;
     return null;
   }
   if (applied.size === 0) {
     return finding('B1', 'blocker', 'No migration ledger', 'The database has no record of applied migrations, so it is not an OpenPPWR installation at 1.4.0.',
-      'Upgrade to this release is supported from 1.4.0 and 2.0.0 only. If this is a new installation, run configure and start instead of upgrade.', { count: 1, data: { reason: 'no_ledger', schemaLevel: 0, requiredLevel: BASELINE_MIGRATION_NUMBER } });
+      'Upgrade to this release is supported from 1.4.0, 2.0.0 and 2.1.0 only. If this is a new installation, run configure and start instead of upgrade.', { count: 1, data: { reason: 'no_ledger', schemaLevel: 0, requiredLevel: BASELINE_MIGRATION_NUMBER } });
   }
   if (missing.length > 0) {
     return finding('B1', 'blocker', 'The installation is older than 1.4.0',
       `The database is at migration level ${String(level).padStart(3, '0')}; ${missing.length} migration(s) of 1.4.0 (up to ${BASELINE_MIGRATION_NAME}) have not been applied.`,
-      'Upgrade to 1.4.0 first, with the installer of 1.4.0, and run this upgrade again. Upgrading to this release is supported from 1.4.0 and 2.0.0 only; nothing has been changed.',
+      'Upgrade to 1.4.0 first, with the installer of 1.4.0, and run this upgrade again. Upgrading to this release is supported from 1.4.0, 2.0.0 and 2.1.0 only; nothing has been changed.',
       { count: missing.length, items: missing, data: { reason: 'older', schemaLevel: level, requiredLevel: BASELINE_MIGRATION_NUMBER } });
   }
   if (unknown.length > 0) {
@@ -431,7 +439,7 @@ export async function runUpgradeCheck({
     await run('B5', 'blocker', checkB5);
     await run('B6', 'blocker', checkB6);
     if (schemaIsBaseline) {
-      const secondBaseline = context.from === '2.0.0';
+      const secondBaseline = Boolean(context.from);
       for (const [code, check] of secondBaseline ? BLOCKER_CHECKS_FROM_2_0 : BLOCKER_CHECKS) await run(code, 'blocker', check);
       for (const [code, check] of secondBaseline ? [] : NOTICE_CHECKS) await run(code, 'notice', check);
     } else {
@@ -447,13 +455,13 @@ export async function runUpgradeCheck({
     schema: REPORT_SCHEMA,
     status,
     exitCode: status === 'clear' ? 0 : status === 'blocked' ? 2 : 3,
-    target: { migrationLevel: Math.max(...migrationFiles.map(migrationNumber)), baselineMigration: context.from === '2.0.0' ? SECOND_BASELINE_MIGRATION_NAME : BASELINE_MIGRATION_NAME },
+    target: { migrationLevel: Math.max(...migrationFiles.map(migrationNumber)), baselineMigration: RELEASE_BASELINES.find((release) => release.version === context.from)?.name ?? BASELINE_MIGRATION_NAME },
     facts: { schemaLevel: context.schemaLevel, ...facts },
     blockers: order(blockers),
     notices: order(notices),
     notEvaluated: order(notEvaluated),
     // I7 is about /v1, which 2.0.0 already removed.
-    limitations: context.from === '2.0.0' ? LIMITATIONS.filter((item) => item.code !== 'I7') : LIMITATIONS,
+    limitations: context.from ? LIMITATIONS.filter((item) => item.code !== 'I7') : LIMITATIONS,
   };
 }
 

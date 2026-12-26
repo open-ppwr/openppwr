@@ -66,19 +66,18 @@ test('with a host map the runtime serves each hostname its own surface and refus
       assert.deepEqual(await (await as(hostname,'/health')).json(),{status:'ok',component:'web',surface});
     }
 
-    // The API's liveness and readiness must reach the API from every surface, including hostnames that
-    // are refused the rest of the API. A load balancer or an orchestrator sends whatever Host header it
-    // was configured with -- frequently a bare IP -- and a readiness probe that depends on getting the
-    // hostname right fails closed exactly when it matters.
+    // The API's liveness must reach the API from every surface, including hostnames that are refused the rest of the
+    // API. Readiness asks the database, so without OPENPPWR_WEB_PUBLIC_READINESS this tier answers 404 itself and the
+    // API is never asked (the next test turns the flag on).
     //
-    // Asserted as "the API answered" rather than "not 404", which is what an earlier version of this test
-    // checked and why it passed against the broken code: an unproxied path falls through to static
-    // serving and the single-page fallback returns 200, so "not 404" was true while the probe was
-    // reaching the wrong tier entirely.
-    for(const hostname of ['docs.openppwr.eu','status.openppwr.eu','community.openppwr.eu','openppwr.eu']){
-      for(const path of ['/health/live','/health/ready']){
-        const probe=await as(hostname,path);
-        assert.deepEqual(await probe.json(),{proxied:true},`${path} on ${hostname} must reach the API, not the static tier`);
+    // Asserted as "the API answered" rather than "not 404": an unproxied path can fall through to static serving,
+    // where the single-page fallback returns 200.
+    for(const hostname of ['docs.openppwr.eu','status.openppwr.eu','community.openppwr.eu','openppwr.eu','app.openppwr.eu','api.openppwr.eu']){
+      assert.deepEqual(await (await as(hostname,'/health/live')).json(),{proxied:true},`/health/live on ${hostname} must reach the API`);
+      for(const path of ['/health/ready','/v2/../health/ready','/health/ready?x=1']){
+        const refused=await as(hostname,path);
+        assert.equal(refused.status,404,`${path} on ${hostname} is public`);
+        assert.equal((await refused.json()).error.code,'RESOURCE_NOT_FOUND');
       }
     }
 
@@ -216,4 +215,24 @@ test('an unknown path that looks like a file or a dotfile answers 404, not the s
     child.kill();
     await rm(webRoot,{recursive:true,force:true});
   }
+});
+
+test('readiness is forwarded to the API only when the operator asks for it',async()=>{
+  const seen=[];
+  const api=http.createServer((request,response)=>{seen.push(request.url);response.writeHead(200,{'content-type':'application/json'});response.end('{"proxied":true}');});
+  const apiPort=await listen(api);
+  try{
+    for(const [value,status] of [['true',200],['TRUE',200],['',404],['yes',404],['false',404]]){
+      const reservation=http.createServer();
+      const webPort=await listen(reservation);
+      await new Promise((resolve)=>reservation.close(resolve));
+      const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,OPENPPWR_WEB_HOST:'127.0.0.1',OPENPPWR_WEB_PORT:String(webPort),OPENPPWR_API_ORIGIN:`http://127.0.0.1:${apiPort}`,OPENPPWR_WEB_PUBLIC_READINESS:value},stdio:'ignore'});
+      try{
+        await waitFor(`http://127.0.0.1:${webPort}/health`);
+        seen.length=0;
+        assert.equal((await fetch(`http://127.0.0.1:${webPort}/health/ready`)).status,status,`OPENPPWR_WEB_PUBLIC_READINESS="${value}"`);
+        assert.deepEqual(seen,status===200?['/health/ready']:[]);
+      }finally{child.kill();}
+    }
+  }finally{await new Promise((resolve)=>api.close(resolve));}
 });

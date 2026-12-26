@@ -28,6 +28,7 @@ const WORKING_REPORT = closed({
     packagingInReport: integer(0), results: integer(0), resultsInForce: integer(0), outcomes: mapOf(integer(0), 'The number of results in force per outcome.'),
     fail: integer(0), unknown: integer(0), openGaps: integer(0), openGapsWithoutOwner: integer(0), missingAssessments: integer(0),
     staleAssessments: integer(0), historicalResults: integer(0), toComplete: integer(0), evidenceOutstanding: integer(0),
+    operatorRecords: integer(0),
   }),
   freezeReadiness: closed({
     ready: { type: 'boolean' }, refusalCode: text(128, { nullable: true }), packagingCount: integer(0), rulesInForce: integer(0), expectedAssessments: integer(0),
@@ -51,6 +52,10 @@ const WORKING_REPORT = closed({
   })),
   rulesInForce: array(closed({ ruleId: ID, version: VERSION, sourceReference: NID, effectiveFrom: WHEN, effectiveTo: WHEN })),
   upcomingRules: array(closed({ ruleId: ID, version: VERSION, sourceReference: NID, effectiveFrom: WHEN })),
+  operatorRecords: array(closed({
+    register: text(64), title: text(256), record: mapOf({ type: ['string', 'number', 'boolean', 'null'] }, 'The fields of the register entry; a statement of the operator, not a result.'),
+    withheldFields: array(text(64)),
+  }, { optional: ['withheldFields'] })),
   truncated: { type: 'boolean' },
 });
 

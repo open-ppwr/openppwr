@@ -41,6 +41,7 @@ const serviceSources = [
   'apps/api/src/recycled-content-plants-service.mjs', 'apps/api/src/reuse-counts-service.mjs', 'packages/packaging-master/src/reuse-counts.mjs',
   'apps/api/src/declared-records-service.mjs', 'packages/packaging-master/src/declared-records.mjs',
   'apps/api/src/awaiting-act-records-service.mjs', 'packages/packaging-master/src/awaiting-act-records.mjs',
+  'apps/api/src/act-independent-records-service.mjs', 'packages/packaging-master/src/act-independent-records.mjs',
   'packages/packaging-master/src/claim-minimums.mjs',
 ].map(read);
 const allApiSource = [appSource, ...serviceSources].join('\n');
@@ -55,6 +56,7 @@ const { TRANSPORT_REGISTERS } = await import(new URL('apps/api/src/reuse-targets
 const OBLIGATIONS = await import(new URL('apps/api/src/obligation-records-service.mjs', root));
 const DEROGATION = await import(new URL('apps/api/src/derogation-facts-service.mjs', root));
 const AWAITING = await import(new URL('apps/api/src/awaiting-act-records-service.mjs', root));
+const INDEPENDENT = await import(new URL('apps/api/src/act-independent-records-service.mjs', root));
 const DECLARED = await import(new URL('apps/api/src/declared-records-service.mjs', root));
 const REGISTRATION = await import(new URL('apps/api/src/epr-registration-registers.mjs', root));
 const COMPOST = await import(new URL('apps/api/src/compostability-service.mjs', root));
@@ -225,6 +227,10 @@ const ACCEPTED = {
   'reuse-reports': { top: () => fieldsOf(AWAITING.reuseReportSubmissions) },
   'producer-draft-particulars': { top: () => fieldsOf(AWAITING.producerDraftParticulars) },
   'draft-report-categories': { top: () => fieldsOf(AWAITING.draftReportCategories) },
+  'component-separability': { top: () => fieldsOf(INDEPENDENT.componentSeparabilityStatements) },
+  'label-statements': { top: () => fieldsOf(INDEPENDENT.packagingLabelStatements) },
+  'data-carriers': { top: () => fieldsOf(INDEPENDENT.packagingDataCarriers) },
+  'sales-area-exemptions': { top: () => fieldsOf(INDEPENDENT.salesAreaExemptionStatements) },
   'packaging-marks': { top: () => fieldsOf(DECLARED.packagingMarks) },
   'innovative-decisions': { top: () => fieldsOf(DECLARED.innovativePackagingDecisions) },
 };
@@ -571,6 +577,10 @@ test('the values a form offers equal the values the API accepts, for every regis
     'reuse-reports': AWAITING.reuseReportSubmissions,
     'producer-draft-particulars': AWAITING.producerDraftParticulars,
     'draft-report-categories': AWAITING.draftReportCategories,
+    'component-separability': INDEPENDENT.componentSeparabilityStatements,
+    'label-statements': INDEPENDENT.packagingLabelStatements,
+    'data-carriers': INDEPENDENT.packagingDataCarriers,
+    'sales-area-exemptions': INDEPENDENT.salesAreaExemptionStatements,
     'packaging-marks': DECLARED.packagingMarks,
     'innovative-decisions': DECLARED.innovativePackagingDecisions,
     'epr-status': EPR_REGISTERS.producerStatus, 'epr-mandates': EPR_REGISTERS.eprMandates, 'epr-data-transfers': EPR_REGISTERS.eprTransfers,

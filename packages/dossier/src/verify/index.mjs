@@ -3,7 +3,7 @@
 // Verification of a dossier archive, without a server, a database or a network.
 //
 // The verifier is chosen by the `schemaVersion` written in the archive's own dossier.json, never by the version of the
-// code that runs it: a dossier made by 1.0.0, 1.3.0, 1.4.0 or 2.0.0 is judged by the rules of its own schema. A schema
+// code that runs it: a dossier made by 1.0.0, 1.3.0, 1.4.0, 2.0.0 or 2.3.0 is judged by the rules of its own schema. A schema
 // version this code does not know is refused with a code. The verifier of schema 1.0.0 is never removed.
 //
 // What a valid result proves, and what it does not. It proves that the archive is internally consistent: every file is
@@ -25,10 +25,10 @@ import { GERMAN_REVIEW_MARKER, manifestDescription, LOCALES } from '../v2/catalo
 import { buildScope } from '../v2/scope.mjs';
 import { MANIFEST_VERSION_2, manifestEntries } from '../v2/build.mjs';
 import { renderDossierPdf2Isolated } from '../v2/render-isolated.mjs';
-import { SCHEMA_VERSION_2, validateDossier2 } from '../v2/validate.mjs';
+import { SCHEMA_VERSIONS_2, isSchema2, validateDossier2 } from '../v2/validate.mjs';
 
 export const SCHEMA_VERSION_1 = '1.0.0';
-export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze([SCHEMA_VERSION_1, SCHEMA_VERSION_2]);
+export const SUPPORTED_SCHEMA_VERSIONS = Object.freeze([SCHEMA_VERSION_1, ...SCHEMA_VERSIONS_2]);
 export const MANIFEST_NAME = 'checksum-manifest.json';
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
@@ -138,7 +138,7 @@ export async function verifyDossierArchive(input, options = {}) {
   else logical = await verifySchema2({ entries, manifest, dossier, pdfEntry, check, result, options });
   // A file outside the places a dossier has (the two documents, `evidence/` and `annex/`) is a file nobody listed in the snapshot: the manifest can be rewritten to carry
   // it, so it is refused here rather than accepted because the manifest names it (S20b-09). Schema 1 archives keep their own, frozen, rules.
-  if (logical && result.schemaVersion === SCHEMA_VERSION_2) {
+  if (logical && isSchema2(result.schemaVersion)) {
     const stray = logical.filter((file) => !(file.name === 'dossier.json' || file.name === 'dossier.pdf' || file.name.startsWith('evidence/') || file.name.startsWith('annex/')));
     check('file-names-known', stray.length === 0, 'ARCHIVE_FILE_UNEXPECTED', `The archive holds files a dossier does not have: ${stray.slice(0, 5).map((file) => JSON.stringify(file.name)).join(', ')}.`);
   }
@@ -182,7 +182,7 @@ function verifySchema1({ entries, manifest, check, result }) {
 
 async function verifySchema2({ entries, manifest, dossier, pdfEntry, check, result, options }) {
   const keys = ['algorithm', 'description', 'files', 'locale', 'manifestVersion', 'schemaVersion', 'scope', 'snapshotSha256', ...(dossier.locale === 'de' ? ['reviewNotice'] : [])];
-  if (!check('manifest-shape-v2', sameKeys(manifest, keys) && manifest.manifestVersion === MANIFEST_VERSION_2 && manifest.algorithm === 'SHA-256' && Array.isArray(manifest.files), 'MANIFEST_SHAPE', `The manifest of schema 2.0.0 has exactly the keys ${keys.join(', ')}, manifestVersion ${MANIFEST_VERSION_2} and algorithm SHA-256.`)) return null;
+  if (!check('manifest-shape-v2', sameKeys(manifest, keys) && manifest.manifestVersion === MANIFEST_VERSION_2 && manifest.algorithm === 'SHA-256' && Array.isArray(manifest.files), 'MANIFEST_SHAPE', `The manifest of schema ${dossier.schemaVersion} has exactly the keys ${keys.join(', ')}, manifestVersion ${MANIFEST_VERSION_2} and algorithm SHA-256.`)) return null;
   check('manifest-schema', manifest.schemaVersion === dossier.schemaVersion, 'MANIFEST_SCHEMA_MISMATCH', 'The manifest names another schema than dossier.json.');
   check('manifest-locale', LOCALES.includes(dossier.locale) && manifest.locale === dossier.locale, 'MANIFEST_LOCALE_MISMATCH', 'The locale of the manifest differs from the locale of dossier.json, or it is not en, pl or de.');
   if (!LOCALES.includes(dossier.locale)) return null;

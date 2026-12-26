@@ -1,4 +1,4 @@
-# Known limitations — 2.1.0
+# Known limitations — 2.3.0
 
 - **1.x receives no fixes from 2.0.0.** Only 2.x receives fixes, security fixes included (`SECURITY.md`). The defects of 1.4.0 below are corrected in 2.0.0 only.
 - **`rollback` fails in 1.3.0 and 1.4.0 and leaves the application stopped.** Do not run it on those releases; the backups are intact and a tested procedure takes its place: see [Rolling back an upgrade fails in 1.3.0 and 1.4.0](#rolling-back-an-upgrade-fails-in-130-and-140). The defect is corrected in 2.0.0.
@@ -20,7 +20,7 @@
   on the day of release could not pull it, and no anonymous evidence since then establishes that it can
   be. `ghcr.io/open-ppwr/openppwr:1.0.0` is the reference that was confirmed to work anonymously; use it
   if the mirror refuses.
-- **The human security review described next was performed on the 1.0.0 revision and does not cover 1.1.1, 1.2.0, 1.3.0, 1.4.0, 2.0.0 or 2.1.0.** They were gated by automated security gates and, for 1.3.0 and 1.4.0, and for 2.0.0 by the review of the release, by adversarial reviews carried out by AI agents that had not written the code; no human security review of their changes has been carried out. The 1.0.0 review: a human security review binds that release, and its independence is narrower than the phrase usually implies.** It was performed on the revision this release ships, by a reviewer who wrote none of the code, schema or gates under review, working through the judgement-required areas with six of the fifteen adversarial attempts executed in front of them rather than read about. That reviewer owns the product: independent of the authorship, **not** independent of the organisation. **No third-party security assessment and no external penetration test has been carried out**, and none is claimed. An earlier review exists against `0.2.0-beta.1`; it does not bind this release, and is not being counted twice.
+- **The human security review described next was performed on the 1.0.0 revision and does not cover 1.1.1, 1.2.0, 1.3.0, 1.4.0, 2.0.0, 2.1.0 or 2.3.0.** They were gated by automated security gates and, for 1.3.0 and 1.4.0, and for 2.0.0 by the review of the release, by adversarial reviews carried out by AI agents that had not written the code; no human security review of their changes has been carried out. The 1.0.0 review: a human security review binds that release, and its independence is narrower than the phrase usually implies.** It was performed on the revision this release ships, by a reviewer who wrote none of the code, schema or gates under review, working through the judgement-required areas with six of the fifteen adversarial attempts executed in front of them rather than read about. That reviewer owns the product: independent of the authorship, **not** independent of the organisation. **No third-party security assessment and no external penetration test has been carried out**, and none is claimed. An earlier review exists against `0.2.0-beta.1`; it does not bind this release, and is not being counted twice.
 - **Eleven of the fifteen adversarial attempts in that review were not made**, and six deployment-dependent gate stages — including DAST and the two-tenant isolation matrix — did not run at this revision. The reviewer was offered a run against a live deployment before deciding and declined it. That is a decision about sufficiency, recorded as one; it is not coverage.
 - Legal review of the privacy, cookie and company information has **not** been performed by a qualified lawyer, and every page carrying that information says so.
 - German regulatory wording carries an internal preview annotation rather than qualified regulatory review, and says so in German. Statements that would have described the state of the legislation rather than the state of this product were withheld rather than published on that basis.
@@ -176,14 +176,19 @@ Kept for operators who still run 1.1.1 or 1.2.0.
 - **1.2.0: further K1 rules can report a wrong or an incomplete result.** `FAIL` without a recorded breach: Annex VII when an element that does not apply was left empty; Article 15(4) while a re-assessment is still to come; Article 5(1) when the assessment names no file; Article 22(1) when a hand-over was not entered; from 2030, Article 7(1) with small plastic parts and Articles 7(1) and 24(1) for exempted packaging, because an exemption cannot be recorded. `UNKNOWN` that hides a recorded problem: a declaration without a signature when another entry is missing; a late answer to an authority while another request is open; heavy metals far above 100 mg/kg when one of the other values or the glass type is not entered. The Article 16 rule stays `UNKNOWN` for packaging with components of another supplier.
 - **Up to 1.2.0, smaller points.** File names inside the dossier ZIP use `_` where the manifest has `/`. An import with tens of thousands of bill-of-materials lines can occupy a request for a minute. An invalid expiry date of a file is answered with 500 instead of a message about the field.
 
-## Limits of 2.1.0
+## Limits since 2.1.0, open in 2.3.0
 
-- **Records that wait for an act are not judged.** The eight new registers store data; no rule reads them. 31 obligations still wait for an act of the Commission. Fields taken from the draft act of Article 44(14) may change.
-- **Not recorded.** Separation of an integral component under stress (Article 6(9)), the data carrier and the label facts of Article 12, the exemptions of Article 29(11) and the report layout of the draft of Article 44.
-- **The new registers have no CSV import** and do not enter a dossier or the draft report.
-- **A long assessment history slows background runs.** The findings of a subject are read from the whole history for every chunk; the effect on a large tenant was not measured.
-- **Upgrade and screens.** The upgrade from 2.0.0 was not rehearsed on an installation and the new screens were not reviewed in a browser. The installer of 2.1.0 refuses to upgrade an installation whose TLS configuration was written by hand (code 99).
-- The limits of 2.0.0 below apply to 2.1.0 as well.
+- **Records that wait for an act are not judged.** The eight registers of 2.1.0 store data; no rule reads them. 31 obligations still wait for an act of the Commission. Fields taken from the draft act of Article 44(14) may change.
+- **The records of 2.3.0 are statements.** Component separability (Article 6(9)), labels and data carriers (Article 12) and exempted sales areas (Article 29(11)) are stored as stated: no rule reads them, the content of a label is not examined, no component is reclassified and no exemption is decided.
+- **Not recorded.** The report layout of the draft of Article 44.
+- **Operator records in a dossier.** A review frozen before the upgrade holds none. Personal data of the draft producer particulars and the contact point of a pool are not included, only the names of the filled fields; free text of every register is included as recorded. The dossier PDF draws at most 500 entries per register and cuts a value at 200 characters; `dossier.json` holds all. A dossier that holds such records is in dossier schema 2.1.0; the verifier of 2.1.0 and earlier refuses it (`DOSSIER_SCHEMA_UNSUPPORTED`): verify such a dossier with 2.3.0 or later.
+- **A register record added while a review is being frozen refuses that freeze** (`REVIEW_RECORDS_CHANGED`); freeze again.
+- **The kinds of CSV files of the registers are titled in English** in every language.
+- **The upgrade to 2.3.0 was not rehearsed with backup and rollback**, on a test or a production installation; the migrations from a 2.1.0 schema are covered by a test.
+- **The view of the inputs of the registration rules (Article 44) shows the names of the inputs and the reason codes as the API sends them**, in every language.
+- **The upgrade was not rehearsed on a production installation.** The upgrade of an installation with TLS written by hand and its rollback were rehearsed on a test installation with demonstration data.
+- **The nginx pin of an internal TLS overlay already on a host is not changed by an upgrade**; it is replaced by hand (`deploy/community/docker-compose.internal-tls.yml`).
+- The limits of 2.0.0 below apply to 2.3.0 as well.
 
 ## Limits of 2.0.0
 

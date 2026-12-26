@@ -1,6 +1,6 @@
 {
   "name": "openppwr",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "private": true,
   "description": "OpenPPWR Community open-core packaging compliance platform",
   "license": "Apache-2.0",
@@ -53,6 +53,7 @@
     "test:installer:seed-generations": "node --test scripts/installer/seed-generations.test.mjs",
     "test:installer:verifier-service": "node --test scripts/installer/verifier-service.test.mjs",
     "test:installer:restore-database": "node --test scripts/installer/restore-database.test.mjs",
+    "test:installer:operator-settings": "node --test scripts/installer/operator-settings.test.mjs",
     "test:installer:tls": "node --test scripts/installer/internal-tls-sidecars.test.mjs scripts/installer/internal-tls-clients.test.mjs",
     "test:installer:upgrade-check": "node --test scripts/installer/upgrade-check.test.mjs",
     "test:installer:rollback-orphans": "node --test scripts/installer/rollback-orphans.test.mjs",

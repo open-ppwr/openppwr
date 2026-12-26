@@ -91,6 +91,34 @@ test('a database that does not answer makes this instance unready, not healthy',
   assert.deepEqual(unready.body.reasons, ['DATABASE_UNAVAILABLE']);
 });
 
+test('requests arriving while a readiness probe runs share it, so the route holds one query at a time', async () => {
+  // The control is the second half: once the probe has answered, the next request asks again, so nothing is cached.
+  let queries = 0;
+  const release = [];
+  const pool = { query: () => { queries += 1; return new Promise((resolve) => release.push(resolve)); } };
+  const app = createApp({ pool, bootstrapToken: 'unused', rateLimiterFactory });
+  let arrived = 0;
+  const server = createServer(app);
+  server.on('request', () => { arrived += 1; });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/health/ready`;
+  const until = async (condition) => { while (!condition()) await new Promise((resolve) => setTimeout(resolve, 5)); };
+  try {
+    const burst = Array.from({ length: 20 }, () => fetch(url));
+    await until(() => arrived === 20 && release.length > 0);
+    assert.equal(queries, 1, 'every waiting request started its own query');
+    release.shift()({ rows: [] });
+    for (const response of await Promise.all(burst)) assert.equal(response.status, 200);
+    const next = fetch(url);
+    await until(() => release.length > 0);
+    assert.equal(queries, 2, 'the answer was cached');
+    release.shift()({ rows: [] });
+    assert.equal((await next).status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('readiness discloses nothing about the deployment it just probed', async () => {
   // The route is unauthenticated, so its body is public. The driver error it just caught named a host,
   // a port, a database and a role, and carried a code naming the engine.

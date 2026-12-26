@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// What a dossier of schema 2.0.0 must contain. Used by the builder (a snapshot that does not fit is refused, not
+// What a dossier of schema 2.0.0 or 2.1.0 must contain. Used by the builder (a snapshot that does not fit is refused, not
 // rendered) and by the verifier (an archive whose dossier.json does not fit is not valid).
 //
 // Required: the schema version, a known locale, the organization, a time, the audit verification, the kinds of
@@ -14,6 +14,11 @@ import {
 import { LOCALES } from './catalog.mjs';
 
 export const SCHEMA_VERSION_2 = '2.0.0';
+// 2.1.0 is 2.0.0 with the section `operatorRecords`. A review with records is written in it, so that a verifier that does not draw the section
+// refuses the version by name instead of reporting a PDF it cannot reproduce. A review without records stays 2.0.0.
+export const SCHEMA_VERSION_2_RECORDS = '2.1.0';
+export const SCHEMA_VERSIONS_2 = Object.freeze([SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS]);
+export const isSchema2 = (version) => SCHEMA_VERSIONS_2.includes(version);
 
 // Limits on the text that is drawn into the PDF. A name of 200 kB without a space made the layout of the PDF run for minutes; the limits are
 // checked before anything is drawn, by the builder and by the verifier alike.
@@ -23,6 +28,24 @@ const tooLong = (value, limit) => typeof value === 'string' && value.length > li
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value !== '';
 
+// The records of the operator (registers attached to the review): statements, not results. One that carries an outcome, a rule or a gap would be a result in
+// disguise and is refused. Present only when there is at least one.
+const RESULT_KEYS = ['outcome', 'ruleId', 'ruleVersion', 'effect', 'status'];
+function checkOperatorRecords(records, problem) {
+  if (!Array.isArray(records) || records.length === 0) { problem('DOSSIER_ARRAY', 'operatorRecords must be a non-empty array when present.'); return; }
+  const seen = new Set();
+  records.forEach((item, index) => {
+    const where = `operatorRecords[${index}]`;
+    if (!isObject(item) || !isText(item.register) || !isText(item.title) || !isObject(item.record) || !isText(item.record.id)) { problem('RECORD_INVALID', `${where} must have a register, a title and a record with an id.`); return; }
+    if ([item.register, item.title, item.record.id].some((value) => tooLong(value, FIELD_LIMITS.identifier))) problem('FIELD_TOO_LONG', `${where}: an identifier or title is longer than ${FIELD_LIMITS.identifier} characters.`);
+    if (Object.values(item.record).some((value) => tooLong(value, FIELD_LIMITS.warningMessage))) problem('FIELD_TOO_LONG', `${where}: a field is longer than ${FIELD_LIMITS.warningMessage} characters.`);
+    if (RESULT_KEYS.some((key) => key in item || key in item.record)) problem('RECORD_NOT_A_RESULT', `${where}: a record of the operator carries no rule, outcome, effect or status.`);
+    const key = `${item.register}\u001f${item.record.id}`;
+    if (seen.has(key)) problem('RECORD_ID_DUPLICATE', `${where}: the record occurs twice.`);
+    seen.add(key);
+  });
+}
+
 export function validateDossier2(dossier) {
   const problems = [];
   const warnings = [];
@@ -31,7 +54,8 @@ export function validateDossier2(dossier) {
     problem('DOSSIER_NOT_AN_OBJECT', 'dossier.json is not an object.');
     return { problems, warnings };
   }
-  if (dossier.schemaVersion !== SCHEMA_VERSION_2) problem('DOSSIER_SCHEMA_VERSION', `schemaVersion must be ${SCHEMA_VERSION_2}.`);
+  if (!isSchema2(dossier.schemaVersion)) problem('DOSSIER_SCHEMA_VERSION', `schemaVersion must be ${SCHEMA_VERSIONS_2.join(' or ')}.`);
+  else if ((dossier.schemaVersion === SCHEMA_VERSION_2_RECORDS) !== (dossier.operatorRecords !== undefined)) problem('DOSSIER_SCHEMA_VERSION', `operatorRecords belongs to schema ${SCHEMA_VERSION_2_RECORDS}, and schema ${SCHEMA_VERSION_2_RECORDS} holds it.`);
   if (!LOCALES.includes(dossier.locale)) problem('DOSSIER_LOCALE', 'locale must be en, pl or de.');
   if (!isObject(dossier.organization) || !isText(dossier.organization.name)) problem('DOSSIER_ORGANIZATION', 'organization must be an object with a name.');
   if (tooLong(dossier.organization?.name, FIELD_LIMITS.organizationName)) problem('FIELD_TOO_LONG', `organization.name is longer than ${FIELD_LIMITS.organizationName} characters.`);
@@ -109,5 +133,6 @@ export function validateDossier2(dossier) {
       if (item?.packageFormat !== undefined && !RULE_PACKAGE_FORMATS.includes(item.packageFormat)) problem('RULE_PACKAGE_FORMAT', `rules[${index}].packageFormat must be one of ${RULE_PACKAGE_FORMATS.join(', ')} when present.`);
     });
   }
+  if (dossier.operatorRecords !== undefined) checkOperatorRecords(dossier.operatorRecords, problem);
   return { problems, warnings };
 }

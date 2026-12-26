@@ -31,6 +31,7 @@ import {
 import { PREPARED_ACTS_REGISTERS } from './registers-spec-prepared-acts.js';
 import { DECLARED_REGISTERS } from './registers-spec-declared-records.js';
 import { AWAITING_ACT_REGISTERS } from './registers-spec-awaiting-acts.js';
+import { ACT_INDEPENDENT_REGISTERS } from './registers-spec-act-independent.js';
 
 export const OPERATOR_ROLES = ['manufacturer', 'authorised_representative', 'importer', 'distributor', 'fulfilment_service_provider', 'supplier'];
 export const DESIGNATION_BASES = ['own_name_or_trademark', 'modification'];
@@ -981,6 +982,7 @@ export const REGISTERS = [
   ...PREPARED_ACTS_REGISTERS,
   ...DECLARED_REGISTERS,
   ...AWAITING_ACT_REGISTERS,
+  ...ACT_INDEPENDENT_REGISTERS,
 ];
 
 export const REGISTER_BY_ID = new Map(REGISTERS.map((register) => [register.id, register]));

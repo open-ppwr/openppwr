@@ -40,17 +40,11 @@ const runStatusCode = (run) => (run.status === NO_RULES_IN_FORCE ? 200 : 201);
 
 const roles = ['tenant_admin','compliance_manager','packaging_editor','evidence_contributor','evidence_reviewer','read_only_auditor','supplier_user','service_account','worker'];
 
-// All OpenPPWR public hostnames route to the same web/api pair.
-// Overridable per-deployment via OPENPPWR_CORS_ALLOWED_ORIGINS (comma-separated) — e.g. a clean
-// self-host installer run under a single custom domain.
-const DEFAULT_ALLOWED_ORIGINS = [
-  'https://openppwr.eu','https://app.openppwr.eu','https://demo.openppwr.eu','https://docs.openppwr.eu',
-  'https://api.openppwr.eu','https://status.openppwr.eu','https://community.openppwr.eu',
-];
-
+// Browser origins the API answers besides its own. Empty by default: the pages call the API same-origin, through the
+// web tier, so an installation needs no list, and a built-in list would open every installation to origins its
+// operator never chose. OPENPPWR_CORS_ALLOWED_ORIGINS (comma-separated) names the further ones.
 function allowedOrigins() {
-  const configured = process.env.OPENPPWR_CORS_ALLOWED_ORIGINS;
-  return configured ? configured.split(',').map((value) => value.trim()).filter(Boolean) : DEFAULT_ALLOWED_ORIGINS;
+  return String(process.env.OPENPPWR_CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean);
 }
 
 // Identifiers arriving in a URL are attacker-controlled. Handing a malformed one to a query that
@@ -938,17 +932,22 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   // No rate limiter on any of the three, and on `/health/ready` that is deliberate rather than
   // inherited: `rateLimit` writes to the database to count the request, so limiting the readiness probe
   // would make it fail whenever it is most needed and report a database outage as a 500 instead of a
-  // 503. The cost it leaves unbounded is one `SELECT 1`, and only from inside the deployment —
-  // `apps/web/server.mjs` answers `/health` itself and proxies only `/v1/*`, so neither new route is
-  // reachable from outside the container network, which is where a healthcheck asks.
+  // 503. The cost is bounded another way: requests that arrive while a probe is running share its answer,
+  // so this route holds at most one query at a time however often it is called.
+  //
+  // Who reaches them: the container healthchecks, on the loopback address. `apps/web/server.mjs` answers
+  // `/health` itself, forwards `/health/live` (a constant) and forwards `/health/ready` only when the
+  // operator sets OPENPPWR_WEB_PUBLIC_READINESS=true; by default it answers 404.
   // `/v1` was removed in 2.0.0. Every method and every path under it is answered 410, with the replacement the table names, before
   // authentication: the answer reads no credential and no record, so it is the same for a record that exists and one that does not.
   // Its own rate limit class counts the caller's address; the security headers, CORS and the correlation id above apply to it.
   app.all(['/v1', '/v1/*path'], rateLimit('apiVersionRemoved'), v1Removed());
   const livenessBody = { status: 'ok', live: true, role: 'api' };
   app.get('/health/live', (_request, response) => response.json(livenessBody));
+  let runningProbe = null;
   app.get('/health/ready', asyncRoute(async (_request, response) => {
-    const probe = await probeReadiness(pool);
+    runningProbe ??= probeReadiness(pool).finally(() => { runningProbe = null; });
+    const probe = await runningProbe;
     response.status(probe.ready ? 200 : 503).json({
       status: probe.ready ? 'ready' : 'unready', ready: probe.ready, reasons: probe.reasons, role: 'api',
     });

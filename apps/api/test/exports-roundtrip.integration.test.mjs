@@ -228,7 +228,7 @@ test('audit and roles: an export is audited without data; the supplier role does
   assert.equal((await exportOf('register:nope')).status, 404);
   const listed = await h.json('/v2/exports');
   const exchange = listed.body.items.filter((item) => item.family === 'exchange');
-  assert.equal(exchange.length, 13, 'the 13 files the import reads back');
+  assert.equal(exchange.length, 30, 'the 30 files the import reads back');
   assert.ok(listed.body.items.some((item) => item.family === 'report'), 'and the reports');
   // A supplier account sees no file of the import and no report that is not scoped to a supplier, whoever it asks for.
   const supplierList = await h.json('/v2/exports', { as: 'supplier_user' });

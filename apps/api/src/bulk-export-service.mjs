@@ -19,6 +19,7 @@ import { appendAudit, withTenantTransaction } from '@openppwr/database';
 import { csvCell, quoteCsvField } from '../../../packages/packaging-master/src/epr.mjs';
 import { bulkError, guardCell } from './bulk-csv.mjs';
 import { IMPORT_LIMITS } from './import-limits.mjs';
+import { BULK_REGISTERS } from './bulk-registers.mjs';
 import {
   MISSING_EVIDENCE_COLUMNS, MISSING_EVIDENCE_FROM, MISSING_EVIDENCE_WHERE,
 } from './supplier-access-service.mjs';
@@ -380,6 +381,8 @@ const EXCHANGE_TABLES = Object.freeze({
   'register:home-composting-requirements': { table: 'home_composting_requirement_facts', current: true },
   'register:plant-production': { table: 'packaging_plant_production', current: true },
   'register:transport-annual-units': { table: 'transport_packaging_annual_units', current: true },
+  // A description that names its own table (`bulk-register-adapter.mjs`) needs no line here.
+  ...Object.fromEntries(BULK_REGISTERS.filter((spec) => spec.exchange).map((spec) => [`register:${spec.key}`, spec.exchange])),
 });
 
 export const EXCHANGE_CSV_KINDS = Object.freeze(Object.keys(EXCHANGE_TABLES));
@@ -389,7 +392,7 @@ export function exchangeResource(entry) {
   const source = EXCHANGE_TABLES[entry.kind];
   if (!source) return null;
   const names = entry.spec.columns.map((column) => column.name);
-  const select = names.map((name) => (name === 'supersedes_id' ? 'NULL::text AS supersedes_id' : `t.${name}::text AS ${name}`)).join(', ');
+  const select = names.map((name) => (name === 'supersedes_id' ? 'NULL::text AS supersedes_id' : source.select?.[name] ? `${source.select[name]} AS ${name}` : `t.${name}::text AS ${name}`)).join(', ');
   return Object.freeze({
     scoped: false,
     exchange: true,

@@ -59,26 +59,94 @@ sync_tls_clients(){
 }
 # upgrade replaces docker-compose.yml with the file of the new release. TLS settings written into that file by hand (instead of the overlay, which is never
 # overwritten) would be gone without a word: the services would talk plain text, or be rejected by a database that accepts TLS only. Upgrade refuses before
-# anything changes. Both configurations are rendered without interpolation, so no secret of the environment file is part of them.
-TLS_KEEP_SCRIPT='let t="";process.stdin.on("data",(d)=>{t+=d}).on("end",()=>{const [old,next]=JSON.parse(t).map((c)=>c.services||{});
-const keys=["PGSSLMODE","PGSSLROOTCERT","NODE_EXTRA_CA_CERTS"];
-const env=(s)=>{const e=(s&&s.environment)||{};return Array.isArray(e)?Object.fromEntries(e.map((x)=>{const i=x.indexOf("=");return i<0?[x,""]:[x.slice(0,i),x.slice(i+1)]})):e};
-const mounted=(s,p)=>((s&&s.volumes)||[]).some((v)=>v.target===p);
+# anything changes, and `tls-adopt` moves those settings into the overlay. Both configurations are rendered without interpolation, so no secret of the
+# environment file is part of them. What counts as a TLS setting: the client settings and CA mounts, the loopback listeners and the https origin a sidecar
+# needs, every other host file mounted into a service, a published 8443, a database command that turns TLS on, and every service the new release does not have.
+TLS_LIB_SCRIPT='const env=(s)=>{const e=(s&&s.environment)||{};return Array.isArray(e)?Object.fromEntries(e.map((x)=>{const i=x.indexOf("=");return i<0?[x,""]:[x.slice(0,i),x.slice(i+1)]})):e};
+const vols=(s)=>(s&&s.volumes)||[],hostFile=(v)=>/[\\\/$]|^\./.test(String(v.source||""));
+const tlsPort=(p)=>typeof p==="string"?/:8443(\/tcp)?$/.test(p):Number(p.target)===8443;
+const keys={PGSSLMODE:null,PGSSLROOTCERT:null,PGSSLCERT:null,PGSSLKEY:null,NODE_EXTRA_CA_CERTS:null,OPENPPWR_API_ORIGIN:/^https:/,OPENPPWR_HOST:/^127\./,OPENPPWR_WEB_HOST:/^127\./,OPENPPWR_WORKER_HEALTH_HOST:/^127\./,OPENPPWR_CLAMAV_HOST:/^127\./,CLAMD_CONF_TCPAddr:/^127\./};
+const lost=(old,next)=>{const out=[];
 const copied=(name,has)=>(name==="assessor"||name==="verifier")&&["worker","api"].some((n)=>has(next[n]));
-for(const name of ["migrate","api","worker","web","assessor","verifier"]){const a=old[name],b=next[name];if(!a||!b)continue;
-for(const k of keys){const v=env(a)[k];if(v&&env(b)[k]!==v&&!copied(name,(s)=>env(s)[k]===v))process.stdout.write(name+": "+k+"\n");
-if(v&&k!=="PGSSLMODE"&&mounted(a,v)&&!mounted(b,v)&&!copied(name,(s)=>mounted(s,v)))process.stdout.write(name+": mount of "+v+"\n")}}})'
-require_tls_survives_upgrade(){
-  [ -f "$COMPOSE_FILE" ] && grep -qE 'PGSSLMODE|PGSSLROOTCERT|NODE_EXTRA_CA_CERTS' "$COMPOSE_FILE" || return 0
-  keep_image=$(sed -n 's/^OPENPPWR_IMAGE=//p' "$ENV_FILE")
-  keep_old=$(compose config --no-interpolate --format json) || fail 'the installed compose configuration could not be rendered; nothing was changed' 99
-  keep_new=$(COMPOSE_FILE="$SOURCE_ROOT/deploy/community/docker-compose.yml"; compose config --no-interpolate --format json) \
+const mounted=(s,p)=>vols(s).some((v)=>v.target===p);
+for(const name of Object.keys(old)){const a=old[name],b=next[name];
+if(!b){out.push({name,kind:"service"});continue}
+for(const [k,only] of Object.entries(keys)){const v=env(a)[k];if(v&&(!only||only.test(v))&&env(b)[k]!==v&&!copied(name,(s)=>env(s)[k]===v))out.push({name,kind:"env",key:k,value:v})}
+for(const v of vols(a))if(hostFile(v)&&!mounted(b,v.target)&&!copied(name,(s)=>mounted(s,v.target)))out.push({name,kind:"mount",value:v});
+if((a.ports||[]).some(tlsPort)&&!(b.ports||[]).some(tlsPort))out.push({name,kind:"ports",value:a.ports});
+for(const k of ["command","entrypoint"])if(/ssl|tls/i.test(JSON.stringify(a[k]||""))&&JSON.stringify(a[k])!==JSON.stringify(b[k]))out.push({name,kind:k,value:a[k]})}
+return out};
+const read=(f)=>{let t="";process.stdin.on("data",(d)=>{t+=d}).on("end",()=>f(JSON.parse(t)))};'
+TLS_KEEP_SCRIPT=$TLS_LIB_SCRIPT'read(([old,next])=>{for(const l of lost(old.services||{},next.services||{}))process.stdout.write((l.kind==="service"?"service "+l.name:l.name+": "+(l.kind==="env"?l.key:l.kind==="mount"?"mount of "+l.value.target:l.kind))+"\n")})'
+# The overlay tls-adopt writes. A service the new release does not have is carried whole under !override (so merging it over the hand-written file it came
+# from changes nothing, which a rollback needs); of a service both releases have, only the settings found above. Short volume syntax: compose reads an
+# uninterpolated source such as ${DIR}/file as a volume name in its long form.
+TLS_ADOPT_SCRIPT=$TLS_LIB_SCRIPT'read(([old,next])=>{const o=old.services||{},found=lost(o,next.services||{});if(!found.length)return;
+const short=(v)=>v.source?v.source+":"+v.target+(v.read_only?":ro":""):v.target;
+const by={};for(const l of found)(by[l.name]=by[l.name]||[]).push(l);
+const out=["# Written by openppwr-installer tls-adopt from the TLS settings found in docker-compose.yml. Host-managed: install and upgrade never overwrite it.","services:"];
+const named=new Set();
+for(const [name,list] of Object.entries(by)){
+if(list[0].kind==="service"){const s={...o[name]};if(s.volumes){for(const v of s.volumes)if(v.source&&!hostFile(v))named.add(v.source);s.volumes=s.volumes.map(short)}
+if(s.networks&&Object.values(s.networks).every((v)=>v===null))s.networks=Object.keys(s.networks);
+out.push("  "+JSON.stringify(name)+": !override "+JSON.stringify(s));continue}
+out.push("  "+JSON.stringify(name)+":");
+const e=list.filter((l)=>l.kind==="env"),m=list.filter((l)=>l.kind==="mount");
+if(e.length)out.push("    environment: "+JSON.stringify(Object.fromEntries(e.map((l)=>[l.key,l.value]))));
+if(m.length)out.push("    volumes: "+JSON.stringify(m.map((l)=>short(l.value))));
+for(const l of list){if(l.kind==="ports")out.push("    ports: !override "+JSON.stringify(l.value));if(l.kind==="command"||l.kind==="entrypoint")out.push("    "+l.kind+": "+JSON.stringify(l.value))}}
+for(const kind of ["volumes","networks"]){const extra=Object.entries(old[kind]||{}).filter(([k])=>!(next[kind]||{})[k]);
+if(extra.length)out.push(kind+": "+JSON.stringify(Object.fromEntries(extra)))}
+process.stdout.write(out.join("\n")+"\n")})'
+# The rendered configuration before and after the overlay was added must be the same: adopting moves settings, it changes nothing that runs.
+TLS_SAME_SCRIPT='let t="";process.stdin.on("data",(d)=>{t+=d}).on("end",()=>{const [a,b]=JSON.parse(t);
+const norm=(v)=>Array.isArray(v)?v.map(norm).map((x)=>JSON.stringify(x)).sort():v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map((k)=>[k,norm(v[k])])):v;
+const names=new Set([...Object.keys(a.services||{}),...Object.keys(b.services||{})]);
+for(const n of names)if(JSON.stringify(norm(a.services[n]))!==JSON.stringify(norm(b.services[n])))process.stdout.write(n+"\n")})'
+# Runs one of the scripts above in the application image, without a network, on a JSON pair given on stdin.
+tls_node(){
+  docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint /nodejs/bin/node "$(sed -n 's/^OPENPPWR_IMAGE=//p' "$ENV_FILE")" -e "$1"
+}
+# The two configurations the scripts compare: the installed one and the one of the release this installer belongs to, each with the overlay if it exists.
+tls_config_pair(){
+  pair_old=$(compose config --no-interpolate --format json) || fail 'the installed compose configuration could not be rendered; nothing was changed' 99
+  pair_new=$(COMPOSE_FILE="$SOURCE_ROOT/deploy/community/docker-compose.yml"; compose config --no-interpolate --format json) \
     || fail 'the compose configuration of the new release could not be rendered with the internal TLS overlay; nothing was changed' 99
-  keep_lost=$(printf '[%s,%s]' "$keep_old" "$keep_new" | docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint /nodejs/bin/node "$keep_image" -e "$TLS_KEEP_SCRIPT") \
-    || fail 'the internal TLS settings could not be compared; nothing was changed' 99
+  printf '[%s,%s]' "$pair_old" "$pair_new"
+}
+# A default installation has none of these words in its compose file; nothing is rendered and no container is started for it.
+compose_file_has_tls(){ [ -f "$COMPOSE_FILE" ] && grep -qE 'PGSSL|NODE_EXTRA_CA_CERTS|network_mode|https://|:8443|ssl' "$COMPOSE_FILE"; }
+require_tls_survives_upgrade(){
+  compose_file_has_tls || return 0
+  keep_pair=$(tls_config_pair) || exit 99
+  keep_lost=$(printf '%s' "$keep_pair" | tls_node "$TLS_KEEP_SCRIPT") || fail 'the internal TLS settings could not be compared; nothing was changed' 99
   [ -n "$keep_lost" ] || return 0
   printf '%s\n' "$keep_lost" | sed 's/^/TLS_SETTING_WOULD_BE_LOST /' >&2
-  fail "the upgrade replaces $COMPOSE_FILE and would drop the internal TLS settings listed above; no backup was taken and nothing was changed. Move them to $TLS_OVERLAY (copy $SOURCE_ROOT/deploy/community/docker-compose.internal-tls.yml and its files; the comments of that file describe them), which upgrade never overwrites, and run upgrade again" 99
+  fail "the upgrade replaces $COMPOSE_FILE and would drop the internal TLS settings listed above; no backup was taken and nothing was changed. Run: $SOURCE_ROOT/scripts/installer/openppwr-installer tls-adopt (it moves them to $TLS_OVERLAY, which upgrade never overwrites), then run upgrade again" 99
+}
+# Moves TLS settings written by hand into docker-compose.yml to the overlay. It writes one file and starts, stops and recreates nothing. The file is kept
+# only if the installed configuration renders the same with it and the new release then loses nothing.
+tls_adopt(){
+  need_root; [ -f "$ENV_FILE" ] || fail 'not configured' 80
+  need docker
+  [ -f "$SOURCE_ROOT/deploy/community/docker-compose.yml" ] || fail 'run tls-adopt from the new release tree, not the installed copy' 45
+  [ -f "$COMPOSE_FILE" ] || fail 'run install first' 40
+  [ ! -f "$TLS_OVERLAY" ] || fail "$TLS_OVERLAY exists already and is not merged automatically; move the settings upgrade names into it by hand. Nothing was changed" 98
+  adopt_pair=$(tls_config_pair) || exit 99
+  adopt_text=$(printf '%s' "$adopt_pair" | tls_node "$TLS_ADOPT_SCRIPT") || fail 'the internal TLS settings could not be read; nothing was changed' 98
+  if [ -z "$adopt_text" ]; then printf 'TLS_ADOPT_PASS nothing_to_adopt=true\n'; return 0; fi
+  adopt_before=$(compose config --format json) || fail 'the installed compose configuration could not be rendered; nothing was changed' 98
+  (umask 077; printf '%s\n' "$adopt_text" > "$TLS_OVERLAY")
+  trap 'rm -f "$TLS_OVERLAY"' 0 1 2 15
+  adopt_after=$(compose config --format json) || fail 'the overlay that was derived does not render; nothing was changed' 98
+  adopt_differs=$(printf '[%s,%s]' "$adopt_before" "$adopt_after" | tls_node "$TLS_SAME_SCRIPT") || fail 'the derived overlay could not be checked; nothing was changed' 98
+  unset adopt_before adopt_after
+  [ -z "$adopt_differs" ] || fail "the derived overlay would change the configuration of: $(printf '%s' "$adopt_differs" | tr '\n' ' '); nothing was changed, move the settings by hand" 98
+  adopt_pair=$(tls_config_pair) || exit 99
+  adopt_left=$(printf '%s' "$adopt_pair" | tls_node "$TLS_KEEP_SCRIPT") || fail 'the derived overlay could not be checked; nothing was changed' 98
+  [ -z "$adopt_left" ] || fail "settings would still be lost with the derived overlay: $(printf '%s' "$adopt_left" | tr '\n' ';') nothing was changed, move them by hand" 98
+  trap - 0 1 2 15
+  printf 'TLS_ADOPT_PASS overlay=%s running_configuration=unchanged next=upgrade\n' "$TLS_OVERLAY"
 }
 # Where the web service answers on this host. With internal TLS the published port is the TLS sidecar (container port 8443), or a port of the web
 # service mapped onto 8443; plain HTTP there answers 400. Verification of the certificate is never switched off: the CA is the file the web container
@@ -135,8 +203,11 @@ with_assessor(){ if compose config --services 2>/dev/null | grep -qx assessor; t
 with_verifier(){ if compose config --services 2>/dev/null | grep -qx verifier; then printf 'verifier'; fi; }
 tls_sidecars(){
   [ -f "$TLS_OVERLAY" ] || return 0
-  sidecars=$(compose config --services | grep -E '^openppwr-(api-tls|web-tls|clamd-tls|clamd-client)$' | tr '
-' ' ')
+  # The names the release overlay uses, and every other service that lives in the namespace of another one: a sidecar written by hand and adopted
+  # keeps the name the host gave it.
+  sidecars=$({ compose config --services | grep -E '^openppwr-(api-tls|web-tls|clamd-tls|clamd-client)$'
+    grep -qs network_mode "$COMPOSE_FILE" "$TLS_OVERLAY" && compose config | awk '/^services:/{inside=1;next} /^[^ ]/{inside=0} inside && /^  [^ ]+:$/{name=substr($1,1,length($1)-1)} inside && /^    network_mode: .?service:/{print name}'
+  } | awk '!seen[$0]++' | tr '\n' ' ')
   [ -n "$sidecars" ] || return 0
   # shellcheck disable=SC2086
   compose up -d --no-deps --force-recreate $sidecars
@@ -540,6 +611,17 @@ write_env_file(){
   } > "$target"
 }
 
+# Settings the operator writes into the environment file by hand. `configure` derives none of them, so a reconfigure that
+# only wrote its own lines would silently drop them. A value set for this invocation replaces the one on disk.
+keep_operator_settings(){
+  previous="$1"; target="$2"
+  for key in OPENPPWR_CORS_ALLOWED_ORIGINS OPENPPWR_WEB_PUBLIC_READINESS; do
+    value=$(printenv "$key" || true)
+    if [ -z "$value" ] && [ -f "$previous" ]; then value=$(grep "^$key=" "$previous" | head -n 1 | cut -d= -f2- | tr -d '\r'); fi
+    if [ -n "$value" ]; then printf '# Set by the operator; kept by configure.\n%s=%s\n' "$key" "$value" >> "$target"; fi
+  done
+}
+
 read_generated_env_secret(){
   file="$1"; requested="$2"
   awk -v requested="$requested" '
@@ -671,6 +753,7 @@ configure(){
   pending="$ENV_FILE.pending.$$"
   trap 'rm -f "$pending"' 0 1 2 15
   write_env_file "$pending" "$image" "$db" "$runtime" "$bootstrap" "$auth" "$maintenance" "$worker_db" "$worker_token" "$host_map" "$compose_project" "$demo_password" "$demo_email_domain" "$rotation" "$supplier_access" "$staff_access" "$assessor" "$verifier"
+  keep_operator_settings "$ENV_FILE" "$pending"
   chmod 0600 "$pending"; chown root:root "$pending"
 
   transitioning=false
@@ -932,6 +1015,9 @@ seed_demonstration(){
     printf 'BOOTSTRAP_SEED_PASS dataset=acme-import-valid.json route=%s audited=true\n' "${import_route%%\?*}"
     rm -f "$sample"
     unset editor
+    # The fictional entries of the registers (economic operators, documentation, results). After the import, which they refer to, and before
+    # anything is assessed: an entry recorded later marks the results read from the same subject as out of date.
+    if [ "$(api_generation "$port")" = 2 ]; then seed_registers "$image"; fi
     # 2.0.0 installs no rule, and a run with no rule in force is refused (NO_RULES_IN_FORCE). The demonstration needs the one rule of its guide
     # before the evidence requirements exist, so it is loaded here, as the administrator, through the route an operator uses.
     if [ "$(api_generation "$port")" = 2 ] && ! seed_guide_rule "$port" "$image"; then
@@ -943,6 +1029,28 @@ seed_demonstration(){
   printf 'BOOTSTRAP_WARN demonstration_data=not_seeded reason=import_refused repair=import-through-the-interface\n' >&2
   rm -f "$sample"
   unset editor
+}
+
+# Records the register examples of the demonstration with `scripts/acme/seed-registers.mjs` of the running image, as
+# `compliance_manager`, through the API of the `api` container on its own loopback address: no new container, no new network.
+# The token reaches the script through the environment only (`-e NAME` without a value), never through an argument or a file.
+# Not fatal, for the reason the catalogue import is not: it reports and the rest of the demonstration is seeded.
+seed_registers(){
+  registers_token=$(seed_token "$1" compliance_manager || true)
+  if [ -z "$registers_token" ]; then
+    printf 'BOOTSTRAP_WARN demonstration_registers=not_seeded reason=no_compliance_manager_identity repair=see-docs/demo/DEMO_RESET.md\n' >&2
+    return 0
+  fi
+  if (
+    OPENPPWR_SEED_TOKEN=$registers_token; export OPENPPWR_SEED_TOKEN
+    compose exec -T -e OPENPPWR_SEED_TOKEN -e OPENPPWR_DEMO_SEED_CONFIRM=yes -e OPENPPWR_SEED_API_URL=http://127.0.0.1:3000 \
+      api /nodejs/bin/node scripts/acme/seed-registers.mjs </dev/null
+  ); then
+    printf 'BOOTSTRAP_SEED_REGISTERS script=scripts/acme/seed-registers.mjs audited=true\n'
+  else
+    printf 'BOOTSTRAP_WARN demonstration_registers=not_seeded reason=seed_script_failed repair=see-docs/demo/DEMO_RESET.md\n' >&2
+  fi
+  unset registers_token
 }
 
 # Loads the rule of the guided demonstration (OPENPPWR-DEMO-GUIDE, format 2) into the tenant, as `tenant_admin`, from the file the web service of this
@@ -1930,12 +2038,12 @@ status(){ need_root; compose ps; }
 stop(){ need_root; compose stop; }
 uninstall(){ need_root; compose down; printf 'UNINSTALL_PASS data_preserved=true root=%s\n' "$ROOT"; }
 
-usage(){ printf '%s\n' 'usage: openppwr-installer preflight|install|verify-archive FILE SHA256|configure IMAGE|start|bootstrap SLUG NAME|bootstrap-acme|verify|credentials|backup-key init|backup-key show|journal-retention apply|journal-retention show|backup|restore DIR|upgrade-check IMAGE|upgrade IMAGE|rollback|status|stop|uninstall'; }
+usage(){ printf '%s\n' 'usage: openppwr-installer preflight|install|verify-archive FILE SHA256|configure IMAGE|start|bootstrap SLUG NAME|bootstrap-acme|verify|credentials|backup-key init|backup-key show|journal-retention apply|journal-retention show|backup|restore DIR|tls-adopt|upgrade-check IMAGE|upgrade IMAGE|rollback|status|stop|uninstall'; }
 
 # Lets the validator load the functions without running a command.
 [ "${OPENPPWR_INSTALLER_LIB:-}" = 1 ] && return 0 2>/dev/null
 
 command=${1:-}; [ -n "$command" ] || { usage; exit 2; }; shift
 case "$command" in
-  preflight) preflight "$@";; install) install_files "$@";; verify-archive) verify_archive "$@";; configure) configure "$@";; start) start "$@";; bootstrap) bootstrap_own "$@";; bootstrap-acme) bootstrap_acme "$@";; verify) verify "$@";; credentials) credentials "$@";; backup-key) backup_key "$@";; journal-retention) journal_retention "$@";; backup) backup "$@";; restore) restore "$@";; upgrade-check) upgrade_check "$@";; upgrade) upgrade "$@";; rollback) rollback "$@";; status) status "$@";; stop) stop "$@";; uninstall) uninstall "$@";; *) usage; exit 2;;
+  preflight) preflight "$@";; install) install_files "$@";; verify-archive) verify_archive "$@";; configure) configure "$@";; start) start "$@";; bootstrap) bootstrap_own "$@";; bootstrap-acme) bootstrap_acme "$@";; verify) verify "$@";; credentials) credentials "$@";; backup-key) backup_key "$@";; journal-retention) journal_retention "$@";; backup) backup "$@";; restore) restore "$@";; upgrade-check) upgrade_check "$@";; tls-adopt) tls_adopt "$@";; upgrade) upgrade "$@";; rollback) rollback "$@";; status) status "$@";; stop) stop "$@";; uninstall) uninstall "$@";; *) usage; exit 2;;
 esac

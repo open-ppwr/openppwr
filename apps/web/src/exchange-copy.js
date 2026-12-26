@@ -58,6 +58,9 @@ const ROWS = {
   exType_enum: ['one of the values', 'jedna z wartości', 'einer der Werte'],
   exType_date: ['date', 'data', 'Datum'],
   exType_country: ['country (2 letters)', 'kraj (2 litery)', 'Land (2 Buchstaben)'],
+  exType_boolean: ['yes or no (true, false)', 'tak lub nie (true, false)', 'ja oder nein (true, false)'],
+  exType_integer: ['whole number', 'liczba całkowita', 'ganze Zahl'],
+  exType_number: ['number (decimal point)', 'liczba (kropka dziesiętna)', 'Zahl (Dezimalpunkt)'],
   exReferenceTitle: ['Identifiers of the operators for the file', 'Identyfikatory operatorów do pliku', 'Kennungen der Wirtschaftsakteure für die Datei'],
   exReferenceHelp: [
     'A file refers to an operator by its identifier. Packaging identifiers are the ones of the catalogue.',
@@ -127,6 +130,7 @@ const ROWS = {
   exAction: ['Action', 'Czynność', 'Aktion'],
   exField: ['Field', 'Pole', 'Feld'],
   errReviewStale: ['The review was not frozen because the data of some packaging records changed after their last assessment. Run the assessment in step 04 again, then freeze.', 'Przegląd nie został zamrożony, ponieważ dane niektórych opakowań zmieniły się po ostatniej ocenie. Uruchom ocenę w kroku 04 ponownie i zamroź przegląd.', 'Die Prüfung wurde nicht eingefroren, weil sich die Daten einiger Verpackungen seit der letzten Bewertung geändert haben. Starten Sie die Bewertung in Schritt 04 erneut und frieren Sie dann ein.'],
+  errReviewRecordsChanged: ['The review was not frozen because an entry was added to a register while it was being frozen. Freeze again.', 'Przegląd nie został zamrożony, ponieważ w trakcie zamrażania dodano wpis do rejestru. Zamroź ponownie.', 'Die Prüfung wurde nicht eingefroren, weil währenddessen ein Registereintrag hinzugefügt wurde. Frieren Sie erneut ein.'],
   errExportBusy: ['Too many exports are running at the moment. Wait a minute and start the export again.', 'W tej chwili działa zbyt wiele eksportów. Odczekaj minutę i uruchom eksport ponownie.', 'Im Moment laufen zu viele Exporte. Warten Sie eine Minute und starten Sie den Export erneut.'],
   errExportTooSlow: ['The export was stopped because your browser did not read the data in time. Check the connection and start the export again.', 'Eksport przerwano, ponieważ przeglądarka nie odebrała danych na czas. Sprawdź połączenie i uruchom eksport ponownie.', 'Der Export wurde abgebrochen, weil Ihr Browser die Daten nicht rechtzeitig abgeholt hat. Prüfen Sie die Verbindung und starten Sie den Export erneut.'],
   exMasterRoleCan: ['Your role may save the decision under Article 15(4) that a change to a packaging record needs.', 'Twoja rola może zapisać decyzję z art. 15 ust. 4, której wymaga zmiana rekordu opakowania.', 'Ihre Rolle darf die Entscheidung nach Artikel 15 Absatz 4 speichern, die eine Änderung eines Verpackungsdatensatzes braucht.'],

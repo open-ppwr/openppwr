@@ -16,6 +16,7 @@
 
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
+import { recordFacts } from './v2/records.mjs';
 
 export const WORKING_REPORT_KIND = 'working_report';
 export const WORKING_REPORT_SCHEMA = 'openppwr.working-report/1.0.0';
@@ -24,7 +25,7 @@ export const WORKING_REPORT_FORMATS = Object.freeze(['pdf', 'json', 'csv']);
 export const WORKING_REPORT_LOCALES = Object.freeze(['en', 'pl', 'de']);
 // The most rows each list of the PDF carries. Drawing costs time and memory in proportion to the rows, so the PDF is bounded per list; the same
 // report as JSON or CSV carries every row (the service bounds all three together). What the PDF leaves out is stated in the PDF, beside the list.
-export const WORKING_REPORT_PDF_LIMITS = Object.freeze({ results: 400, gaps: 300, toComplete: 400, missingAssessments: 300, evidenceOutstanding: 300 });
+export const WORKING_REPORT_PDF_LIMITS = Object.freeze({ results: 400, gaps: 300, toComplete: 400, missingAssessments: 300, evidenceOutstanding: 300, operatorRecords: 300 });
 
 // The report as the PDF prints it: each list cut to its limit, and what was left out counted. The report itself is not changed.
 export function limitForPdf(report, limits = WORKING_REPORT_PDF_LIMITS) {
@@ -32,7 +33,7 @@ export function limitForPdf(report, limits = WORKING_REPORT_PDF_LIMITS) {
   const omitted = {};
   const open = (rows) => rows;
   for (const [name, max] of Object.entries(limits)) {
-    const rows = open(report[name]);
+    const rows = open(list(report[name]));
     if (rows.length > max) { printable[name] = rows.slice(0, max); omitted[name] = { shown: max, total: rows.length }; }
   }
   return { printable, omitted };
@@ -66,6 +67,7 @@ const TEXT = {
     toCompleteTitle: 'Register to complete: missing inputs and evidence', kindInput: 'input', kindEvidence: 'evidence', kindAssessment: 'assessment', kindReassess: 'run the assessment again',
     registers: 'where to record it', dataImport: 'catalogue import', evidenceStep: 'evidence step',
     evidenceTitle: 'Evidence still owed by suppliers', evidenceNotProvided: 'not provided', evidenceRejected: 'rejected or expired',
+    recordsTitle: 'Operator records (not assessed)', recordsNote: 'Entries of the registers as the operator recorded them. No rule judges them and the product does not check them.', recordsWithheld: 'personal data not included',
     rulesTitle: 'Rules in force', upcomingTitle: 'Rules that start later', startsOn: 'in force from', none: 'none',
     omitted: '{shown} of {total} rows are printed here; {left} are left out of this PDF. Every row is in the JSON and CSV forms of this report: make the report again with format json or csv.',
     footer: 'Working report - incomplete - not a review dossier', barOpen: 'open gaps', barUnknown: 'unknown', barGenerated: 'generated', page: 'page',
@@ -90,6 +92,7 @@ const TEXT = {
     toCompleteTitle: 'Rejestr do uzupełnienia: brakujące dane i dowody', kindInput: 'dana', kindEvidence: 'dowód', kindAssessment: 'ocena', kindReassess: 'uruchom ocenę ponownie',
     registers: 'gdzie to zapisać', dataImport: 'import katalogu', evidenceStep: 'krok dowodów',
     evidenceTitle: 'Dowody, które są jeszcze winni dostawcy', evidenceNotProvided: 'nie dostarczono', evidenceRejected: 'odrzucony lub wygasły',
+    recordsTitle: 'Zapisy operatora (nieoceniane)', recordsNote: 'Wpisy rejestrów w brzmieniu zapisanym przez operatora. Żadna reguła ich nie ocenia, a produkt ich nie sprawdza.', recordsWithheld: 'danych osobowych nie dołączono',
     rulesTitle: 'Reguły obowiązujące', upcomingTitle: 'Reguły, które zaczną obowiązywać później', startsOn: 'obowiązuje od', none: 'brak',
     omitted: 'Wydrukowano {shown} z {total} wierszy; {left} pominięto w tym PDF. Każdy wiersz jest w formach JSON i CSV tego raportu: utwórz raport ponownie z formatem json lub csv.',
     footer: 'Raport roboczy - niekompletny - nie jest dossier przeglądu', barOpen: 'otwarte luki', barUnknown: 'unknown', barGenerated: 'wygenerowano', page: 'strona',
@@ -114,6 +117,7 @@ const TEXT = {
     toCompleteTitle: 'Zu ergänzendes Register: fehlende Eingaben und Nachweise', kindInput: 'Eingabe', kindEvidence: 'Nachweis', kindAssessment: 'Bewertung', kindReassess: 'Bewertung erneut ausführen',
     registers: 'wo zu erfassen', dataImport: 'Katalogimport', evidenceStep: 'Nachweisschritt',
     evidenceTitle: 'Nachweise, die Lieferanten noch schulden', evidenceNotProvided: 'nicht geliefert', evidenceRejected: 'abgelehnt oder abgelaufen',
+    recordsTitle: 'Erfassungen des Akteurs (nicht bewertet)', recordsNote: 'Einträge der Register, wie der Akteur sie erfasst hat. Keine Regel beurteilt sie, und das Produkt prüft sie nicht.', recordsWithheld: 'personenbezogene Daten nicht enthalten',
     rulesTitle: 'Geltende Regeln', upcomingTitle: 'Regeln, die später gelten', startsOn: 'gilt ab', none: 'keine',
     omitted: '{shown} von {total} Zeilen sind hier gedruckt; {left} fehlen in diesem PDF. Jede Zeile steht in den Formen JSON und CSV dieses Berichts: Bericht erneut mit dem Format json oder csv erstellen.',
     footer: 'Arbeitsbericht - unvollständig - kein Prüf-Dossier', barOpen: 'offene Lücken', barUnknown: 'unknown', barGenerated: 'erstellt', page: 'Seite',
@@ -181,6 +185,9 @@ export function buildWorkingReport(input) {
   const rulesInForce = list(input.rulesInForce).map((row) => ({ ruleId: row.ruleId, version: row.version, sourceReference: row.sourceReference ?? null, effectiveFrom: row.effectiveFrom ?? null, effectiveTo: row.effectiveTo ?? null })).sort(byKey('ruleId', 'version'));
   const upcomingRules = list(input.upcomingRules).map((row) => ({ ruleId: row.ruleId, version: row.version, sourceReference: row.sourceReference ?? null, effectiveFrom: row.effectiveFrom })).sort(byKey('effectiveFrom', 'ruleId', 'version'));
 
+  // Records of the registers: statements of the operator, kept apart from results and never counted as one.
+  const operatorRecords = list(input.operatorRecords);
+
   // The register to complete: one line per packaging, rule and thing that is missing, with the readable name and where it is recorded.
   const toComplete = [];
   const target = (ruleId) => { const found = registerFor(ruleId, locale) ?? {}; return { registers: list(found.registers).map((entry) => ({ id: String(entry.id), name: String(entry.name ?? entry.id) })), evidence: found.evidence === true, data: found.data === true }; };
@@ -212,6 +219,7 @@ export function buildWorkingReport(input) {
     historicalResults: results.length - inForceResults.length,
     toComplete: toComplete.length,
     evidenceOutstanding: evidenceOutstanding.length,
+    operatorRecords: operatorRecords.length,
   };
   const freeze = input.freeze ?? {};
   return {
@@ -238,7 +246,7 @@ export function buildWorkingReport(input) {
       missingAssessments: freeze.missingCount ?? 0, blockingOutcomes: freeze.blockingCount ?? 0, openGaps: freeze.openGapCount ?? 0, staleAssessments: freeze.staleCount ?? 0,
       noRulesInForce: freeze.noRulesInForce === true,
     },
-    packaging, results, missingAssessments, staleAssessments: stale, gaps, toComplete, evidenceOutstanding, rulesInForce, upcomingRules,
+    packaging, results, missingAssessments, staleAssessments: stale, gaps, toComplete, evidenceOutstanding, rulesInForce, upcomingRules, operatorRecords,
     truncated: input.truncated === true,
   };
 }
@@ -288,6 +296,7 @@ export function renderWorkingReportCsv(report, { cell } = {}) {
     packaging_in_report: summary.packagingInReport, results: summary.results, results_in_force: summary.resultsInForce, fail: summary.fail, unknown: summary.unknown,
     open_gaps: summary.openGaps, open_gaps_without_owner: summary.openGapsWithoutOwner, missing_assessments: summary.missingAssessments, stale_assessments: summary.staleAssessments,
     historical_results: summary.historicalResults, to_complete: summary.toComplete, evidence_outstanding: summary.evidenceOutstanding,
+    operator_records: summary.operatorRecords,
   })) record('summary', { item_code: code, count });
   record('freeze', { item_code: report.freezeReadiness.ready ? 'ready' : 'refused', status: report.freezeReadiness.refusalCode, count: report.freezeReadiness.expectedAssessments });
   for (const row of report.results) record('result', { packaging_id: row.packagingId, packaging_name: row.packagingName, rule_id: row.ruleId, rule_version: row.ruleVersion, rule_standing: row.standing, outcome: row.outcome, message: row.explanation.join(' | ') });
@@ -296,6 +305,7 @@ export function renderWorkingReportCsv(report, { cell } = {}) {
   for (const row of report.toComplete) record('to_complete', { packaging_id: row.packagingId, rule_id: row.ruleId, rule_version: row.ruleVersion, item_kind: row.kind, item_code: row.code, item_label: row.label, registers: row.registers.map((entry) => entry.id).join(' '), message: row.note });
   for (const row of report.evidenceOutstanding) record('evidence_outstanding', { packaging_id: row.packagingId, rule_id: row.ruleId, rule_version: row.ruleVersion, item_code: row.evidenceType, item_label: row.evidenceLabel, status: row.state, supplier_id: row.supplierId, supplier_name: row.supplierName });
   for (const row of report.rulesInForce) record('rule_in_force', { rule_id: row.ruleId, rule_version: row.version, effective_from: row.effectiveFrom, message: row.sourceReference });
+  for (const row of list(report.operatorRecords)) record('operator_record', { packaging_id: row.record.packagingId, item_kind: row.register, item_code: row.record.id, item_label: row.title, message: recordFacts(row.record) });
   for (const row of report.upcomingRules) record('upcoming_rule', { rule_id: row.ruleId, rule_version: row.version, effective_from: row.effectiveFrom, message: row.sourceReference });
   return `${lines.join('\r\n')}\r\n`;
 }
@@ -375,6 +385,13 @@ export function workingReportLines(report, { omitted = {} } = {}) {
     for (const reason of row.explanation) add('small', reason);
     for (const item of row.missingInputs) add('small', `${t.missingReason}: ${item.label}${item.label !== item.name ? ` (${item.name})` : ''}`);
     for (const item of row.missingEvidence) add('small', `${t.missingReason}: ${item.label}`);
+  }
+
+  if (list(report.operatorRecords).length) {
+    add('h', t.recordsTitle);
+    add('note', t.recordsNote);
+    left('operatorRecords');
+    for (const { title, record, withheldFields } of report.operatorRecords) add('small', `${title} | ${recordFacts(record)} | ${record.recordedAt}${withheldFields?.length ? ` | ${t.recordsWithheld}: ${withheldFields.join(', ')}` : ''}`);
   }
 
   add('h', t.rulesTitle);

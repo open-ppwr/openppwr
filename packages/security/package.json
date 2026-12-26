@@ -1,2 +1,2 @@
-{"name":"@openppwr/security","version":"2.1.0","private":true,"license":"Apache-2.0",
+{"name":"@openppwr/security","version":"2.3.0","private":true,"license":"Apache-2.0",
   "author": "Attentus sp. z o.o. (https://attentus.pl)","type":"module","exports":"./src/index.mjs","scripts":{"lint":"node --check src/index.mjs && node --check src/rate-limit.mjs && node --check src/secret-strength.mjs","typecheck":"node --check src/index.mjs && node --check src/rate-limit.mjs && node --check src/secret-strength.mjs","test":"node --test","test:unit":"npm test","build":"node --check src/index.mjs && node --check src/rate-limit.mjs && node --check src/secret-strength.mjs"}}

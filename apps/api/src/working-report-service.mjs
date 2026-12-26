@@ -135,7 +135,9 @@ export async function gatherWorkingReport(pool, identity, { locale, packagingIds
       `SELECT id FROM packaging WHERE tenant_id = $1 ${packagingIds ? 'AND id = ANY($2::text[])' : ''} ORDER BY id`,
       packagingIds ? [identity.tenantId, packagingIds] : [identity.tenantId],
     );
-    return { tenant: tenant.rows[0] ?? {}, readiness, rules: rules.rows, ids: found.rows.map((row) => row.id) };
+    // The records of the registers (migration 133), by the function the freeze reads them with: statements of the operator, not results.
+    const records = (await client.query('SELECT item FROM openppwr_current_register_records($1)', [locale])).rows.map((row) => row.item);
+    return { tenant: tenant.rows[0] ?? {}, readiness, rules: rules.rows, records, ids: found.rows.map((row) => row.id) };
   });
   const { readiness } = head;
   const selected = new Set(head.ids);
@@ -209,12 +211,15 @@ export async function gatherWorkingReport(pool, identity, { locale, packagingIds
   const upcomingRules = head.rules.filter((row) => row.lifecycle_status === 'approved' && inRuleFilter(row.rule_id) && dayOf(row.effective_from) > today)
     .map((row) => ({ ruleId: row.rule_id, version: row.version, sourceReference: row.source_reference, effectiveFrom: dayOf(row.effective_from) }));
   const foundIds = new Set(head.ids);
+  // A report about named packaging holds the records about them; one about everything holds the records of the operators too.
+  const operatorRecords = packagingIds ? head.records.filter((item) => foundIds.has(item.record.packagingId)) : head.records;
+  if (operatorRecords.length > maxResultRows) throw reportError('WORKING_REPORT_TOO_LARGE', 'The report would hold more rows than one report may.', 413);
 
   return {
     organization: { name: head.tenant.name ?? null, disclaimer: head.tenant.disclaimer ?? null },
     packagingTotal: readiness.packagingCount,
     filters: { packagingIds, ruleIds, packagingIdsNotFound: (packagingIds ?? []).filter((id) => !foundIds.has(id)) },
-    packaging, results, gaps, missingAssessments, stale, evidenceOutstanding, rulesInForce, upcomingRules,
+    packaging, results, gaps, missingAssessments, stale, evidenceOutstanding, rulesInForce, upcomingRules, operatorRecords,
     freeze: {
       code: readinessError(readiness), packagingCount: readiness.packagingCount, rulesInForce: readiness.inForce.length, expectedAssessments: readiness.expectedAssessments,
       missingCount: readiness.missing.length, blockingCount: readiness.blockingOutcomes.length, openGapCount: readiness.openGaps.length, staleCount: (readiness.stale ?? []).length,

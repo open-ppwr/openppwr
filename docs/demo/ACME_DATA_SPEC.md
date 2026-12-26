@@ -69,3 +69,32 @@ Every result must reference rule ID/version, input snapshot, evidence IDs, expla
 ## Dossiers
 
 Generate PL, EN and DE variants containing product/BOM, suppliers, evidence manifest, assessment, gaps/remediation, audit verification and SHA-256 manifest. German regulatory wording remains `REQUIRES HUMAN DE REGULATORY REVIEW` until approved.
+
+## Example entries of the registers (`scripts/acme/acme-registers.mjs`)
+
+The catalogue import does not carry these registers, so they are recorded after it, through the API and as a signed-in
+tenant administrator or compliance manager (`scripts/acme/seed-registers.mjs`). All values are invented, the dates are fixed,
+persons are placeholders and addresses use `example` domains. No rule of the guided demonstration reads them: its figures
+(20 / 1 / 1 / 10 on 32 records) are the same with and without them, which `scripts/acme/seed-registers.integration.test.mjs`
+asserts.
+
+| Register | Entries |
+|---|---:|
+| Economic operators (2 manufacturers, 2 distributors) | 4 |
+| Technical documentation (with one test report) | 1 |
+| Heavy-metal results / PFAS results | 1 / 1 |
+| Environmental claims (with the regulated property) | 1 |
+| Substance report links | 2 |
+| Language records | 7 |
+| Innovative packaging decisions | 3 |
+| Marks | 3 |
+| Recycling design statements | 4 |
+| Recycling process statements | 2 |
+| Draft report categories | 2 |
+| Beverage sales parts | 3 |
+| Distributor pools / pool members | 1 / 2 |
+| Re-use report submissions | 2 |
+| Producer draft particulars | 2 |
+
+Recorded infringements (migration 125) have no example: one can only be recorded against a failed recycled-content result of
+an ended year of a plant, which the guided demonstration does not produce.

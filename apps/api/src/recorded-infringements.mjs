@@ -13,6 +13,7 @@ import { subjectKey } from '@openppwr/assessment';
 import { fail, notFound } from './append-only-register.mjs';
 import { reviewSerializationKey } from './assessment-service.mjs';
 import { defineRouteContract } from './api-version.mjs';
+import { bulkColumn, coerceCsvBody } from './prepared-acts-kit.mjs';
 
 export const RECORDED_INFRINGEMENT_BODY_LIMIT = '16kb';
 export const MAX_TEXT = 2000;
@@ -98,6 +99,29 @@ export async function recordInfringement(pool, identity, body) {
     return recorded;
   });
 }
+
+// The CSV form (`bulk-registers.mjs`). Each row is recorded by `recordInfringement`, so the database admits it only for a
+// FAIL result in force of an ended year, as for one entry. The records are never corrected, so every one is exported.
+export const RECORDED_INFRINGEMENT_BULK_REGISTER = Object.freeze({
+  key: 'recorded-infringements',
+  title: 'Shortfalls of ended years recorded as stated infringements (Article 7)',
+  permission: 'gap:manage',
+  columns: Object.freeze([
+    bulkColumn('operator_id', 'operatorId', 'uuid', { required: true, ref: 'economic_operators' }),
+    bulkColumn('plant_code', 'plantCode', 'text', { required: true }),
+    bulkColumn('year', 'year', 'integer', { required: true }),
+    bulkColumn('rule_id', 'ruleId', 'text', { required: true }),
+    bulkColumn('note', 'note', 'text', { required: true }),
+    bulkColumn('actions', 'actions', 'text', { required: true }),
+  ]),
+  subjectField: null,
+  exchange: Object.freeze({
+    table: 'recorded_infringements',
+    current: false,
+    select: Object.freeze({ operator_id: "t.subject->>'operatorId'", plant_code: "t.subject->>'plantCode'", year: "t.subject->>'year'" }),
+  }),
+  record: (pool, identity, _subject, body) => recordInfringement(pool, identity, coerceCsvBody(body, { integers: ['year'] })),
+});
 
 export async function listRecordedInfringements(pool, identity) {
   return withTenantTransaction(pool, identity, async (client) => ({

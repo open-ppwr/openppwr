@@ -139,6 +139,7 @@ write_env() {   # write_env <image> <version>: the environment file a deployment
     case "$version" in 1.0.0) ;; *) printf 'OPENPPWR_SUPPLIER_ACCESS_DATABASE_PASSWORD=%s\n' "$(rnd)";; esac
     printf 'OPENPPWR_DEMO_LOGIN=true\nOPENPPWR_AUTH_DATABASE_PASSWORD=%s\nOPENPPWR_MAINTENANCE_DATABASE_PASSWORD=%s\n' "$(rnd)" "$(rnd)"
     printf 'OPENPPWR_DEMO_PASSWORD=%s\nOPENPPWR_DEMO_EMAIL_DOMAIN=dummymail.example\n' "$(rnd)"
+    printf 'OPENPPWR_WEB_PUBLIC_READINESS=true\n'   # this rehearsal waits for /health/ready through the web port
   } > "$ENVF"
   chmod 0600 "$ENVF"
 }

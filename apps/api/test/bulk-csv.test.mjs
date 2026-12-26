@@ -10,6 +10,11 @@ import { BULK_REGISTERS, bulkRegister, describeBulkRegister } from '../src/bulk-
 import { BULK_MESSAGES } from '../src/bulk-messages.mjs';
 
 const spec = bulkRegister('packaging-markets');
+// The registers of migrations 120-132.
+const ADDED_KEYS = ['substance-report-links', 'language-records', 'innovative-decisions', 'packaging-marks', 'recorded-infringements', 'recycling-design-statements',
+  'recycling-process-statements', 'beverage-sales-parts', 'distributor-pools', 'distributor-pool-members', 'reuse-report-submissions', 'producer-draft-particulars', 'draft-report-categories',
+  // Migrations 130-132.
+  'component-separability', 'label-statements', 'data-carriers', 'sales-area-exemptions'];
 const code = (fn) => { try { fn(); } catch (error) { return error; } return null; };
 
 test('a well-formed file becomes one request body per row, with empty cells left out', () => {
@@ -74,14 +79,15 @@ test('a service message naming a field is attributed to the CSV column of that f
   assert.equal(columnOfError(spec, 'Field "nonsense" is bad.').column, null);
 });
 
-test('register descriptions: five registers, required packaging_id first, permission named, no internal names leaked', () => {
-  assert.deepEqual(BULK_REGISTERS.map((register) => register.key).sort(), ['art91-formats', 'chain-of-custody', 'home-composting', 'home-composting-requirements', 'industrial-compostability', 'operator-verifications', 'packaging-identification', 'packaging-markets', 'packaging-operators', 'plant-production', 'transport-annual-units']);
+test('register descriptions: every register, required columns, permission named, no internal names leaked', () => {
+  assert.deepEqual(BULK_REGISTERS.map((register) => register.key).sort(), ['art91-formats', 'chain-of-custody', 'home-composting', 'home-composting-requirements', 'industrial-compostability', 'operator-verifications', 'packaging-identification', 'packaging-markets', 'packaging-operators', 'plant-production', 'transport-annual-units',
+    ...ADDED_KEYS].sort());
   for (const register of BULK_REGISTERS) {
     const described = describeBulkRegister(register);
-    assert.equal(described.columns[0].name, 'packaging_id');
+    assert.equal(described.columns[0].name, ['operator_id', 'component_id'].find((name) => name === described.columns[0].name) ?? 'packaging_id');
     assert.equal(described.columns[0].required, true);
     assert.match(described.permission, /^(packaging:write|gap:manage)$/u);
-    assert.equal(JSON.stringify(described).includes('record'), false);
+    assert.deepEqual(Object.keys(described), ['key', 'title', 'permission', 'columns']);
     assert.equal(bulkRegister(register.key), register);
   }
   assert.equal(bulkRegister('identities'), null);

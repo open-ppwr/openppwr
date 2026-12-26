@@ -56,7 +56,7 @@ export function readIdempotencyKey(value) {
 // A reference column names a record that must exist in the caller's tenant. One query per column and file, not per row.
 async function findMissingReferences(client, tenantId, spec, rows) {
   const missing = new Map(); // `${line}:${column}` -> true
-  const checks = [{ name: 'packaging_id', table: 'packaging', text: true }, ...spec.columns.filter((item) => item.ref).map((item) => ({ name: item.name, table: item.ref, text: false }))];
+  const checks = [{ name: 'packaging_id', table: 'packaging', text: true }, ...spec.columns.filter((item) => item.ref).map((item) => ({ name: item.name, table: item.ref, text: item.refText === true }))];
   for (const check of checks) {
     const values = [...new Set(rows.map((row) => row.cells[check.name]).filter((value) => value !== undefined))];
     if (values.length === 0) continue;
@@ -100,11 +100,15 @@ export async function recordBulkRows(client, identity, spec, read, { now = new D
       }
       continue;
     }
-    const { packagingId, ...body } = row.body;
+    // The column that names what the row is about: the packaging, unless the register says otherwise (null: the tenant).
+    const subjectField = spec.subjectField === undefined ? 'packagingId' : spec.subjectField;
+    const body = { ...row.body };
+    const subject = subjectField === null ? null : body[subjectField];
+    if (subjectField !== null) delete body[subjectField];
     const savepoint = `bulk_import_row_${index}`;
     await client.query(`SAVEPOINT ${savepoint}`);
     try {
-      const stored = await spec.record(inner, identity, packagingId, body, { now });
+      const stored = await spec.record(inner, identity, subject, body, { now });
       created.push({ row: row.line, id: stored.id });
       await client.query(`RELEASE SAVEPOINT ${savepoint}`);
     } catch (error) {

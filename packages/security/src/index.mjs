@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 // API is JSON-only and never renders HTML: lock everything down.
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-// Web serves the React SPA (same-origin assets + same-origin /v1/* proxy) and
-// nothing else; no third-party origins, no inline/eval script, no plugins.
+// Web serves the React SPA (same-origin assets + same-origin /v2/* proxy) and
+// nothing else; no other origin, no inline/eval script, no plugins. No address of
+// any deployment is built in: the SPA reaches the API through its own origin only.
 export const WEB_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-  + "font-src 'self'; connect-src 'self' https://api.openppwr.eu; object-src 'none'; frame-ancestors 'none'; "
+  + "font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; "
   + "base-uri 'self'; form-action 'self'";
 
 // Six months. Raised from the initial one-day value on 2026-07-29 with owner approval, after all

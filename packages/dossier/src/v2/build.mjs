@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The builder of a dossier of schema 2.0.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
+// The builder of a dossier of schema 2.0.0 or 2.1.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
 //
 // The same rules as for schema 1 hold: the JSON is the snapshot, canonical, with the disclaimer added; the PDF has fixed
 // timestamps and an embedded font, so the same snapshot gives the same bytes; the ZIP holds the files and the manifest.
@@ -14,8 +14,9 @@ import { buildEvidenceZip } from '@openppwr/evidence';
 import { FICTION_DISCLAIMER, refuseWorkingReport, stableStringify } from '../v1/index.mjs';
 import { GERMAN_REVIEW_MARKER, catalogs, manifestDescription } from './catalog.mjs';
 import { buildScope, sha256Hex } from './scope.mjs';
-import { SCHEMA_VERSION_2, validateDossier2 } from './validate.mjs';
+import { validateDossier2 } from './validate.mjs';
 import { describeSubject } from './subjects.mjs';
+import { recordFacts } from './records.mjs';
 
 const require = createRequire(import.meta.url);
 const fontPath = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
@@ -35,6 +36,27 @@ function disclaimerFor(snapshot) {
 /** The hash of a snapshot as it is stored: SHA-256 of its canonical text. */
 export function snapshotSha256(snapshot) {
   return sha256Hex(stableStringify(snapshot));
+}
+
+// The records of the operator in the PDF. The lines come from dossier.json alone (the titles are part of each record), so a later release draws the same
+// bytes for a register it does not know. Cut per register and per value: the drawing costs memory per line, and a long word costs time.
+export const PDF_RECORDS_PER_REGISTER = 500;
+
+function recordLines(dossier, text) {
+  const records = Array.isArray(dossier.operatorRecords) ? dossier.operatorRecords : [];
+  if (!records.length) return [];
+  const groups = new Map();
+  for (const item of records) { if (!groups.has(item.register)) groups.set(item.register, []); groups.get(item.register).push(item); }
+  const lines = [text.recordList, text.recordNote];
+  for (const items of groups.values()) {
+    lines.push(`${items[0].title} (${items.length})`);
+    for (const { record, withheldFields } of items.slice(0, PDF_RECORDS_PER_REGISTER)) {
+      lines.push(`- ${recordFacts(record)} | ${record.recordedAt}`);
+      if (withheldFields?.length) lines.push(`  ${text.recordWithheld}: ${withheldFields.join(', ')}`);
+    }
+    if (items.length > PDF_RECORDS_PER_REGISTER) lines.push(text.recordOmitted.replace('{n}', String(items.length - PDF_RECORDS_PER_REGISTER)));
+  }
+  return lines;
 }
 
 export function dossierPdfLines2(dossier) {
@@ -78,6 +100,7 @@ export function dossierPdfLines2(dossier) {
     ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
     text.gapList,
     ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${item.status}`),
+    ...recordLines(dossier, text),
     dossier.disclaimer ?? FICTION_DISCLAIMER,
     dossier.locale === 'de' ? GERMAN_REVIEW_MARKER : '',
   ];
@@ -142,7 +165,7 @@ export async function buildDossierArtifacts2(snapshot, evidenceFiles = [], annex
   refuseWorkingReport(snapshot);
   if (snapshot && typeof snapshot === 'object' && 'disclaimer' in snapshot) refuse('DOSSIER_SNAPSHOT_INVALID', 'A snapshot carries no top-level disclaimer: the builder adds it.');
   const { problems } = validateDossier2(snapshot);
-  if (problems.length) refuse('DOSSIER_SNAPSHOT_INVALID', `The snapshot does not fit schema ${SCHEMA_VERSION_2}: ${problems[0].message}`, { problems });
+  if (problems.length) refuse('DOSSIER_SNAPSHOT_INVALID', `The snapshot does not fit schema ${snapshot?.schemaVersion}: ${problems[0].message}`, { problems });
   for (const file of annexFiles) {
     if (typeof file?.name !== 'string' || !ANNEX_NAME.test(file.name)) refuse('ANNEX_NAME', 'Annex files must be named annex/<packaging id>/<document>.pdf or .json (packaging id: letters, digits, dot, dash, underscore).');
   }

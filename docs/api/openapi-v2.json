@@ -17677,6 +17677,651 @@
         "x-openppwr-body-limit": "16kb"
       }
     },
+    "/v2/economic-operators/{id}/sales-area-exemption-statements": {
+      "get": {
+        "operationId": "get_v2_economic_operators_id_sales_area_exemption_statements",
+        "summary": "List the sales area exemption statements entries of one economic operator",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "description": "Page size, default 100."
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Opaque. Pass back the value of nextCursor of the previous page."
+            }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true lists only the entries nothing replaces."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "operatorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "countryCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[A-Z]{2}$"
+                          },
+                          "calendarYear": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 2000,
+                            "maximum": 2100
+                          },
+                          "salesAreaReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "onIsland": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "islandPopulation": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 2000000000
+                          },
+                          "municipalityPopulationDensity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 1000000
+                          },
+                          "inPopulationCentreOver5000": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "exemptedByMemberState": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "exemptionReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 300
+                          },
+                          "reusableBeveragesSold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "takeBackArranged": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "statedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "evidenceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "supersedesId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "superseded": {
+                            "type": "boolean"
+                          },
+                          "recordedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "operatorId",
+                          "countryCode",
+                          "calendarYear",
+                          "salesAreaReference",
+                          "onIsland",
+                          "islandPopulation",
+                          "municipalityPopulationDensity",
+                          "inPopulationCentreOver5000",
+                          "exemptedByMemberState",
+                          "exemptionReference",
+                          "reusableBeveragesSold",
+                          "takeBackArranged",
+                          "statedOn",
+                          "evidenceId",
+                          "supersedesId",
+                          "superseded",
+                          "recordedBy",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "read",
+        "x-openppwr-rate-limit-class": "read",
+        "x-openppwr-body-limit": null
+      },
+      "post": {
+        "operationId": "post_v2_economic_operators_id_sales_area_exemption_statements",
+        "summary": "Record one sales area exemption statements entry for one economic operator; a correction names the entry it replaces in supersedesId",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "calendarYear": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 2000,
+                    "maximum": 2100
+                  },
+                  "salesAreaReference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "onIsland": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "islandPopulation": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 2000000000
+                  },
+                  "municipalityPopulationDensity": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "inPopulationCentreOver5000": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "exemptedByMemberState": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "exemptionReference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 300
+                  },
+                  "reusableBeveragesSold": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "takeBackArranged": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "statedOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "evidenceId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supersedesId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "countryCode",
+                  "calendarYear",
+                  "salesAreaReference",
+                  "statedOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operatorId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "countryCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "calendarYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 2000,
+                      "maximum": 2100
+                    },
+                    "salesAreaReference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "onIsland": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "islandPopulation": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2000000000
+                    },
+                    "municipalityPopulationDensity": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "inPopulationCentreOver5000": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "exemptedByMemberState": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "exemptionReference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "reusableBeveragesSold": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "takeBackArranged": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "statedOn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "evidenceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "supersedesId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "superseded": {
+                      "type": "boolean"
+                    },
+                    "recordedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operatorId",
+                    "countryCode",
+                    "calendarYear",
+                    "salesAreaReference",
+                    "onIsland",
+                    "islandPopulation",
+                    "municipalityPopulationDensity",
+                    "inPopulationCentreOver5000",
+                    "exemptedByMemberState",
+                    "exemptionReference",
+                    "reusableBeveragesSold",
+                    "takeBackArranged",
+                    "statedOn",
+                    "evidenceId",
+                    "supersedesId",
+                    "superseded",
+                    "recordedBy",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is well-formed and not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "gap:manage",
+        "x-openppwr-rate-limit-class": "gapWrite",
+        "x-openppwr-body-limit": "16kb"
+      }
+    },
     "/v2/economic-operators/{id}/site-duty-results": {
       "get": {
         "operationId": "get_v2_economic_operators_id_site_duty_results",
@@ -31236,6 +31881,537 @@
         "x-openppwr-body-limit": null
       }
     },
+    "/v2/packaging/{id}/component-separability-statements": {
+      "get": {
+        "operationId": "get_v2_packaging_id_component_separability_statements",
+        "summary": "List the component separability statements entries of one packaging",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "description": "Page size, default 100."
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Opaque. Pass back the value of nextCursor of the previous page."
+            }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true lists only the entries nothing replaces."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "packagingId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "componentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "separableUnderStress": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "separableInTransport": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "separableInSorting": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "separatesFromComponentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "basisDescription": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "statedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "evidenceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "supersedesId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "superseded": {
+                            "type": "boolean"
+                          },
+                          "recordedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "packagingId",
+                          "componentId",
+                          "separableUnderStress",
+                          "separableInTransport",
+                          "separableInSorting",
+                          "separatesFromComponentId",
+                          "basisDescription",
+                          "statedOn",
+                          "evidenceId",
+                          "supersedesId",
+                          "superseded",
+                          "recordedBy",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "read",
+        "x-openppwr-rate-limit-class": "read",
+        "x-openppwr-body-limit": null
+      },
+      "post": {
+        "operationId": "post_v2_packaging_id_component_separability_statements",
+        "summary": "Record one component separability statements entry for one packaging; a correction names the entry it replaces in supersedesId",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "componentId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "separableUnderStress": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "separableInTransport": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "separableInSorting": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "separatesFromComponentId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "basisDescription": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 1000
+                  },
+                  "statedOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "evidenceId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supersedesId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "componentId",
+                  "separableUnderStress",
+                  "statedOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "packagingId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "componentId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "separableUnderStress": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "separableInTransport": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "separableInSorting": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "separatesFromComponentId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "basisDescription": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "statedOn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "evidenceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "supersedesId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "superseded": {
+                      "type": "boolean"
+                    },
+                    "recordedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "packagingId",
+                    "componentId",
+                    "separableUnderStress",
+                    "separableInTransport",
+                    "separableInSorting",
+                    "separatesFromComponentId",
+                    "basisDescription",
+                    "statedOn",
+                    "evidenceId",
+                    "supersedesId",
+                    "superseded",
+                    "recordedBy",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is well-formed and not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "packaging:write",
+        "x-openppwr-rate-limit-class": "gapWrite",
+        "x-openppwr-body-limit": "16kb"
+      }
+    },
     "/v2/packaging/{id}/compostability": {
       "get": {
         "operationId": "get_v2_packaging_id_compostability",
@@ -32861,6 +34037,783 @@
           }
         },
         "x-openppwr-permission": "gap:manage",
+        "x-openppwr-rate-limit-class": "gapWrite",
+        "x-openppwr-body-limit": "16kb"
+      }
+    },
+    "/v2/packaging/{id}/data-carriers": {
+      "get": {
+        "operationId": "get_v2_packaging_id_data_carriers",
+        "summary": "List the data carriers entries of one packaging",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "description": "Page size, default 100."
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Opaque. Pass back the value of nextCursor of the previous page."
+            }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true lists only the entries nothing replaces."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "packagingId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "carrierReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "carrierType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "qr_code",
+                              "other_digital_carrier",
+                              "electronically_readable_code",
+                              null
+                            ]
+                          },
+                          "present": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "placement": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "packaging",
+                              "grouped_packaging",
+                              null
+                            ]
+                          },
+                          "encodedAddress": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "componentDestinationInformation": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "reuseSystemInformation": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "collectionPointInformation": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "labelInformation": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "tripTracking": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "tripCalculation": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "trips_and_rotations",
+                              "average_estimation",
+                              "not_calculated",
+                              null
+                            ]
+                          },
+                          "visiblyLegiblyFirmly": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "sharedWithProductInformation": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "easilyDistinguishable": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "shownWithMarketing": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "personalDataLimitedToAccess": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "statedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "evidenceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "supersedesId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "superseded": {
+                            "type": "boolean"
+                          },
+                          "recordedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "packagingId",
+                          "carrierReference",
+                          "carrierType",
+                          "present",
+                          "placement",
+                          "encodedAddress",
+                          "componentDestinationInformation",
+                          "reuseSystemInformation",
+                          "collectionPointInformation",
+                          "labelInformation",
+                          "tripTracking",
+                          "tripCalculation",
+                          "visiblyLegiblyFirmly",
+                          "sharedWithProductInformation",
+                          "easilyDistinguishable",
+                          "shownWithMarketing",
+                          "personalDataLimitedToAccess",
+                          "statedOn",
+                          "evidenceId",
+                          "supersedesId",
+                          "superseded",
+                          "recordedBy",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "read",
+        "x-openppwr-rate-limit-class": "read",
+        "x-openppwr-body-limit": null
+      },
+      "post": {
+        "operationId": "post_v2_packaging_id_data_carriers",
+        "summary": "Record one data carriers entry for one packaging; a correction names the entry it replaces in supersedesId",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "carrierReference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "carrierType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "qr_code",
+                      "other_digital_carrier",
+                      "electronically_readable_code",
+                      null
+                    ]
+                  },
+                  "present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "placement": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "packaging",
+                      "grouped_packaging",
+                      null
+                    ]
+                  },
+                  "encodedAddress": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 500
+                  },
+                  "componentDestinationInformation": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "reuseSystemInformation": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "collectionPointInformation": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "labelInformation": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "tripTracking": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "tripCalculation": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "trips_and_rotations",
+                      "average_estimation",
+                      "not_calculated",
+                      null
+                    ]
+                  },
+                  "visiblyLegiblyFirmly": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "sharedWithProductInformation": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "easilyDistinguishable": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "shownWithMarketing": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "personalDataLimitedToAccess": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "statedOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "evidenceId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supersedesId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "carrierReference",
+                  "carrierType",
+                  "present",
+                  "statedOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "packagingId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "carrierReference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "carrierType": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "qr_code",
+                        "other_digital_carrier",
+                        "electronically_readable_code",
+                        null
+                      ]
+                    },
+                    "present": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "placement": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "packaging",
+                        "grouped_packaging",
+                        null
+                      ]
+                    },
+                    "encodedAddress": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "componentDestinationInformation": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "reuseSystemInformation": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "collectionPointInformation": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "labelInformation": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "tripTracking": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "tripCalculation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "trips_and_rotations",
+                        "average_estimation",
+                        "not_calculated",
+                        null
+                      ]
+                    },
+                    "visiblyLegiblyFirmly": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "sharedWithProductInformation": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "easilyDistinguishable": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "shownWithMarketing": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "personalDataLimitedToAccess": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "statedOn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "evidenceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "supersedesId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "superseded": {
+                      "type": "boolean"
+                    },
+                    "recordedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "packagingId",
+                    "carrierReference",
+                    "carrierType",
+                    "present",
+                    "placement",
+                    "encodedAddress",
+                    "componentDestinationInformation",
+                    "reuseSystemInformation",
+                    "collectionPointInformation",
+                    "labelInformation",
+                    "tripTracking",
+                    "tripCalculation",
+                    "visiblyLegiblyFirmly",
+                    "sharedWithProductInformation",
+                    "easilyDistinguishable",
+                    "shownWithMarketing",
+                    "personalDataLimitedToAccess",
+                    "statedOn",
+                    "evidenceId",
+                    "supersedesId",
+                    "superseded",
+                    "recordedBy",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is well-formed and not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "packaging:write",
         "x-openppwr-rate-limit-class": "gapWrite",
         "x-openppwr-body-limit": "16kb"
       }
@@ -44427,6 +46380,624 @@
                     "placedOnMarketOn",
                     "notifiedOn",
                     "timelineIncluded",
+                    "statedOn",
+                    "evidenceId",
+                    "supersedesId",
+                    "superseded",
+                    "recordedBy",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is well-formed and not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "packaging:write",
+        "x-openppwr-rate-limit-class": "gapWrite",
+        "x-openppwr-body-limit": "16kb"
+      }
+    },
+    "/v2/packaging/{id}/label-statements": {
+      "get": {
+        "operationId": "get_v2_packaging_id_label_statements",
+        "summary": "List the label statements entries of one packaging",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "description": "Page size, default 100."
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Opaque. Pass back the value of nextCursor of the previous page."
+            }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true lists only the entries nothing replaces."
+            }
+          },
+          {
+            "name": "labelKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "material_composition",
+                "reusable",
+                "recycled_content_share",
+                "biobased_plastic_share"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "packagingId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "labelKind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "material_composition",
+                              "reusable",
+                              "recycled_content_share",
+                              "biobased_plastic_share",
+                              null
+                            ]
+                          },
+                          "present": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "placement": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "packaging",
+                              "grouped_packaging",
+                              "single_readable_code",
+                              null
+                            ]
+                          },
+                          "placementReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "visiblyLegiblyFirmly": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "availableBeforeOnlinePurchase": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "languageCodes": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "distinguishedAtPointOfSale": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "statedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "evidenceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "supersedesId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "superseded": {
+                            "type": "boolean"
+                          },
+                          "recordedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "packagingId",
+                          "labelKind",
+                          "present",
+                          "placement",
+                          "placementReason",
+                          "visiblyLegiblyFirmly",
+                          "availableBeforeOnlinePurchase",
+                          "languageCodes",
+                          "distinguishedAtPointOfSale",
+                          "statedOn",
+                          "evidenceId",
+                          "supersedesId",
+                          "superseded",
+                          "recordedBy",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or a value is outside its limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller lacks the permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-openppwr-permission": "read",
+        "x-openppwr-rate-limit-class": "read",
+        "x-openppwr-body-limit": null
+      },
+      "post": {
+        "operationId": "post_v2_packaging_id_label_statements",
+        "summary": "Record one label statements entry for one packaging; a correction names the entry it replaces in supersedesId",
+        "tags": [
+          "mirror"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labelKind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "material_composition",
+                      "reusable",
+                      "recycled_content_share",
+                      "biobased_plastic_share",
+                      null
+                    ]
+                  },
+                  "present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "placement": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "packaging",
+                      "grouped_packaging",
+                      "single_readable_code",
+                      null
+                    ]
+                  },
+                  "placementReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 1000
+                  },
+                  "visiblyLegiblyFirmly": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "availableBeforeOnlinePurchase": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "languageCodes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 0,
+                    "maxLength": 120
+                  },
+                  "distinguishedAtPointOfSale": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "statedOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "evidenceId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supersedesId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "labelKind",
+                  "present",
+                  "statedOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "packagingId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "labelKind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "material_composition",
+                        "reusable",
+                        "recycled_content_share",
+                        "biobased_plastic_share",
+                        null
+                      ]
+                    },
+                    "present": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "placement": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "packaging",
+                        "grouped_packaging",
+                        "single_readable_code",
+                        null
+                      ]
+                    },
+                    "placementReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "visiblyLegiblyFirmly": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "availableBeforeOnlinePurchase": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "languageCodes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "distinguishedAtPointOfSale": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "statedOn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "evidenceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "supersedesId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "superseded": {
+                      "type": "boolean"
+                    },
+                    "recordedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "packagingId",
+                    "labelKind",
+                    "present",
+                    "placement",
+                    "placementReason",
+                    "visiblyLegiblyFirmly",
+                    "availableBeforeOnlinePurchase",
+                    "languageCodes",
+                    "distinguishedAtPointOfSale",
                     "statedOn",
                     "evidenceId",
                     "supersedesId",
@@ -73075,6 +75646,10 @@
                         "evidenceOutstanding": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "operatorRecords": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       },
                       "required": [
@@ -73090,7 +75665,8 @@
                         "staleAssessments",
                         "historicalResults",
                         "toComplete",
-                        "evidenceOutstanding"
+                        "evidenceOutstanding",
+                        "operatorRecords"
                       ],
                       "additionalProperties": false
                     },
@@ -73757,6 +76333,50 @@
                         "additionalProperties": false
                       }
                     },
+                    "operatorRecords": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "register": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 64
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 256
+                          },
+                          "record": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "description": "The fields of the register entry; a statement of the operator, not a result."
+                          },
+                          "withheldFields": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 0,
+                              "maxLength": 64
+                            }
+                          }
+                        },
+                        "required": [
+                          "register",
+                          "title",
+                          "record"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "truncated": {
                       "type": "boolean"
                     }
@@ -73786,6 +76406,7 @@
                     "evidenceOutstanding",
                     "rulesInForce",
                     "upcomingRules",
+                    "operatorRecords",
                     "truncated"
                   ],
                   "additionalProperties": false

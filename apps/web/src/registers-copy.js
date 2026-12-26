@@ -12,12 +12,14 @@ import { EPR_REGISTRATION_COPY } from './registers-spec-epr-registration.js';
 import { PREPARED_ACTS_COPY } from './registers-spec-prepared-acts.js';
 import { DECLARED_COPY } from './registers-spec-declared-records.js';
 import { AWAITING_ACT_COPY } from './registers-spec-awaiting-acts.js';
+import { ACT_INDEPENDENT_COPY } from './registers-spec-act-independent.js';
 
 const ROWS = {
   ...EPR_REGISTRATION_COPY,
   ...PREPARED_ACTS_COPY,
   ...DECLARED_COPY,
   ...AWAITING_ACT_COPY,
+  ...ACT_INDEPENDENT_COPY,
   rg_epr_registration_inputs: ['Inputs of the registration rules', 'Dane wejściowe reguł rejestracji', 'Eingaben der Registrierungsregeln'],
   rgHelp_epr_registration_inputs: [
     'What the registration rules of Article 44 read from the records of this packaging, with the reason for each figure that is not established. "Not established" means the records do not settle the figure.',
@@ -808,7 +810,7 @@ const ROWS = {
   rf_transportUse: ['Used for transport', 'Używane do transportu', 'Für den Transport verwendet'],
   rf_palletStabilisationUse: ['Used for stabilisation and protection on pallets', 'Używane do stabilizacji i ochrony na paletach', 'Zur Stabilisierung und zum Schutz auf Paletten verwendet'],
   rf_dangerousGoods: ['For dangerous goods', 'Dla towarów niebezpiecznych', 'Für gefährliche Güter'],
-  rf_customDesignedMachinery: ['For custom-designed large machinery', 'Dla maszyn wielkogabarytowych wykonanych na zamówienie', 'Für kundenspezifisch gefertigte Großmaschinen'],
+  rf_customDesignedMachinery: ['Custom-designed, for large-scale machinery, equipment and commodities', 'Projektowane na zamówienie, dla maszyn, wyposażenia i towarów wielkogabarytowych', 'Maßgeschneidert, für Großmaschinen, Ausrüstung und Waren'],
   rf_flexibleFoodFeedContact: ['Flexible format in direct contact with food or feed', 'Format elastyczny w bezpośrednim kontakcie z żywnością lub paszą', 'Flexibles Format in direktem Kontakt mit Lebens- oder Futtermitteln'],
   rf_cardboardBox: ['Cardboard box', 'Pudło tekturowe', 'Karton'],
   rf_minimumWeightG: ['Minimum weight (g)', 'Minimalna masa (g)', 'Mindestgewicht (g)'],

@@ -166,6 +166,40 @@ function runSeeding(root) {
   ].join('\n'));
 }
 
+// The register examples of the demonstration (`seed-registers.mjs`) run after the catalogue import and before anything is assessed, inside the
+// `api` container, with the token in the environment only. `compose` is replaced; the script itself is tested in scripts/acme.
+for (const [speaks, exit] of [[2, 0], [2, 1], [1, 0]]) test(`bootstrap-acme seeds the registers after the import and before the rule (server speaks /v${speaks}, script exit ${exit})`, async () => {
+  generation = speaks;
+  const root = await fixture({ 'sample.json': '{}', 'import.json': '{}' });
+  try {
+    await writeFile(join(root, 'env'), 'OPENPPWR_IMAGE=openppwr:test\n');
+    const run = sh([
+      `OPENPPWR_INSTALL_ROOT=${shellPath(root)}`,
+      'OPENPPWR_INSTALLER_LIB=1',
+      `. ${shellPath(INSTALLER)}`,
+      stubs(root),
+      `ENV_FILE="$FIX/env"`,
+      `compose(){ printf 'compose %s [token=%s]\\n' "$*" "$OPENPPWR_SEED_TOKEN" >> "$FIX/order.log"; return ${exit}; }`,
+      'seed_guide_rule(){ echo rule >> "$FIX/order.log"; }',
+      'seed_review_readiness(){ echo assessment >> "$FIX/order.log"; }',
+      'web_curl(){ case "$*" in */v2/version*) curl "$@";; *) for a; do out=$a; done; echo "{}" > "$out";; esac; }',
+      'curl_secret_header(){ case "$*" in *imports*) echo import >> "$FIX/order.log";; esac; return 0; }',
+      'seed_demonstration response 31114',
+      'printf "after=%s\\n" "${OPENPPWR_SEED_TOKEN:-unset}"',
+    ].join('\n'));
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.match(run.stdout, /after=unset/u, 'the token stayed in the environment of the installer');
+    const order = (await readFile(join(root, 'order.log'), 'utf8')).trim().split('\n').map((line) => line.split(' ')[0]);
+    assert.deepEqual(order, speaks === 2 ? ['import', 'compose', 'rule', 'assessment'] : ['import', 'assessment'], run.stderr);
+    if (speaks === 1) return;
+    const call = (await readFile(join(root, 'order.log'), 'utf8')).split('\n')[1];
+    assert.equal(call, 'compose exec -T -e OPENPPWR_SEED_TOKEN -e OPENPPWR_DEMO_SEED_CONFIRM=yes -e OPENPPWR_SEED_API_URL=http://127.0.0.1:3000 api /nodejs/bin/node scripts/acme/seed-registers.mjs [token=tok-manager]');
+    assert.equal(/demonstration_registers=not_seeded reason=seed_script_failed/u.test(run.stderr), exit !== 0, run.stderr);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 // Two suppliers, one of them holding a second requirement, so "one upload per supplier" is a claim this
 // fixture can actually falsify. The identifiers share no prefix, so a substring search over the recorded
 // call cannot confuse one for another.

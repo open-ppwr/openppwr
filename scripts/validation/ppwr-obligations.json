@@ -7,11 +7,12 @@
   "actStatusAsOf": "2026-12-22",
   "expectedCounts": {
     "obligations": 121,
-    "nonObligations": 42,
+    "nonObligations": 43,
     "retiredIds": 34
   },
   "about": [
     "Machine-readable register of the duties of operators under the Regulation and of what this product records and checks for each. It is read by scripts/validation/ppwr-coverage-gate.mjs, which compares it with the database schema built by the migrations, the routes the API mounts, the registers of the web interface, the shipped rule packages, the code that computes rule inputs and the test files.",
+    "From 2.3.0 the entries of the registers of migrations 120 to 132 also enter the review dossier as records of the operator. That judges nothing and changes no status.",
     "One entry is one duty of an operator: a paragraph, and a point or sentence where a paragraph carries different duties. Version 1 (ppwr-obligations-1, 34 entries) joined several duties in one entry; its identifiers are retired under \"retiredIds\" and are never assigned again. \"formerId\" points from an entry to the version 1 entry it came from.",
     "The status of an entry is measured. COVERED needs data in the schema, a mounted API route, a register in the interface, a rule or a stated reason why the text gives no basis for one, and a test file that names the element, all at once, and no stated gap. The gate derives the status from the code and fails when the register says something else.",
     "Permissions, exemptions, definitions, presumptions, general clauses, duties of Member States and duties under other law are listed under \"nonObligations\". They are not duties of an operator under this Regulation and are in no denominator. The paragraphs addressed to the Commission and to Member States (about 180 of 352) are listed only where version 1 had an entry or where a national option produces a fact the product records.",
@@ -1257,7 +1258,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The demonstration depends on the criteria of the pending acts.",
-      "productDoes": "Records components, the bill of materials and, per component, whether it is an integrated or a separate component. Nothing assesses a component against design for recycling criteria: they wait for the act.",
+      "productDoes": "Records components, the bill of materials, per component whether it is an integrated or a separate component, and per packaging whether a component can become separated as a result of mechanical stress during transportation or sorting (second subparagraph). Nothing assesses a component against design for recycling criteria: they wait for the act.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "What has to be demonstrated is supplied by acts that are not adopted.",
@@ -1282,13 +1283,27 @@
             "columns": [
               "assessments_description"
             ]
+          },
+          {
+            "table": "packaging_component_separability_statements",
+            "columns": [
+              "packaging_id",
+              "component_id",
+              "separable_under_stress",
+              "separable_in_transport",
+              "separable_in_sorting",
+              "separates_from_component_id",
+              "stated_on"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/components/:id/kind-statements"
+          "/v2/components/:id/kind-statements",
+          "/v2/packaging/:id/component-separability-statements"
         ],
         "uiRegisters": [
-          "component-kinds"
+          "component-kinds",
+          "component-separability"
         ],
         "ruleIds": [],
         "computedInputs": [
@@ -1306,6 +1321,12 @@
             "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
             "mentions": [
               "recycling-design-statements"
+            ]
+          },
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "component-separability-statements"
             ]
           }
         ]
@@ -2610,7 +2631,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The label is specified by an implementing act whose deadline (12 August 2026) was missed and which is not adopted.",
-      "productDoes": "Records the materials of the packaging, its level and whether it belongs to a deposit and return system. No label is recorded or checked.",
+      "productDoes": "Records the materials of the packaging, its level and whether it belongs to a deposit and return system, and what a person states about a material composition label: whether it is there and where. The content of no label is checked: the harmonised label waits for the act.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and its specifications are supplied by an act that is not adopted.",
@@ -2639,18 +2660,37 @@
             "columns": [
               "statement_kind"
             ]
+          },
+          {
+            "table": "packaging_label_statements",
+            "columns": [
+              "packaging_id",
+              "label_kind",
+              "present",
+              "placement",
+              "stated_on"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/statements"
+          "/v2/packaging/:id/statements",
+          "/v2/packaging/:id/label-statements"
         ],
         "uiRegisters": [
-          "statements"
+          "statements",
+          "label-statements"
         ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "label-statements"
+            ]
+          }
+        ]
       },
       "rulesOfOtherSubparagraphs": [
         {
@@ -2824,7 +2864,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The label is specified by the pending implementing act. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Records whether the packaging is reusable, the re-use system with its loop type and operator, and the declared number of rotations. No label and no data carrier is recorded.",
+      "productDoes": "Records whether the packaging is reusable, the re-use system with its loop type and operator and the declared number of rotations; the reusability label and whether reusable sales packaging is distinguished at the point of sale; and the data carrier with the information it gives, tracking and the calculation of trips and rotations. No label specification is checked.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and its specifications are supplied by an act that is not adopted.",
@@ -2849,20 +2889,53 @@
               "packaging_id",
               "rotations_declared"
             ]
+          },
+          {
+            "table": "packaging_label_statements",
+            "columns": [
+              "packaging_id",
+              "label_kind",
+              "present",
+              "distinguished_at_point_of_sale"
+            ]
+          },
+          {
+            "table": "packaging_data_carriers",
+            "columns": [
+              "packaging_id",
+              "carrier_reference",
+              "carrier_type",
+              "present",
+              "reuse_system_information",
+              "collection_point_information",
+              "trip_tracking",
+              "trip_calculation"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/reuse-systems",
-          "/v2/packaging/:id/reuse-declarations"
+          "/v2/packaging/:id/reuse-declarations",
+          "/v2/packaging/:id/label-statements",
+          "/v2/packaging/:id/data-carriers"
         ],
         "uiRegisters": [
           "reuse-systems",
-          "reuse-declarations"
+          "reuse-declarations",
+          "label-statements",
+          "data-carriers"
         ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "data-carriers"
+            ]
+          }
+        ]
       }
     },
     {
@@ -2894,7 +2967,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "Both the label and the methodology wait for acts. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Records an environmental claim about recycled content where one is made. No label is recorded.",
+      "productDoes": "Records an environmental claim about recycled content where one is made, and whether a label on the share of recycled content or of bio-based plastic content is there and where. No specification and no calculation is checked.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The label and the methodology are supplied by acts that are not adopted.",
@@ -2906,18 +2979,36 @@
               "packaging_id",
               "characteristic"
             ]
+          },
+          {
+            "table": "packaging_label_statements",
+            "columns": [
+              "packaging_id",
+              "label_kind",
+              "present",
+              "placement"
+            ]
           }
         ],
         "apiRoutes": [
-          "/v2/packaging/:id/environmental-claims"
+          "/v2/packaging/:id/environmental-claims",
+          "/v2/packaging/:id/label-statements"
         ],
         "uiRegisters": [
-          "claims"
+          "claims",
+          "label-statements"
         ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "label-statements"
+            ]
+          }
+        ]
       }
     },
     {
@@ -2945,18 +3036,65 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The duty concerns labels that do not exist yet. The paragraph states the duty in full and no Commission act conditions it.",
-      "productDoes": "Nothing.",
+      "productDoes": "Records, as a person states it: the placement of a label and why it is not on the packaging, whether it is visible, legible and firm, its availability before an online purchase and its languages; for a data carrier whether it is shared with the product information and distinguishable, shown with marketing content, and whether personal data is limited to giving access. Nothing is judged.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The labels this paragraph speaks of are supplied by an act that is not adopted.",
       "required": {
-        "schema": [],
-        "apiRoutes": [],
-        "uiRegisters": [],
+        "schema": [
+          {
+            "table": "packaging_label_statements",
+            "columns": [
+              "packaging_id",
+              "label_kind",
+              "present",
+              "placement",
+              "placement_reason",
+              "visibly_legibly_firmly",
+              "available_before_online_purchase",
+              "language_codes"
+            ]
+          },
+          {
+            "table": "packaging_data_carriers",
+            "columns": [
+              "packaging_id",
+              "carrier_reference",
+              "carrier_type",
+              "present",
+              "placement",
+              "shared_with_product_information",
+              "easily_distinguishable",
+              "shown_with_marketing",
+              "personal_data_limited_to_access"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/packaging/:id/label-statements",
+          "/v2/packaging/:id/data-carriers"
+        ],
+        "uiRegisters": [
+          "label-statements",
+          "data-carriers"
+        ],
         "ruleIds": [],
         "computedInputs": [],
         "evidenceTypes": [],
-        "tests": []
+        "tests": [
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "label-statements"
+            ]
+          },
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "data-carriers"
+            ]
+          }
+        ]
       }
     },
     {
@@ -7008,7 +7146,7 @@
       ],
       "status": "AWAITING_ACT",
       "rationale": "The share is calculated under Article 30(2) by the method of the pending implementing act.",
-      "productDoes": "Records, per final distributor, Member State and year, the sales units or litres of beverages in reusable packaging within a re-use system and in other packaging, and whether the sales area was at most 100 m2. No share is computed. Records separately the quantities of the categories of Article 29(7) and of the own brand. The exemptions a Member State may set under Article 29(11) are not recorded.",
+      "productDoes": "Records, per final distributor, Member State and year, the sales units or litres of beverages in reusable packaging within a re-use system and in other packaging, and whether the sales area was at most 100 m2. No share is computed. Records separately the quantities of the categories of Article 29(7) and of the own brand. Records separately, per sales area, the facts of Article 29(11) and whether the Member State exempts it; the sales figures are not changed by them.",
       "gaps": [],
       "limits": [],
       "noRuleReason": "The calculation of the share follows an act that is not adopted.",
@@ -7045,19 +7183,30 @@
               "reusable_in_system_quantity",
               "other_quantity"
             ]
+          },
+          {
+            "table": "sales_area_exemption_statements",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "exempted_by_member_state"
+            ]
           }
         ],
         "apiRoutes": [
           "/v2/economic-operators/:id/beverage-sales",
           "/v2/economic-operators/:id/beverage-sales/totals",
           "/v2/economic-operators/:id/final-distributor-facts",
-          "/v2/economic-operators/:id/beverage-sales-parts"
+          "/v2/economic-operators/:id/beverage-sales-parts",
+          "/v2/economic-operators/:id/sales-area-exemption-statements"
         ],
         "uiRegisters": [
           "beverage-sales",
           "beverage-sales-totals",
           "final-distributor-facts",
-          "beverage-sales-parts"
+          "beverage-sales-parts",
+          "sales-area-exemptions"
         ],
         "ruleIds": [],
         "computedInputs": [
@@ -7075,6 +7224,12 @@
             "file": "apps/api/test/awaiting-act-records.integration.test.mjs",
             "mentions": [
               "beverage-sales-parts"
+            ]
+          },
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "sales-area-exemption-statements"
             ]
           }
         ]
@@ -10597,6 +10752,59 @@
         "computedInputs": [],
         "evidenceTypes": [],
         "tests": []
+      }
+    },
+    {
+      "id": "PPWR-N-A29-11",
+      "formerId": null,
+      "kind": "exemption",
+      "provision": {
+        "article": 29,
+        "paragraphs": [
+          "11"
+        ],
+        "citation": "Article 29(11)"
+      },
+      "summary": "Member States may exempt final distributors from the targets of paragraph 6 for a sales area on an island with fewer than 2 000 inhabitants or in a municipality with fewer than 54 inhabitants per km2, population centres of more than 5 000 excepted; an exempted distributor that sells in reusable packaging arranges a take-back in accordance with paragraph 9.",
+      "addressees": [],
+      "whyNotCounted": "An exemption a Member State may give. The take-back it mentions is the duty of paragraph 9, counted there (PPWR-A29-9), applied to an exempted distributor.",
+      "productDoes": "Records per sales area and year the facts about the island or the municipality, whether the Member State exempts it and whether a take-back is arranged. No figure is compared with a limit, no exemption is decided and the sales of such an area are not taken out of any figure.",
+      "required": {
+        "schema": [
+          {
+            "table": "sales_area_exemption_statements",
+            "columns": [
+              "operator_id",
+              "country_code",
+              "calendar_year",
+              "sales_area_reference",
+              "on_island",
+              "island_population",
+              "municipality_population_density",
+              "in_population_centre_over_5000",
+              "exempted_by_member_state",
+              "reusable_beverages_sold",
+              "take_back_arranged"
+            ]
+          }
+        ],
+        "apiRoutes": [
+          "/v2/economic-operators/:id/sales-area-exemption-statements"
+        ],
+        "uiRegisters": [
+          "sales-area-exemptions"
+        ],
+        "ruleIds": [],
+        "computedInputs": [],
+        "evidenceTypes": [],
+        "tests": [
+          {
+            "file": "apps/api/test/act-independent-records.integration.test.mjs",
+            "mentions": [
+              "sales-area-exemption-statements"
+            ]
+          }
+        ]
       }
     },
     {

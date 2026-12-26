@@ -8,6 +8,7 @@
 import { registerDerogationFactsRoutes } from './derogation-facts-service.mjs';
 import { registerDeclaredRecordRoutes } from './declared-records-service.mjs';
 import { registerAwaitingActRecordRoutes } from './awaiting-act-records-service.mjs';
+import { registerActIndependentRecordRoutes } from './act-independent-records-service.mjs';
 import { registerObligationRecordsRoutes } from './obligation-records-service.mjs';
 import { registerEprRoutes } from './epr-routes.mjs';
 import { registerEprRegistrationRoutes } from './epr-registration-routes.mjs';
@@ -41,6 +42,7 @@ export const ROUTE_MODULES = Object.freeze([
   registerDerogationFactsRoutes,
   registerDeclaredRecordRoutes,
   registerAwaitingActRecordRoutes,
+  registerActIndependentRecordRoutes,
   registerObligationRecordsRoutes,
   registerWorkingReportRoutes,
   registerEprRegistrationRoutes,

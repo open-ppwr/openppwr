@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { subjectKey } from '@openppwr/assessment';
-import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive } from '@openppwr/dossier';
+import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS, isSchema2 } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
 import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
@@ -431,6 +431,9 @@ const ruleItem = ({ packageFormat, ...row }) => ({ ...row, ...(packageFormat ? {
 const infringementItem = (row) => ({ ...row, recordedAt:instant(row.recordedAt) });
 const infringementsSection = (items) => (items.length ? [...items].sort(byCodeUnit('id')) : undefined);
 const evidenceItem = (row) => ({id:row.id,requirementId:row.requirement_id,supplierId:row.supplier_id,evidenceType:row.evidence_type,version:row.version,filename:row.normalized_filename,mimeType:row.detected_mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,storageKey:row.storage_key,scanStatus:row.scan_status,reviewStatus:row.review_status,expiresAt:instant(row.expires_at),reviewedAt:instant(row.reviewed_at)});
+// The records of the attached registers (migration 133): statements of the operator, never results. Read by one database function, so the freeze and the
+// record of the freeze have the same shape; present only when there is one, so that a review without any is what it was before.
+const registerRecords = async (client, locale) => (await client.query('SELECT item FROM openppwr_current_register_records($1)', [locale])).rows.map((row) => row.item);
 const subjectKindsOf = (assessments, gaps) => [...new Set([...assessments, ...gaps].map((item) => item.subject.kind))].sort();
 
 // The digests of the sections a review of schema 2 must have, composed from the record of the freeze (migrations 118 and 119), a page at a time.
@@ -466,6 +469,14 @@ export async function recordedSections(client, snapshotId, { locale, frozenAt })
     }
   }
   const [organization] = await of('organization');
+  const records = [];
+  let afterRecord = '';
+  for (;;) {
+    const page = (await client.query(`SELECT item_id, facts FROM review_snapshot_basis WHERE snapshot_id = $1 AND kind = 'register_record' AND item_id > $2 ORDER BY item_id LIMIT 500`, [snapshotId, afterRecord])).rows;
+    if (!page.length) break;
+    afterRecord = page[page.length - 1].item_id;
+    for (const row of page) records.push(elementDigest(row.facts));
+  }
   return {
     organization:sectionDigest(organization),
     subjectKinds:sectionDigest([...kinds].sort()),
@@ -478,6 +489,8 @@ export async function recordedSections(client, snapshotId, { locale, frozenAt })
     historicalRuleWarnings:sectionDigest(label(forWarnings.assessments, forWarnings.gaps).warnings),
     rules:sectionDigest(rules.filter((row) => used.has(`${row.rule_id}\u0000${row.version}`)).map(ruleItem)),
     evidence:sectionDigest((await of('evidence')).map(evidenceItem)),
+    // As `sectionDigest` of the list in the review, of items digested a page at a time.
+    operatorRecords:records.length ? elementDigest(records.sort()) : sectionDigest(undefined),
     gaps:elementDigest(digests.gaps.sort()),
   };
 }
@@ -531,6 +544,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       `SELECT i.id, jsonb_build_object('kind', i.subject_kind) || i.subject AS subject, i.rule_id, i.rule_version, e.assessment_id, i.note, i.actions, i.recorded_by, i.recorded_at
          FROM openppwr_effective_infringements($1::uuid, $2::timestamptz) e JOIN recorded_infringements i ON i.tenant_id = $1::uuid AND i.id = e.infringement_id`, [identity.tenantId, at.toISOString()]);
     const recordedInfringements = infringementsSection(infringements.rows.map((row) => infringementItem({ id:row.id, subject:row.subject, ruleId:row.rule_id, ruleVersion:row.rule_version, assessmentId:row.assessment_id, note:row.note, actions:row.actions, recordedBy:row.recorded_by, recordedAt:row.recorded_at })));
+    const operatorRecords = await registerRecords(client, locale);
     const audit = await verifyAuditChain(client);
     if (!audit.valid) throw dossierError('AUDIT_CHAIN_INVALID', 'Audit verification failed.', 409);
     const frozenAt = at.toISOString();
@@ -540,7 +554,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     // entry, and one `historicalRuleWarnings` entry per rule version that the dossier prints in the snapshot's language.
     const labelled = labelHistoricalRules({ readiness, assessments:assessmentItems, gaps:gapItems, locale });
     const snapshot = {
-      schemaVersion:'2.0.0',generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      schemaVersion:operatorRecords.length ? SCHEMA_VERSION_2_RECORDS : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
       subjectKinds:subjectKindsOf(assessmentItems, gapItems),
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),
@@ -553,6 +567,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       gaps:labelled.gaps,
       auditVerification:audit,
       ...(recordedInfringements ? { recordedInfringements } : {}),
+      ...(operatorRecords.length ? { operatorRecords } : {}),
     };
     // Re-checked immediately before the row is written, against the same view the snapshot was built from.
     // The lock above is what makes this hold; this assertion is what makes a future writer that forgets the
@@ -565,6 +580,11 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     const snapshotId = randomUUID();
     const snapshotHash = sha256(stableStringify(snapshot));
     await client.query(`INSERT INTO review_snapshots (tenant_id,id,locale,generator_version,frozen_at,frozen_by,snapshot,snapshot_sha256) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [identity.tenantId,snapshotId,locale,generatorVersion,frozenAt,identity.actorId,stableStringify(snapshot),snapshotHash]);
+    // The register writes take no lock of the freeze: one committed between the read above and the record the insert made would leave a review that no
+    // dossier accepts. Read again; a difference refuses the freeze and rolls it back. The registers only grow, so equal before and after means equal between.
+    if (sectionDigest(await registerRecords(client, locale)) !== sectionDigest(operatorRecords)) {
+      throw dossierError('REVIEW_RECORDS_CHANGED', 'A register record was added while the review was being frozen. Freeze the review again.', 409);
+    }
     await appendAudit(client, { tenantId:identity.tenantId,actorId:identity.actorId,action:'review_snapshot.frozen',entityType:'review_snapshot',entityId:snapshotId,payload:{snapshotHash,locale,generatorVersion,auditHead:audit.head},occurredAt:frozenAt });
     return { id:snapshotId,status:'READY_FOR_REVIEW',locale,generatorVersion,frozenAt,snapshotSha256:snapshotHash,auditVerification:audit };
   }, { deadline: 'extended' }));
@@ -624,7 +644,7 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
       if (!selected.rowCount) throw dossierError('RESOURCE_NOT_FOUND', 'Resource not found.', 404);
       const existing = await client.query('SELECT id,artifact_type,sha256,size_bytes FROM dossier_artifacts WHERE snapshot_id=$1 ORDER BY artifact_type', [snapshotId]);
       if (existing.rowCount) return { snapshotId, replayed:true, artifacts:existing.rows };
-      if (selected.rows[0].schema_version === '2.0.0') return await generateDossier2(client, identity, { snapshotId, storageRoot, recorded: selected.rows[0].snapshot_sha256, createdPaths, at });
+      if (isSchema2(selected.rows[0].schema_version)) return await generateDossier2(client, identity, { snapshotId, storageRoot, recorded: selected.rows[0].snapshot_sha256, createdPaths, at });
       selected.rows[0] = (await client.query('SELECT * FROM review_snapshots WHERE id=$1', [snapshotId])).rows[0];
       const snapshot = selected.rows[0].snapshot;
       // The frozen snapshot is verified against the digest recorded beside it, before anything is built from
@@ -656,7 +676,7 @@ export async function generateDossier(pool, identity, { snapshotId, storageRoot,
       if (built.snapshotSha256 !== undefined && recorded && built.snapshotSha256 !== recorded) {
         throw dossierError('REVIEW_SNAPSHOT_INTEGRITY_MISMATCH', 'The digest of the built dossier differs from the one recorded at the freeze.', 500);
       }
-      if (snapshot?.schemaVersion === '2.0.0') {
+      if (isSchema2(snapshot?.schemaVersion)) {
         // The PDF was drawn a moment ago, in a worker thread, from this very snapshot: drawing it a second time here would double the cost for no
         // evidence (and the verifier's own drawing is the limited, isolated one). What this check adds is the rest: the manifest against the files,
         // the evidence against the snapshot, the scope, the disclaimer. The manifest hash given is the one of the manifest just built.

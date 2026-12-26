@@ -12,9 +12,9 @@
 // version in package.json and changes with the version bump, not before.
 
 export const RELEASE = Object.freeze({
-  version: '2.1.0',
-  previous: '2.0.0',
-  previousMigration: '119',
-  highestMigration: '129',
+  version: '2.3.0',
+  previous: '2.1.0',
+  previousMigration: '129',
+  highestMigration: '134',
   k1PackageVersion: '2026.12.14',
 });

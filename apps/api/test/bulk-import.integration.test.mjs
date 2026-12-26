@@ -37,6 +37,9 @@ test('templates: one per register, header only, for a role that may record', asy
   const expectedKeys = [
     'packaging-operators', 'packaging-identification', 'operator-verifications', 'chain-of-custody', 'packaging-markets',
     'art91-formats', 'industrial-compostability', 'home-composting', 'home-composting-requirements', 'plant-production', 'transport-annual-units',
+    'substance-report-links', 'language-records', 'innovative-decisions', 'packaging-marks', 'recorded-infringements', 'recycling-design-statements', 'recycling-process-statements',
+    'beverage-sales-parts', 'distributor-pools', 'distributor-pool-members', 'reuse-report-submissions', 'producer-draft-particulars', 'draft-report-categories',
+    'component-separability', 'label-statements', 'data-carriers', 'sales-area-exemptions',
   ];
   const list = await h.json('/v2/imports/kinds');
   assert.equal(list.status, 200);

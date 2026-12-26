@@ -541,7 +541,7 @@ describe('the check after the migrations', () => {
   });
 });
 
-// An installation of 2.0.0 is the second starting point: the 1.4.0 base migrated to 119.
+// An installation of 2.1.0 (migrations up to 129) is the third starting point, and an installation of 2.0.0 is the second starting point: the 1.4.0 base migrated to 119.
 describe('an installation of 2.0.0', () => {
   const at = async (limit) => {
     const name = await clone(`from${limit}`);
@@ -565,8 +565,34 @@ describe('an installation of 2.0.0', () => {
     assert.ok(report.facts.migrationsToApply >= 6, 'the migrations above 119 were compared');
   });
 
+  test('an installation of 2.1.0 is clear too, with nothing of 1.4.0 asked', async () => {
+    const report = await check(await at(129));
+    assert.equal(report.status, 'clear', renderReport(report));
+    assert.deepEqual([report.blockers, report.notices, report.notEvaluated], [[], [], []]);
+    assert.deepEqual(report.limitations.map((item) => item.code), ['L1']);
+    assert.equal(report.target.baselineMigration, '129_epr_draft_format_fields.sql');
+  });
+
+  test('2.1.0 to 2.3.0: the pending migrations are compared, apply, and the check after them is clear; a taken name blocks', async () => {
+    const name = await at(129);
+    const pending = (await readdir(repositoryMigrations)).filter((item) => /^\d+.*\.sql$/u.test(item) && Number(item.slice(0, 3)) > 129);
+    assert.equal((await check(name)).facts.migrationsToApply, pending.length);
+    await withClient(name, async (client) => {
+      for (const file of pending.sort()) await client.query(await readFile(resolve(repositoryMigrations, file), 'utf8'));
+      assert.equal((await client.query('SELECT count(*)::int AS n FROM openppwr_dossier_registers')).rows[0].n, 16);
+    });
+    const report = await withClient(name, (client) => runAfterUpgradeCheck({ client, evidenceRoot }));
+    assert.equal(report.status, 'clear', JSON.stringify(report));
+    // Negative control: an object of the name a migration of 2.3.0 creates is already there.
+    const taken = await at(129);
+    await withClient(taken, (client) => client.query('CREATE TABLE openppwr_dossier_registers (x int)'));
+    const blocked = await check(taken);
+    assert.equal(blocked.status, 'blocked');
+    assert.ok(byCode(blocked, 'B4').items.some((item) => item.name === 'openppwr_dossier_registers'), JSON.stringify(blocked.blockers));
+  });
+
   test('control: between the two releases, or already upgraded, is blocked', async () => {
-    for (const limit of [118, 120]) {
+    for (const limit of [118, 120, 128]) {
       const report = await check(await at(limit));
       assert.equal(report.status, 'blocked', `${limit}`);
       assert.equal(byCode(report, 'B1').data.reason, 'already_applied');

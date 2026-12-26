@@ -13,10 +13,10 @@ import { createRunServices } from './run-services.mjs';
 import { startHarness } from './bulk-harness.mjs';
 import { TEST_FIXTURE_SWITCH, TEST_FIXTURE_SWITCH_VALUE } from '../src/bootstrap-rule.mjs';
 
-export async function startRunHarness(name, { fixtureRule = true } = {}) {
+export async function startRunHarness(name, { fixtureRule = true, extraRouteModules = [] } = {}) {
   // A fresh installation holds no rule and a run is refused (NO_RULES_IN_FORCE); the tests that need one rule in force ask for the fixture rule of the bootstrap.
   if (fixtureRule) process.env[TEST_FIXTURE_SWITCH] = TEST_FIXTURE_SWITCH_VALUE;
-  const h = await startHarness(name);
+  const h = await startHarness(name, { extraRouteModules });
   assert.ok(h.database.assessorUrl, 'the test database must expose the assessor principal (assessorUrl)');
   assert.ok(h.database.verifierUrl, 'the test database must expose the verifier principal (verifierUrl)');
   h.assessorPool = createPool(h.database.assessorUrl);

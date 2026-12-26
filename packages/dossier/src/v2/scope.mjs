@@ -37,7 +37,10 @@ export function buildScope(dossier) {
   for (const item of assessments) rules.set(`${item.ruleId}\u001f${item.ruleVersion}\u001f${standingOf(item)}`, { ruleId: item.ruleId, version: item.ruleVersion, standing: standingOf(item) });
   const inForce = assessments.filter((item) => standingOf(item) === 'in_force');
   const effectOf = (item) => (item?.effect === 'binding' || item?.effect === 'informational' ? item.effect : 'unspecified');
+  // The records of the operator, counted per register; the key exists only when there are records, so that a dossier without any has the scope it had.
+  const records = array(dossier.operatorRecords);
   return {
+    ...(records.length ? { operatorRecords: tally(records.map((item) => String(item?.register))) } : {}),
     assessmentCount: assessments.length,
     assessmentIdsSha256: sha256Hex(assessments.map((item) => String(item?.id)).join('\n')),
     countries: sortedUnique(subjects.map((subject) => subject.country).filter((value) => typeof value === 'string')),

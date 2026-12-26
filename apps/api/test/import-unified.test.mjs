@@ -204,7 +204,8 @@ test('kinds: master-data, market-quantities and every bulk register, and each CS
     assert.throws(() => readImportFile(entry, Buffer.from(templateOf(entry))), (error) => error.code === 'IMPORT_BODY_INVALID', entry.kind);
     // The columns of the export are the columns of the import, and the select names no other column.
     const { sql } = resource.inner();
-    for (const column of entry.spec.columns) assert.match(sql, new RegExp(`${column.name === 'supersedes_id' ? 'NULL::text AS supersedes_id' : `t\\.${column.name}::text AS ${column.name}`}`, 'u'), `${entry.kind} ${column.name}`);
+    const special = entry.spec.exchange?.select ?? {};
+    for (const column of entry.spec.columns) assert.ok(sql.includes(column.name === 'supersedes_id' ? 'NULL::text AS supersedes_id' : special[column.name] ? `${special[column.name]} AS ${column.name}` : `t.${column.name}::text AS ${column.name}`), `${entry.kind} ${column.name}`);
   }
   assert.equal(importKind('nonsense'), null);
   assert.equal(importKind(undefined), null);

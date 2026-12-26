@@ -49,7 +49,7 @@ test('kinds: every kind is listed with its columns, limits and media type, and t
   assert.equal(kinds.status, 200);
   const names = kinds.body.items.map((item) => item.kind);
   assert.ok(names.includes('master-data') && names.includes('market-quantities') && names.includes('register:packaging-identification'));
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 30);
   assert.equal(kinds.body.items.find((item) => item.kind === 'master-data').contentType, 'application/json');
   assert.equal(kinds.body.items[0].maxRows, IMPORT_LIMITS.maxRows);
   for (const name of names) {

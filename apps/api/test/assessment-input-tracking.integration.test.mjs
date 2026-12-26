@@ -23,7 +23,9 @@ const NOT_INPUTS = ['assessment_input_changes', 'assessment_results', 'assessmen
   'recorded_infringements',
   // Migrations 126 to 129: data collected for duties that wait for a Commission act. No rule reads them.
   'beverage_sales_part_annual', 'distributor_pool_members', 'distributor_pools', 'packaging_draft_report_categories', 'packaging_recycling_design_statements',
-  'packaging_recycling_process_statements', 'producer_draft_particulars', 'reuse_report_submissions'];
+  'packaging_recycling_process_statements', 'producer_draft_particulars', 'reuse_report_submissions',
+  // Migrations 130 to 132: facts the text names without an act. No rule reads them.
+  'packaging_component_separability_statements', 'packaging_data_carriers', 'packaging_label_statements', 'sales_area_exemption_statements'];
 
 let h;
 let assessor;

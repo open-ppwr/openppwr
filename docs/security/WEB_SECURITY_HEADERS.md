@@ -32,7 +32,7 @@ Web (`WEB_CSP`) — serves the React SPA and its own fingerprinted assets:
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
-font-src 'self'; connect-src 'self' https://api.openppwr.eu; object-src 'none';
+font-src 'self'; connect-src 'self'; object-src 'none';
 frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
 
@@ -43,7 +43,9 @@ Requirements from §5.1:
 - every directive listed in §5.1 is explicit, including `frame-ancestors`, `base-uri` and `form-action`.
 - no wildcard origins.
 
-`connect-src` names `https://api.openppwr.eu` in addition to `'self'`. In the shipped topology the browser only ever talks to its own origin — `/v1/*` is proxied server-side by the web service — so `'self'` alone is sufficient today. The API host is listed so that a deployment choosing to address the API directly does not require a policy change.
+`connect-src` is `'self'` only. The browser talks to its own origin: the web service forwards `/v2/*` to the API on the server side. Before 2.3.0 the policy also named `https://api.openppwr.eu`, the API host of the project, in every installation; from 2.3.0 no address of any deployment is built in (OPP-SEC-CSP).
+
+**Operator note.** Nothing has to be configured. The interface shipped here never calls another origin. A front end of your own that calls the API from another origin is served by your own server with your own policy, and the API accepts its origin through `OPENPPWR_CORS_ALLOWED_ORIGINS`.
 
 The CSP is verified against the real built SPA: `npm run test:e2e:browser` drives the full journey in EN/PL/DE with the policy active and asserts zero page errors, which a CSP violation would produce.
 
@@ -64,7 +66,7 @@ Neither is required to protect the hostnames that exist today.
 
 Explicit allowlist, no reflection of arbitrary origins, no credentialed wildcard.
 
-Default allowlist: `openppwr.eu`, `app.`, `demo.`, `docs.`, `api.`, `status.`, `community.` (all `https://`). Overridable per deployment with `OPENPPWR_CORS_ALLOWED_ORIGINS` (comma-separated).
+No origin is built in (since 2.3.0). Without `OPENPPWR_CORS_ALLOWED_ORIGINS` (comma-separated) the API answers same-origin requests only, which is what the shipped pages send through the web service.
 
 Allowed methods: `GET,POST,OPTIONS`. Allowed headers: `Authorization,Content-Type,Idempotency-Key,X-Correlation-ID,X-Openppwr-Bootstrap-Token`. Preflight cached 600s.
 
