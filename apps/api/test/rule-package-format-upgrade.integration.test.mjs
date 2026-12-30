@@ -83,7 +83,7 @@ const currentResults = async () => new Map((await admin(
 const run = async () => { const response = await runAssessment(client, assessor); assert.equal(response.status, 201, JSON.stringify(response.run ?? response.body).slice(0, 300)); };
 const diff = (before, after) => [...before].filter(([key, outcome]) => after.get(key) !== outcome).map(([key, outcome]) => `${key}: ${outcome} -> ${after.get(key)}`);
 
-// The data of the independent review: a reuse system in DE without an incentive, a recorded market FR with a producer and a registration, a home-composting
+// The data of the case: a reuse system in DE without an incentive, a recorded market FR with a producer and a registration, a home-composting
 // requirement of DE with an incompatible statement. Each of them answered differently once the copy of migration 108 was read as a market.
 async function seedReviewData() {
   const ids = (await admin(`SELECT id FROM packaging WHERE tenant_id = $1 AND country = 'DE' ORDER BY id LIMIT 6`, [tenantId])).rows.map((row) => row.id);

@@ -28,13 +28,13 @@ const stages = [
   // dossier files not started; all of it takes about 70 minutes. Three files of the assessment runs, new in 2.0.0, are about half of the time
   // (equivalence 960 s, measurement of 1 000 packagings 770 s, batch write 360 s). The slowdown found in the checks of migration 119 was
   // repaired first: this limit is for the size of the suite, not for that.
-  { command: 'test:integration', timeoutMs: 90 * 60_000 },
-  { command: 'test:e2e', timeoutMs: 30 * 60_000 },
+  { command: 'test:integration', timeoutMs: 90 * 60_000, lane: 'integration' },
+  { command: 'test:e2e', timeoutMs: 30 * 60_000, lane: 'browser' },
   // The demonstration process an evaluator is invited to reproduce, asserted against the published
   // outcome counts rather than against "some of each". Separate from test:e2e, which proves the
   // reference workflow is deterministic; this proves the demonstration is complete and its numbers are
   // the numbers we publish.
-  { command: 'test:demo:full-e2e', timeoutMs: 10 * 60_000 },
+  { command: 'test:demo:full-e2e', timeoutMs: 10 * 60_000, lane: 'browser' },
   { command: 'i18n:gate', timeoutMs: 2 * 60_000 },
   { command: 'website:gate', timeoutMs: 2 * 60_000 },
   // `website:gate` reads the source of truth; this renders all 57 localized pages in a real browser and
@@ -42,7 +42,7 @@ const stages = [
   // the seven gates found able to report success having verified nothing, and the only one of the seven
   // that needs no deployment. It builds its own web bundle and drives the same browser `a11y:gate` and
   // `test:e2e:browser` already drive here, so it belongs in the local gate rather than the deployment one.
-  { command: 'website:browser', timeoutMs: 15 * 60_000 },
+  { command: 'website:browser', timeoutMs: 15 * 60_000, lane: 'browser' },
   { command: 'copy:gate', timeoutMs: 2 * 60_000 },
   // Parity between what the interface says a role may do and what the server grants.
   { command: 'permissions:gate', timeoutMs: 2 * 60_000 },
@@ -98,17 +98,17 @@ const stages = [
   // Supplier isolation *inside* one tenant. Separate from the cross-tenant suite on purpose: every
   // isolation test in this programme asked the cross-tenant question and none asked this one, which is how
   // the supplier leak survived. Boots its own database, so it needs a real budget rather than a gate-script one.
-  { command: 'security:supplier-isolation', timeoutMs: 10 * 60_000 },
+  { command: 'security:supplier-isolation', timeoutMs: 10 * 60_000, lane: 'browser' },
   // Browser-driven, so it needs a real budget rather than a gate-script one.
-  { command: 'a11y:gate', timeoutMs: 15 * 60_000 },
+  { command: 'a11y:gate', timeoutMs: 15 * 60_000, lane: 'browser' },
   { command: 'acme:validate', timeoutMs: 5 * 60_000 },
   { command: 'secret:scan', timeoutMs: 5 * 60_000 },
   { command: 'gate:sast', timeoutMs: 10 * 60_000 },
   { command: 'dependency:audit', timeoutMs: 10 * 60_000 },
-  { command: 'build', timeoutMs: 10 * 60_000 },
+  { command: 'build', timeoutMs: 10 * 60_000, lane: 'last' },
   // After the build, because it scans the emitted bundle rather than the source: a marker composed
   // at runtime from a translation key does not appear in any component file.
-  { command: 'markers:gate', timeoutMs: 2 * 60_000 },
+  { command: 'markers:gate', timeoutMs: 2 * 60_000, lane: 'last' },
   // `public-export:validate` used to run here and no longer exists as an npm script. The export validator,
   // the allowlist it reads, the shared parser and the archiving script are all withheld from the public
   // export — the allowlist is by construction an index of every withheld document, and publishing the
@@ -122,7 +122,7 @@ const stages = [
   // user is not producing an export and has nothing for this stage to validate. Removing the stage here was
   // a correction; leaving it declared after the script was deleted made every full-gate run fail on a
   // missing script, which is how this was found.
-  { command: 'release:image:validate', timeoutMs: 10 * 60_000 },
+  { command: 'release:image:validate', timeoutMs: 10 * 60_000, lane: 'last' },
 ];
 
 const npmCli = process.env.npm_execpath;
@@ -147,17 +147,21 @@ function killTree(child) {
   try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
 }
 
-function runStage({ command, timeoutMs: declaredTimeoutMs }) {
+function runStage({ command, timeoutMs: declaredTimeoutMs }, { buffered = false } = {}) {
   const timeoutMs = declaredTimeoutMs * TIMEOUT_SCALE;
   return new Promise((resolveStage) => {
     const startedAt = Date.now();
     console.log(`\nGATE_STAGE_START ${command} timeout=${Math.round(timeoutMs / 1000)}s at=${new Date().toISOString()}`);
     const child = spawn(process.execPath, [npmCli, 'run', command], {
-      stdio: 'inherit',
+      // A stage that runs beside others writes its output in one piece when it ends.
+      stdio: buffered ? ['ignore', 'pipe', 'pipe'] : 'inherit',
       env: process.env,
       detached: process.platform !== 'win32',
     });
     console.log(`GATE_STAGE_PID ${command} pid=${child.pid}`);
+    const chunks = [];
+    child.stdout?.on('data', (chunk) => chunks.push(chunk));
+    child.stderr?.on('data', (chunk) => chunks.push(chunk));
 
     // A stage that produces no output for minutes is indistinguishable from a hang without this.
     const heartbeat = setInterval(() => {
@@ -177,6 +181,7 @@ function runStage({ command, timeoutMs: declaredTimeoutMs }) {
       clearTimeout(timer);
       const durationSeconds = Number(((Date.now() - startedAt) / 1000).toFixed(3));
       const status = timedOut ? 'TIMEOUT' : exitCode === 0 ? 'PASS' : 'FAIL';
+      if (chunks.length > 0) process.stdout.write(`\nGATE_STAGE_OUTPUT ${command}\n${Buffer.concat(chunks).toString('utf8')}\n`);
       console.log(`GATE_STAGE_END ${command} status=${status} exit=${exitCode} duration=${durationSeconds}s`);
       resolveStage({ command, status, exitCode, durationSeconds, timedOut, spawnError: spawnError || null, pid: child.pid });
     };
@@ -192,10 +197,26 @@ function runStage({ command, timeoutMs: declaredTimeoutMs }) {
 const deferred = await deploymentStages();
 
 const report = { startedAt: new Date().toISOString(), stages: [] };
-for (const stage of stages) {
-  const result = await runStage(stage);
-  report.stages.push(result);
-  if (result.status !== 'PASS') { report.status = result.status === 'TIMEOUT' ? 'TIMEOUT' : 'FAIL'; break; }
+// Three phases. First the stages without a lane, one after another: they are short and fail early. Then the lanes side by
+// side, each in its own order: the integration suite, and the stages that drive a browser (they share the web build and
+// must not run beside one another). Last the build and what reads it. After a failure nothing new starts.
+// OPENPPWR_GATE_SEQUENTIAL=1 runs every stage one after another, to tell a real failure from one caused by load.
+const sequential = process.env.OPENPPWR_GATE_SEQUENTIAL === '1';
+async function runInOrder(list, options) {
+  for (const stage of list) {
+    if (report.status) return;
+    const result = await runStage(stage, options);
+    report.stages.push(result);
+    if (result.status !== 'PASS') report.status = result.status === 'TIMEOUT' ? 'TIMEOUT' : 'FAIL';
+  }
+}
+if (sequential) {
+  await runInOrder(stages);
+} else {
+  await runInOrder(stages.filter((stage) => !stage.lane));
+  const lanes = ['integration', 'browser'].map((name) => stages.filter((stage) => stage.lane === name));
+  await Promise.all(lanes.map((list) => runInOrder(list, { buffered: true })));
+  await runInOrder(stages.filter((stage) => stage.lane === 'last'));
 }
 report.finishedAt = new Date().toISOString();
 report.status ||= 'PASS';

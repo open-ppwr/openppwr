@@ -546,6 +546,13 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.4.0'),
+      p('Version 2.4.0 wurde am 2026-12-30 veröffentlicht. Schema: Migration 135. Der /v2-Vertrag bleibt 2.1.0 und wird nur erweitert.'),
+      ul([
+        'Dossier-Schema 2.2.0 für eine Prüfung mit Erfassungen des Akteurs: Das PDF benennt jedes Feld sowie den Wirtschaftsakteur, Lieferanten, die Verpackung oder Komponente, auf die ein Eintrag verweist, statt Kennungen. Ein Prüfprogramm bis 2.3.x lehnt es ab; prüfen Sie mit 2.4.0 oder neuer. Frühere Dossiers werden wie bisher geprüft.',
+        'Die Ansichten, die zeigen, was die Regeln lesen, benennen jedes Feld und jeden Code.',
+        'Aktualisierung von 2.3.0: keine neue Einstellung. Frieren Sie eine neue Prüfung ein, wenn ein Dossier die Einträge benennen soll.',
+      ]),
       h('2.3.0'),
       p('Version 2.3.0 wurde am 2026-12-25 veröffentlicht. Sie enthält die Änderungen der Version 2.2.0, die nicht veröffentlicht wurde. Schema: Migration 134 (130 bis 134 sind neu). Der /v2-Vertrag bleibt 2.1.0 und wächst nur. Vorherige öffentliche Version: 2.1.0. Aktualisierung von 2.1.0.'),
       h('Neu in 2.3.0'),

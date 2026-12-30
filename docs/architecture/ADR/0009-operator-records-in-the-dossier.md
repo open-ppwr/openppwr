@@ -20,3 +20,10 @@ SELECT openppwr_attach_dossier_register('my_register', 'my_register_table', 'Tit
 ```
 
 The call checks the columns, grants the read to the owner of the functions and rebuilds the view over the attached registers. No change of the application is needed: the freeze, the record, the dossier and the working report take the entry from there. Every column except `tenant_id`, `seq`, `created_at` (given as `recordedAt`) and the withheld ones is included, so decide about personal data when attaching.
+
+## Schema 2.2.0 (release 2.4.0, migration 135)
+
+- The PDF of a review with entries names fields and referenced things in words. The verifier draws the PDF again from `dossier.json`, so the names are
+  taken at the freeze into the item itself (`references`, part of the record of the freeze and compared like the rest), and the labels are a catalog
+  fixed for the schema version (`packages/dossier/src/v2/record-labels.mjs`). Changing a word of it needs a new schema version.
+- A withheld field is never resolved to a name. Schemas 2.0.0 and 2.1.0 are drawn as before.

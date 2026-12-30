@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { subjectKey } from '@openppwr/assessment';
-import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS, isSchema2 } from '@openppwr/dossier';
+import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_NAMED, isSchema2 } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
 import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
@@ -554,7 +554,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     // entry, and one `historicalRuleWarnings` entry per rule version that the dossier prints in the snapshot's language.
     const labelled = labelHistoricalRules({ readiness, assessments:assessmentItems, gaps:gapItems, locale });
     const snapshot = {
-      schemaVersion:operatorRecords.length ? SCHEMA_VERSION_2_RECORDS : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      schemaVersion:operatorRecords.length ? SCHEMA_VERSION_2_NAMED : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
       subjectKinds:subjectKindsOf(assessmentItems, gapItems),
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The builder of a dossier of schema 2.0.0 or 2.1.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
+// The builder of a dossier of schema 2.0.0, 2.1.0 or 2.2.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
 //
 // The same rules as for schema 1 hold: the JSON is the snapshot, canonical, with the disclaimer added; the PDF has fixed
 // timestamps and an embedded font, so the same snapshot gives the same bytes; the ZIP holds the files and the manifest.
@@ -14,9 +14,9 @@ import { buildEvidenceZip } from '@openppwr/evidence';
 import { FICTION_DISCLAIMER, refuseWorkingReport, stableStringify } from '../v1/index.mjs';
 import { GERMAN_REVIEW_MARKER, catalogs, manifestDescription } from './catalog.mjs';
 import { buildScope, sha256Hex } from './scope.mjs';
-import { validateDossier2 } from './validate.mjs';
+import { SCHEMA_VERSION_2_NAMED, validateDossier2 } from './validate.mjs';
 import { describeSubject } from './subjects.mjs';
-import { recordFacts } from './records.mjs';
+import { fieldNames, namedRecordFacts, recordFacts } from './records.mjs';
 
 const require = createRequire(import.meta.url);
 const fontPath = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
@@ -47,12 +47,13 @@ function recordLines(dossier, text) {
   if (!records.length) return [];
   const groups = new Map();
   for (const item of records) { if (!groups.has(item.register)) groups.set(item.register, []); groups.get(item.register).push(item); }
+  const named = dossier.schemaVersion === SCHEMA_VERSION_2_NAMED;
   const lines = [text.recordList, text.recordNote];
   for (const items of groups.values()) {
     lines.push(`${items[0].title} (${items.length})`);
-    for (const { record, withheldFields } of items.slice(0, PDF_RECORDS_PER_REGISTER)) {
-      lines.push(`- ${recordFacts(record)} | ${record.recordedAt}`);
-      if (withheldFields?.length) lines.push(`  ${text.recordWithheld}: ${withheldFields.join(', ')}`);
+    for (const { record, references, withheldFields } of items.slice(0, PDF_RECORDS_PER_REGISTER)) {
+      lines.push(`- ${named ? namedRecordFacts(record, references, dossier.locale) : recordFacts(record)} | ${record.recordedAt}`);
+      if (withheldFields?.length) lines.push(`  ${text.recordWithheld}: ${(named ? fieldNames(withheldFields, dossier.locale) : withheldFields).join(', ')}`);
     }
     if (items.length > PDF_RECORDS_PER_REGISTER) lines.push(text.recordOmitted.replace('{n}', String(items.length - PDF_RECORDS_PER_REGISTER)));
   }
@@ -70,6 +71,13 @@ export function dossierPdfLines2(dossier) {
   const infringements = Array.isArray(dossier.recordedInfringements) ? dossier.recordedInfringements : [];
   const covered = new Set(infringements.map((item) => item.assessmentId));
   const warnings = Array.isArray(dossier.historicalRuleWarnings) ? dossier.historicalRuleWarnings.filter((item) => item && typeof item.message === 'string') : [];
+  const packagingNames = new Map((dossier.schemaVersion === SCHEMA_VERSION_2_NAMED && Array.isArray(dossier.packaging) ? dossier.packaging : [])
+    .filter((item) => typeof item?.name === 'string').map((item) => [item.id, item.name]));
+  const subjectText = (subject) => {
+    if (!packagingNames.has(subject?.packagingId)) return describeSubject(subject);
+    const { packagingId, kind, ...rest } = subject;
+    return [kind, `${packagingNames.get(packagingId)} (${packagingId})`, ...Object.entries(rest).map(([field, value]) => `${field}=${value}`)].join(' ');
+  };
   const lines = [
     text.title,
     `${text.schema}: ${dossier.schemaVersion}`,
@@ -91,15 +99,15 @@ export function dossierPdfLines2(dossier) {
       text.infringementList,
       text.infringementNote,
       ...infringements.flatMap((item) => [
-        `! ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion} | FAIL | ${text.infringementRecorded} ${item.recordedAt}`,
+        `! ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion} | FAIL | ${text.infringementRecorded} ${item.recordedAt}`,
         `  ${text.infringementStatement}: ${item.note}`,
         `  ${text.infringementActions}: ${item.actions}`,
       ]),
     ] : []),
     text.resultList,
-    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
+    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
     text.gapList,
-    ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${describeSubject(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${item.status}`),
+    ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${item.status}`),
     ...recordLines(dossier, text),
     dossier.disclaimer ?? FICTION_DISCLAIMER,
     dossier.locale === 'de' ? GERMAN_REVIEW_MARKER : '',

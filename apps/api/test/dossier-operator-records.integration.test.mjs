@@ -88,11 +88,14 @@ test('2. the standing entries enter the review as statements; personal data does
   frozen = await freeze();
   const row = await snapshotOf(frozen.snapshotId);
   snapshot = row.snapshot;
-  assert.equal(snapshot.schemaVersion, '2.1.0');
+  assert.equal(snapshot.schemaVersion, '2.2.0');
   assert.deepEqual(snapshot.operatorRecords.map((item) => item.register), ['distributor_pools', 'packaging_marks', 'producer_draft_particulars']);
   const byRegister = Object.fromEntries(snapshot.operatorRecords.map((item) => [item.register, item]));
   assert.equal(byRegister.packaging_marks.record.description, 'corrected wording');
   assert.equal(byRegister.packaging_marks.record.packagingId, 'PKG-A');
+  assert.ok(byRegister.packaging_marks.references['PKG-A'], 'the packaging is named at the freeze');
+  assert.ok(byRegister.distributor_pools.references[operatorId], 'the operator is named at the freeze');
+  assert.equal(byRegister.distributor_pools.record.operatorId, operatorId, 'the record keeps the identifier');
   assert.equal(byRegister.packaging_marks.record.supersedesId, first.id);
   assert.equal(byRegister.packaging_marks.title, 'Marks on the packaging');
   assert.equal(byRegister.producer_draft_particulars.record.wasteManagementSystem, 'System X');
@@ -124,8 +127,9 @@ test('3. a review that leaves a record out, changes one or adds one differs from
 test('4. the dossier draws the records as statements and verifies without a server', async () => {
   const lines = dossierPdfLines2(snapshot).join('\n');
   assert.match(lines, /Operator records \(not assessed\)/u);
-  assert.match(lines, /description=corrected wording/u);
-  assert.match(lines, /Personal data not included \(fields filled in the register\): contactPoint/u);
+  assert.match(lines, /Description: corrected wording/u);
+  assert.doesNotMatch(lines.split('Operator records (not assessed)')[1], new RegExp(operatorId, 'u'), 'the operator is drawn by name');
+  assert.match(lines, /Personal data not included \(fields filled in the register\): /u);
   const made = await h.json(`/v2/review-snapshots/${frozen.snapshotId}/dossier`, { method: 'POST', body: {} });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const stored = (await h.admin(`SELECT storage_key FROM dossier_artifacts WHERE snapshot_id=$1 AND artifact_type='zip'`, [frozen.snapshotId])).rows[0];
@@ -134,7 +138,7 @@ test('4. the dossier draws the records as statements and verifies without a serv
   const checked = await verifyDossierArchive(zip, { expectedSnapshotSha256: row.snapshot_sha256 });
   assert.equal(checked.valid, true, JSON.stringify(checked.errors));
   assert.equal(checked.pdfReproducible, true);
-  assert.equal(checked.schemaVersion, '2.1.0');
+  assert.equal(checked.schemaVersion, '2.2.0');
   if (process.env.OPENPPWR_KEEP_ARCHIVE) await writeFile(process.env.OPENPPWR_KEEP_ARCHIVE, zip);
   for (const value of PERSONAL) assert.ok(!zip.includes(Buffer.from(value)), value);
 });

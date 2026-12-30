@@ -13,7 +13,7 @@ import { isSchema2 } from './v2/validate.mjs';
 export * from './v1/index.mjs';
 export { GERMAN_REVIEW_MARKER } from './v2/catalog.mjs';
 export { buildScope } from './v2/scope.mjs';
-export { SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS, SCHEMA_VERSIONS_2, isSchema2, validateDossier2 } from './v2/validate.mjs';
+export { SCHEMA_VERSION_2, SCHEMA_VERSION_2_NAMED, SCHEMA_VERSION_2_RECORDS, SCHEMA_VERSIONS_2, isSchema2, validateDossier2 } from './v2/validate.mjs';
 export { MANIFEST_VERSION_2, snapshotSha256 } from './v2/build.mjs';
 export { DOSSIER_PDF_MEMORY_MB, DOSSIER_PDF_TIMEOUT_MS, renderDossierPdf2Isolated } from './v2/render-isolated.mjs';
 export { DOSSIER_BUILD_INPUT_BUDGET_BYTES, DOSSIER_BUILD_MEMORY_MB, DOSSIER_BUILD_STALE_MS, DOSSIER_BUILD_TIMEOUT_MS, buildDossierIsolated, sweepStaleBuildDirs } from './v2/build-isolated.mjs';

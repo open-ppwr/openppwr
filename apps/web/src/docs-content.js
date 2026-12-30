@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.3.0';
+export const DOCS_LAST_VALIDATED = '2.4.0';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -775,6 +775,13 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.4.0'),
+      p('Version 2.4.0 was published on 2026-12-30. Schema: migration 135. The /v2 contract stays 2.1.0 and only grows.'),
+      ul([
+        'Dossier schema 2.2.0 for a review with operator records: the PDF names each field and the operator, supplier, packaging or component an entry points at, instead of identifiers. A verifier of 2.3.x or earlier refuses it; verify it with 2.4.0 or later. Earlier dossiers verify as before.',
+        'The screens that show what the rules read name every field and code.',
+        'Upgrade from 2.3.0: no new setting. Freeze a new review when a dossier is to name the records.',
+      ]),
       h('2.3.0'),
       p('Version 2.3.0 was published on 2026-12-25. It includes the changes of 2.2.0, which was not published. Schema: migration 134 (130 to 134 are new). The /v2 contract stays 2.1.0 and only grows. Previous public release: 2.1.0. Upgrade from 2.1.0.'),
       h('New in 2.3.0'),

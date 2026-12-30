@@ -234,7 +234,7 @@ test('migrations 101 to 103: no tracking trigger, no SECURITY DEFINER, no ERP or
   assert.doesNotMatch(all, /EXECUTE FUNCTION track_assessment_input_change/u);
   assert.doesNotMatch(all, /SECURITY DEFINER/u);
   assert.doesNotMatch(all, /\b(SAP|ERP|TRACES)\b/u);
-  assert.doesNotMatch(all, /\b(W[1-9]|D-AI-\d+|AR-AI-\d+|review round|stream)\b/u);
+  assert.doesNotMatch(all, /\b(W[1-9]|D-AI-\d+|AR-AI-\d+|review\s+round|stream)\b/u);
 });
 
 test('migration 103: nine audit actions are registered and every one is used by the service', () => {

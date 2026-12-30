@@ -1,9 +1,12 @@
-// Measurement, not a pass/fail comparison: how long a background assessment run takes on 1000 packaging records under the whole K1 package,
+// Measurement, not a pass/fail comparison: how long a background assessment run takes on many packaging records under the whole K1 package,
 // the peak memory of the assessor PROCESS (the container limit is 1 GB), and what a second, incremental run costs after one packaging changed.
 // The assessor runs as the product runs it: `node apps/api/src/assessor.mjs` as a child process on the assessor principal, health on a port of its own.
 // Peak memory is the peak working set the operating system reports for that process (Windows: PeakWorkingSet64; elsewhere VmHWM).
 //
 //   cd apps/api && node ../../scripts/testing/run-integration-tests.mjs api test/assessment-runs-measure.integration.test.mjs
+//
+// The gate runs a sample of 100 records, which proves that the runs work. The measurement itself (and the memory limit at that size) is
+// OPENPPWR_MEASURE_PACKAGINGS=1000, to be run when the assessment engine changed and before a release that says anything about its speed.
 //
 // The assertions are the ones a measurement can make: the runs succeed, every pair is evaluated by the full runs, the incremental run evaluates
 // far fewer pairs than the full run and the peak stays under the container limit. The numbers are printed as ASSESSMENT_RUN_MEASURE lines.
@@ -15,7 +18,7 @@ import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { ageInputChanges, getRun, loadK1AndAcme, request, startRunHarness } from './assessment-runs-harness.mjs';
 
-const TOTAL = Number(process.env.OPENPPWR_MEASURE_PACKAGINGS ?? 1000);
+const TOTAL = Number(process.env.OPENPPWR_MEASURE_PACKAGINGS ?? 100);
 const LIMIT_BYTES = 1024 ** 3;
 let h;
 let child;
@@ -83,7 +86,7 @@ async function finish(kind) {
   return { run, seconds, peak };
 }
 
-test('1000 packagings under the whole K1 package: a full run, a second full run, then an incremental run after one packaging changed', { timeout: 3_300_000 }, async () => {
+test(`${TOTAL} packagings under the whole K1 package: a full run, a second full run, then an incremental run after one packaging changed`, { timeout: 3_300_000 }, async () => {
   const rows = (await h.admin('SELECT count(*)::int AS n FROM packaging WHERE tenant_id = $1', [h.tenantId])).rows[0].n;
   assert.ok(rows >= TOTAL, `control: ${rows} packagings`);
   const first = await finish('full');

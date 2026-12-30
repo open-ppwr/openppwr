@@ -115,7 +115,7 @@ export const DOCS_PL_MORE = {
     prerequisites: ['Poświadczenie z uprawnieniem danego rodzaju (packaging:write albo gap:manage)', 'Strona Import i eksport, która opisuje wysyłanie pliku'],
     body: [
       h('Skąd pochodzi układ pliku'),
-      p('Układu nie ma na tej stronie w kopii: podaje go API. GET /v2/imports/kinds wymienia każdy rodzaj pliku z tytułem, wymaganym uprawnieniem, typem nośnika, limitem rozmiaru, limitem wierszy i, dla rodzaju CSV, jego kolumnami (nazwa, typ, czy wymagana, dozwolone wartości wyliczenia). GET /v2/imports/kinds/{kind}/template zwraca pusty plik rodzaju: nagłówek rodzaju CSV albo szkielet dokumentu dla master-data. Dla plików CSV danych podstawowych GET /v2/imports/kinds/master-data/files wymienia pięć plików z kolumnami, a GET /v2/imports/kinds/master-data/files/{file}/template zwraca pusty plik jednego z nich. Plik zapisany przez GET /v2/exports/{kind} ma układ, który czyta import tego samego rodzaju. Jak plik się wysyła, sprawdza i stosuje, opisuje strona Import i eksport.'),
+      p('Układu nie ma na tej stronie w kopii: podaje go API. GET /v2/imports/kinds wymienia każdy rodzaj pliku z tytułem, wymaganym uprawnieniem, typem nośnika, limitem rozmiaru, limitem wierszy i, dla rodzaju CSV, jego kolumnami (nazwa, typ, czy wymagana, dozwolone wartości wyliczenia). GET /v2/imports/kinds/{kind}/template zwraca pusty plik rodzaju: nagłówek rodzaju CSV albo zarys dokumentu dla master-data. Dla plików CSV danych podstawowych GET /v2/imports/kinds/master-data/files wymienia pięć plików z kolumnami, a GET /v2/imports/kinds/master-data/files/{file}/template zwraca pusty plik jednego z nich. Plik zapisany przez GET /v2/exports/{kind} ma układ, który czyta import tego samego rodzaju. Jak plik się wysyła, sprawdza i stosuje, opisuje strona Import i eksport.'),
       code(S['file-formats'][0]),
       h('Zasady każdego pliku'),
       ul([
@@ -545,6 +545,13 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.4.0'),
+      p('Wersję 2.4.0 opublikowano 2026-12-30. Schemat: migracja 135. Kontrakt /v2 pozostaje w wersji 2.1.0 i tylko się rozszerza.'),
+      ul([
+        'Schemat dossier 2.2.0 dla przeglądu z zapisami operatora: PDF nazywa każde pole oraz operatora, dostawcę, opakowanie lub komponent, na który wskazuje wpis, zamiast identyfikatorów. Weryfikator 2.3.x i starszy go odrzuca; weryfikuj wersją 2.4.0 lub nowszą. Wcześniejsze dossier weryfikują się jak dotąd.',
+        'Ekrany pokazujące, co czytają reguły, nazywają każde pole i kod.',
+        'Aktualizacja z 2.3.0: bez nowych ustawień. Zamroź nowy przegląd, gdy dossier ma nazywać zapisy.',
+      ]),
       h('2.3.0'),
       p('Wersję 2.3.0 opublikowano 2026-12-25. Obejmuje zmiany wersji 2.2.0, której nie opublikowano. Schemat: migracja 134 (130 do 134 są nowe). Kontrakt /v2 pozostaje 2.1.0 i tylko rośnie. Poprzednie wydanie publiczne: 2.1.0. Aktualizacja z 2.1.0.'),
       h('Nowe w 2.3.0'),

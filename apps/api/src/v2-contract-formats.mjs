@@ -55,7 +55,8 @@ const WORKING_REPORT = closed({
   operatorRecords: array(closed({
     register: text(64), title: text(256), record: mapOf({ type: ['string', 'number', 'boolean', 'null'] }, 'The fields of the register entry; a statement of the operator, not a result.'),
     withheldFields: array(text(64)),
-  }, { optional: ['withheldFields'] })),
+    references: mapOf({ type: 'string' }, 'The names, at the time of reading, of the operator, supplier, packaging and component identifiers the record carries.'),
+  }, { optional: ['withheldFields', 'references'] })),
   truncated: { type: 'boolean' },
 });
 

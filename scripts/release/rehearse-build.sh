@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Builds the image of the commit checked out in this working copy (HEAD) for the upgrade rehearsal: `git archive` of the commit, so the image holds
-# exactly the committed tree and no stray file. Prints the image tag on the last line. Pattern: _robocze/scan-release.sh.
+# exactly the committed tree and no stray file. Prints the image tag on the last line.
 #   scripts/release/rehearse-build.sh [WORKDIR]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)

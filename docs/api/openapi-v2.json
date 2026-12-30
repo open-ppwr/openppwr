@@ -76367,6 +76367,13 @@
                               "minLength": 0,
                               "maxLength": 64
                             }
+                          },
+                          "references": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "The names, at the time of reading, of the operator, supplier, packaging and component identifiers the record carries."
                           }
                         },
                         "required": [

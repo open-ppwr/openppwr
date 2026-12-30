@@ -13,6 +13,7 @@ import { PREPARED_ACTS_COPY } from './registers-spec-prepared-acts.js';
 import { DECLARED_COPY } from './registers-spec-declared-records.js';
 import { AWAITING_ACT_COPY } from './registers-spec-awaiting-acts.js';
 import { ACT_INDEPENDENT_COPY } from './registers-spec-act-independent.js';
+import { RESULT_COPY } from './registers-result-copy.js';
 
 const ROWS = {
   ...EPR_REGISTRATION_COPY,
@@ -20,6 +21,7 @@ const ROWS = {
   ...DECLARED_COPY,
   ...AWAITING_ACT_COPY,
   ...ACT_INDEPENDENT_COPY,
+  ...RESULT_COPY,
   rg_epr_registration_inputs: ['Inputs of the registration rules', 'Dane wejściowe reguł rejestracji', 'Eingaben der Registrierungsregeln'],
   rgHelp_epr_registration_inputs: [
     'What the registration rules of Article 44 read from the records of this packaging, with the reason for each figure that is not established. "Not established" means the records do not settle the figure.',

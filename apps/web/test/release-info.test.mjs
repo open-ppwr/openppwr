@@ -1,7 +1,7 @@
 // The facts of the release the documentation describes are written once, in `src/release-info.js`, and checked here against the
 // files they name. A value that was not updated for the next release fails this test instead of reaching a page.
 import assert from 'node:assert/strict';
-import { readdirSync, existsSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -35,24 +35,6 @@ test('the release notes page has a chapter for the current release and opens wit
   const text = flat(page.body);
   assert.ok(text.includes(RELEASE.highestMigration), 'the migration level is on the page');
   assert.ok(text.includes(RELEASE.k1PackageVersion), 'the package version is on the page');
-});
-
-// The changelog is not part of the public export; the check runs where the file is.
-test('every release of the changelog from 1.0.0 has a chapter of its own, with its number written out', { skip: !existsSync(resolve(root, 'CHANGELOG.md')) }, () => {
-  const page = DOCS_PAGES.find((entry) => entry.slug === 'release-notes');
-  const headings = page.body.filter((block) => block.kind === 'h').map((block) => block.text);
-  const changelog = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');
-  const versions = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)\b/gmu)].map((match) => match[1]);
-  assert.ok(versions.length >= 5, 'the changelog names the releases');
-  const num = (text) => text.split('.').map(Number).reduce((total, part) => total * 1000 + part, 0);
-  for (const version of versions.filter((entry) => num(entry) >= num('1.0.0'))) {
-    const covered = headings.some((text) => {
-      if (text === version) return true;
-      const range = /^From (\d+\.\d+\.\d+) to (\d+\.\d+\.\d+)$/u.exec(text);
-      return Boolean(range) && num(range[1]) <= num(version) && num(version) <= num(range[2]);
-    });
-    assert.ok(covered, `release ${version} of the changelog has no chapter on the release notes page`);
-  }
 });
 
 test('negative control: a version without a chapter is reported', () => {

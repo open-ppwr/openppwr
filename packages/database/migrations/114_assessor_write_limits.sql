@@ -12,7 +12,7 @@
 --     change of the owner, the notes, the evidence of a remediation, the identity of a gap, or of what its history already says.
 --   * a read of any tenant table while the tenant has no running job.
 -- NOT closed here, and stated: a false VALUE of an assessment inside the chunk (PASS where the rule gives FAIL) is not a thing the database can see.
--- Only a second computation by another identity can; that is the verifier (design: `_robocze/W20-A2.md`), not part of this migration.
+-- Only a second computation by another identity can; that is the verifier, not part of this migration.
 -- The freeze job still writes `review_snapshots` as the assessor; that moves to the verifier with it.
 
 BEGIN;
