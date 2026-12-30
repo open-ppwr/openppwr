@@ -64,6 +64,7 @@ const EXPECTED_DEFINER_FUNCTIONS = Object.freeze([
   // and the trigger that copies them into the record of the freeze.
   'openppwr_current_register_records',
   'review_snapshot_record_registers',
+  'review_snapshot_record_subject_names',
   // Migration 115 (reviewed one by one, see the test "the functions of migration 115 are each reviewed" below): the verifier claims the runs awaiting
   // verification, promotes or rejects the proposals of the run it is bound to and returns a chunk to the assessor; the assessor plans the chunks of its run.
   'claim_openppwr_verification',
