@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { subjectKey } from '@openppwr/assessment';
-import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_NAMED, isSchema2 } from '@openppwr/dossier';
+import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_NAMED, SCHEMA_VERSION_2_SUBJECTS, isSchema2 } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
 import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
@@ -480,6 +480,8 @@ export async function recordedSections(client, snapshotId, { locale, frozenAt })
   return {
     organization:sectionDigest(organization),
     subjectKinds:sectionDigest([...kinds].sort()),
+    // Present only when a result, gap or stated infringement is about an operator (migration 136).
+    subjectNames:sectionDigest(await of('subject_name').then((names) => (names.length ? names : undefined))),
     packaging:sectionDigest(packagingItems(await of('packaging_line'))),
     annexDocuments:sectionDigest(await of('annex')),
     assessments:elementDigest(digests.assessments.sort()),
@@ -553,8 +555,12 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
     // Results and gaps under rules that are not in force are kept and labelled, never dropped: `ruleStanding` on each
     // entry, and one `historicalRuleWarnings` entry per rule version that the dossier prints in the snapshot's language.
     const labelled = labelHistoricalRules({ readiness, assessments:assessmentItems, gaps:gapItems, locale });
+    const operatorIds = [...new Set([...assessmentItems, ...gapItems, ...(recordedInfringements ?? [])].map((item) => item.subject?.operatorId).filter(Boolean))].sort();
+    const subjectNames = operatorIds.length
+      ? (await client.query('SELECT id::text AS id, legal_name AS name FROM economic_operators WHERE id::text = ANY($1::text[]) ORDER BY id', [operatorIds])).rows.map(({ id, name }) => ({ id, name }))
+      : [];
     const snapshot = {
-      schemaVersion:operatorRecords.length ? SCHEMA_VERSION_2_NAMED : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      schemaVersion:subjectNames.length ? SCHEMA_VERSION_2_SUBJECTS : operatorRecords.length ? SCHEMA_VERSION_2_NAMED : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
       subjectKinds:subjectKindsOf(assessmentItems, gapItems),
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),
@@ -568,6 +574,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       auditVerification:audit,
       ...(recordedInfringements ? { recordedInfringements } : {}),
       ...(operatorRecords.length ? { operatorRecords } : {}),
+      ...(subjectNames.length ? { subjectNames } : {}),
     };
     // Re-checked immediately before the row is written, against the same view the snapshot was built from.
     // The lock above is what makes this hold; this assertion is what makes a future writer that forgets the

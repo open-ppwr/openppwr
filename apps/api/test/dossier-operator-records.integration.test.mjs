@@ -72,7 +72,7 @@ test('1. without any register entry a review and a working report are what they 
   const done = await freeze();
   const row = await snapshotOf(done.snapshotId);
   assert.equal('operatorRecords' in row.snapshot, false);
-  assert.equal(row.snapshot.schemaVersion, '2.0.0');
+  assert.equal(row.snapshot.schemaVersion, '2.3.0');
   assert.deepEqual((await workingReport()).operatorRecords, []);
 });
 
@@ -88,7 +88,8 @@ test('2. the standing entries enter the review as statements; personal data does
   frozen = await freeze();
   const row = await snapshotOf(frozen.snapshotId);
   snapshot = row.snapshot;
-  assert.equal(snapshot.schemaVersion, '2.2.0');
+  assert.equal(snapshot.schemaVersion, '2.3.0');
+  assert.deepEqual(snapshot.subjectNames, [{ id: operatorId, name: 'Fictional Producer GmbH' }], 'the operator of the plant result is named at the freeze');
   assert.deepEqual(snapshot.operatorRecords.map((item) => item.register), ['distributor_pools', 'packaging_marks', 'producer_draft_particulars']);
   const byRegister = Object.fromEntries(snapshot.operatorRecords.map((item) => [item.register, item]));
   assert.equal(byRegister.packaging_marks.record.description, 'corrected wording');
@@ -128,6 +129,7 @@ test('4. the dossier draws the records as statements and verifies without a serv
   const lines = dossierPdfLines2(snapshot).join('\n');
   assert.match(lines, /Operator records \(not assessed\)/u);
   assert.match(lines, /Description: corrected wording/u);
+  assert.ok(lines.includes('plant_year operator=Fictional Producer GmbH'));
   assert.doesNotMatch(lines.split('Operator records (not assessed)')[1], new RegExp(operatorId, 'u'), 'the operator is drawn by name');
   assert.match(lines, /Personal data not included \(fields filled in the register\): /u);
   const made = await h.json(`/v2/review-snapshots/${frozen.snapshotId}/dossier`, { method: 'POST', body: {} });
@@ -138,7 +140,7 @@ test('4. the dossier draws the records as statements and verifies without a serv
   const checked = await verifyDossierArchive(zip, { expectedSnapshotSha256: row.snapshot_sha256 });
   assert.equal(checked.valid, true, JSON.stringify(checked.errors));
   assert.equal(checked.pdfReproducible, true);
-  assert.equal(checked.schemaVersion, '2.2.0');
+  assert.equal(checked.schemaVersion, '2.3.0');
   if (process.env.OPENPPWR_KEEP_ARCHIVE) await writeFile(process.env.OPENPPWR_KEEP_ARCHIVE, zip);
   for (const value of PERSONAL) assert.ok(!zip.includes(Buffer.from(value)), value);
 });

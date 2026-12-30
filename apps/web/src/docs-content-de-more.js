@@ -546,6 +546,8 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.5.0'),
+      p('Version 2.5.0 wurde am 2026-12-30 veröffentlicht. Migration 136. Eine Prüfung über einen Wirtschaftsakteur wird im Dossier-Schema 2.3.0 geschrieben: Das PDF benennt den Akteur. Ein Prüfprogramm bis 2.4.x lehnt es ab; prüfen Sie mit 2.5.0 oder neuer.'),
       h('2.4.1'),
       p('Version 2.4.1 wurde am 2026-12-30 veröffentlicht. Sie behebt die Prüfung vor der Aktualisierung: 2.4.0 lässt sich nicht über 2.3.0 installieren, weil die Prüfung den Blocker B1 meldet und nichts ändert. Aktualisieren Sie von 2.3.0 auf 2.4.1. Keine Migration.'),
       h('2.4.0'),

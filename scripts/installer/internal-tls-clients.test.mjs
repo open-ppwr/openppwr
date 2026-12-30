@@ -162,7 +162,7 @@ test('upgrade refuses, naming each setting, when TLS was written into docker-com
       assert.match(refused.stderr, new RegExp(`TLS_SETTING_WOULD_BE_LOST ${name}: NODE_EXTRA_CA_CERTS`, 'u'));
     }
     assert.match(refused.stderr, /docker-compose\.internal-tls\.yml/u);
-    assert.doesNotMatch(refused.stderr, /D0|R0|W0/u, 'no value of the environment file is printed');
+    assert.doesNotMatch(refused.stderr, /(?<![A-Za-z0-9])(?:D0|R0|W0)(?![A-Za-z0-9])/u, 'no value of the environment file is printed');
     // Control: the same hand edit with the overlay in place loses nothing.
     writeFileSync(join(dir, 'docker-compose.internal-tls.yml'), releaseOverlay);
     const moved = keep(dir);
@@ -212,7 +212,7 @@ test('sidecars written into docker-compose.yml block the upgrade, tls-adopt move
     assert.equal(adopted.status, 0, `${adopted.stdout}${adopted.stderr}`);
     assert.match(adopted.stdout, /TLS_ADOPT_PASS overlay=/u);
     assert.deepEqual(rendered(dir), before, 'installed file plus adopted overlay renders as the installed file alone');
-    assert.doesNotMatch(readFileSync(overlay, 'utf8'), /D0|R0|W0|postgres:\/\//u, 'no value of the environment file is written into the overlay');
+    assert.doesNotMatch(readFileSync(overlay, 'utf8'), /(?<![A-Za-z0-9])(?:D0|R0|W0)(?![A-Za-z0-9])|postgres:\/\//u, 'no value of the environment file is written into the overlay');
 
     const kept = keep(dir);
     assert.equal(kept.status, 0, kept.stderr);

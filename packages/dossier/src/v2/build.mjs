@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The builder of a dossier of schema 2.0.0, 2.1.0 or 2.2.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
+// The builder of a dossier of schema 2.0.0, 2.1.0, 2.2.0 or 2.3.0: JSON, PDF in English, Polish or German, the checksum manifest and the ZIP.
 //
 // The same rules as for schema 1 hold: the JSON is the snapshot, canonical, with the disclaimer added; the PDF has fixed
 // timestamps and an embedded font, so the same snapshot gives the same bytes; the ZIP holds the files and the manifest.
@@ -14,7 +14,7 @@ import { buildEvidenceZip } from '@openppwr/evidence';
 import { FICTION_DISCLAIMER, refuseWorkingReport, stableStringify } from '../v1/index.mjs';
 import { GERMAN_REVIEW_MARKER, catalogs, manifestDescription } from './catalog.mjs';
 import { buildScope, sha256Hex } from './scope.mjs';
-import { SCHEMA_VERSION_2_NAMED, validateDossier2 } from './validate.mjs';
+import { drawsNames, validateDossier2 } from './validate.mjs';
 import { describeSubject } from './subjects.mjs';
 import { fieldNames, namedRecordFacts, recordFacts } from './records.mjs';
 
@@ -47,7 +47,7 @@ function recordLines(dossier, text) {
   if (!records.length) return [];
   const groups = new Map();
   for (const item of records) { if (!groups.has(item.register)) groups.set(item.register, []); groups.get(item.register).push(item); }
-  const named = dossier.schemaVersion === SCHEMA_VERSION_2_NAMED;
+  const named = drawsNames(dossier.schemaVersion);
   const lines = [text.recordList, text.recordNote];
   for (const items of groups.values()) {
     lines.push(`${items[0].title} (${items.length})`);
@@ -71,9 +71,11 @@ export function dossierPdfLines2(dossier) {
   const infringements = Array.isArray(dossier.recordedInfringements) ? dossier.recordedInfringements : [];
   const covered = new Set(infringements.map((item) => item.assessmentId));
   const warnings = Array.isArray(dossier.historicalRuleWarnings) ? dossier.historicalRuleWarnings.filter((item) => item && typeof item.message === 'string') : [];
-  const packagingNames = new Map((dossier.schemaVersion === SCHEMA_VERSION_2_NAMED && Array.isArray(dossier.packaging) ? dossier.packaging : [])
+  const packagingNames = new Map((drawsNames(dossier.schemaVersion) && Array.isArray(dossier.packaging) ? dossier.packaging : [])
     .filter((item) => typeof item?.name === 'string').map((item) => [item.id, item.name]));
+  const operatorNames = new Map((Array.isArray(dossier.subjectNames) ? dossier.subjectNames : []).map((item) => [item.id, item.name]));
   const subjectText = (subject) => {
+    if (operatorNames.has(subject?.operatorId)) return describeSubject({ ...subject, operatorId: operatorNames.get(subject.operatorId) }).replace('operatorId=', 'operator=');
     if (!packagingNames.has(subject?.packagingId)) return describeSubject(subject);
     const { packagingId, kind, ...rest } = subject;
     return [kind, `${packagingNames.get(packagingId)} (${packagingId})`, ...Object.entries(rest).map(([field, value]) => `${field}=${value}`)].join(' ');

@@ -545,6 +545,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.5.0'),
+      p('Wersję 2.5.0 opublikowano 2026-12-30. Migracja 136. Przegląd dotyczący operatora powstaje w schemacie dossier 2.3.0: PDF nazywa operatora. Weryfikator 2.4.x i starszy go odrzuca; weryfikuj wersją 2.5.0 lub nowszą.'),
       h('2.4.1'),
       p('Wersję 2.4.1 opublikowano 2026-12-30. Naprawia sprawdzenie przed aktualizacją: wersji 2.4.0 nie da się zainstalować na 2.3.0, bo sprawdzenie zgłasza blokadę B1 i niczego nie zmienia. Z 2.3.0 aktualizuj do 2.4.1. Bez migracji.'),
       h('2.4.0'),
