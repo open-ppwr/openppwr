@@ -27,7 +27,7 @@
 // (they must already exist), and it never commits, tags or pushes.
 //
 // `--check` runs the coherence gate (every declaration, every manifest, the lockfile, residue of any other version), then the facts
-// the gate does not read: `release-info.js` (`previous` is not the current version, `previousMigration` is below `highestMigration`,
+// the gate does not read: `release-info.js` (`previous` is not the current version, `previousMigration` is not above `highestMigration` (equal for a release without a migration),
 // `highestMigration` is the highest migration file) and the contract version (the same in the script and in the OpenAPI file, and
 // not the draft of the release being checked). Exit code 1 and one line per finding when something is missed.
 
@@ -114,7 +114,7 @@ async function apply(root, options) {
   }
   if (previousMigration === null) throw new Error('The last migration of the old release is unknown: pass --previous-migration NNN.');
   const highest = highestMigration(root);
-  if (previousMigration >= highest) throw new Error(`previousMigration ${previousMigration} is not below the highest migration ${highest}.`);
+  if (previousMigration > highest) throw new Error(`previousMigration ${previousMigration} is above the highest migration ${highest}.`);
 
   const { CONSTRUCTS, isDerivedExemption } = await loadShared(root);
   const writes = new Map();
@@ -204,7 +204,7 @@ function check(root, options) {
   if (!facts.previous || !SEMVER_EXACT.test(facts.previous) || facts.previous === version) fail(`${RELEASE_INFO}: previous is ${facts.previous}, it must be an earlier release than ${version}`);
   const highest = highestMigration(root);
   if (facts.highestMigration !== highest) fail(`${RELEASE_INFO}: highestMigration is ${facts.highestMigration}, the highest migration file is ${highest}`);
-  if (!facts.previousMigration || !(facts.previousMigration < (facts.highestMigration ?? ''))) fail(`${RELEASE_INFO}: previousMigration ${facts.previousMigration} is not below highestMigration ${facts.highestMigration}`);
+  if (!facts.previousMigration || !(facts.previousMigration <= (facts.highestMigration ?? ''))) fail(`${RELEASE_INFO}: previousMigration ${facts.previousMigration} is above highestMigration ${facts.highestMigration}`);
 
   // 3. The contract version of /v2.
   const inventory = readFileSync(join(root, INVENTORY), 'utf8');

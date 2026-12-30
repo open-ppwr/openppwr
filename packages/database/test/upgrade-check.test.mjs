@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BASELINE_MIGRATION_NAME, LIMITATIONS, SUPPORTED_POSTGRES_MAJORS, extractMigrationObjects, renderReport } from '../src/upgrade-check.mjs';
+import { BASELINE_MIGRATION_NAME, LIMITATIONS, RELEASE_BASELINES, SUPPORTED_POSTGRES_MAJORS, extractMigrationObjects, renderReport } from '../src/upgrade-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = resolve(here, '..', 'migrations');
@@ -87,4 +87,17 @@ test('the printed report names each finding with what to do, cuts nothing silent
   assert.match(text, /Notices \(they do not stop the upgrade\)/u);
   assert.match(text, /Not evaluated\n {2}I5 {2}the rule package could not be read/u);
   assert.match(text, /This check cannot see\n {2}I7/u);
+});
+
+// 2.4.0 was published without 2.3.0 here, so its installer refused every installation of the release before it.
+test('the previous release the documentation names is one the check upgrades from, and each baseline is a migration file', () => {
+  const info = readFileSync(resolve(here, '..', '..', '..', 'apps', 'web', 'src', 'release-info.js'), 'utf8');
+  const previous = /^\s*previous: '([^']+)'/mu.exec(info)[1];
+  const level = Number(/^\s*previousMigration: '(\d+)'/mu.exec(info)[1]);
+  assert.equal(RELEASE_BASELINES.find((release) => release.version === previous)?.level, level, `no baseline for ${previous} at migration ${level}`);
+  const files = new Set(readdirSync(migrations));
+  for (const release of RELEASE_BASELINES) {
+    assert.ok(files.has(release.name), release.name);
+    assert.equal(Number(release.name.slice(0, 3)), release.level, release.name);
+  }
 });

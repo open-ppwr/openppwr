@@ -545,6 +545,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.4.1'),
+      p('Wersję 2.4.1 opublikowano 2026-12-30. Naprawia sprawdzenie przed aktualizacją: wersji 2.4.0 nie da się zainstalować na 2.3.0, bo sprawdzenie zgłasza blokadę B1 i niczego nie zmienia. Z 2.3.0 aktualizuj do 2.4.1. Bez migracji.'),
       h('2.4.0'),
       p('Wersję 2.4.0 opublikowano 2026-12-30. Schemat: migracja 135. Kontrakt /v2 pozostaje w wersji 2.1.0 i tylko się rozszerza.'),
       ul([

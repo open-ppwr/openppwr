@@ -1,6 +1,6 @@
 # Release notes - 2.4.0
 
-**Published 2026-12-30.**
+**Published 2026-12-30.** Known defect: it cannot be installed over 2.3.0; use 2.4.1.
 
 | | |
 |---|---|

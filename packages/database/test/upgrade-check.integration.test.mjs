@@ -591,6 +591,28 @@ describe('an installation of 2.0.0', () => {
     assert.ok(byCode(blocked, 'B4').items.some((item) => item.name === 'openppwr_dossier_registers'), JSON.stringify(blocked.blockers));
   });
 
+  test('an installation of 2.3.0 is clear: the pending migrations apply and the check after them is clear', async () => {
+    const name = await at(134);
+    const report = await check(name);
+    assert.equal(report.status, 'clear', renderReport(report));
+    assert.equal(report.target.baselineMigration, '134_dossier_act_independent_records.sql');
+    const pending = (await readdir(repositoryMigrations)).filter((item) => /^\d+.*\.sql$/u.test(item) && Number(item.slice(0, 3)) > 134);
+    assert.equal(report.facts.migrationsToApply, pending.length);
+    await withClient(name, async (client) => {
+      for (const file of pending.sort()) {
+        await client.query(await readFile(resolve(repositoryMigrations, file), 'utf8'));
+        await client.query('INSERT INTO openppwr_schema_migrations (name) VALUES ($1)', [file]);
+      }
+    });
+    const after = await withClient(name, (client) => runAfterUpgradeCheck({ client, evidenceRoot }));
+    assert.equal(after.status, 'clear', JSON.stringify(after));
+  });
+
+  test('an installation of 2.4.0 is clear: a release without a new migration installs over it', async () => {
+    const report = await check(await at(135));
+    assert.equal(report.status, 'clear', renderReport(report));
+  });
+
   test('control: between the two releases, or already upgraded, is blocked', async () => {
     for (const limit of [118, 120, 128]) {
       const report = await check(await at(limit));
