@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.5.0';
+export const DOCS_LAST_VALIDATED = '2.5.1';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -775,6 +775,8 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.5.1'),
+      p('Version 2.5.1 was published on 2026-12-30. The rule tables no longer show yes and state codes in English on Polish and German screens. No migration.'),
       h('2.5.0'),
       p('Version 2.5.0 was published on 2026-12-30. Migration 136. A review about an operator is written in dossier schema 2.3.0: the PDF names the operator. A verifier of 2.4.x or earlier refuses it; verify it with 2.5.0 or later.'),
       h('2.4.1'),

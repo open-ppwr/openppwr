@@ -14,16 +14,24 @@ before(async () => { h = await startHarness('api-bulk-export-stall'); });
 after(async () => { await h?.stop(); });
 
 const never = () => new Promise(() => {});
+// A client that never reads, and the moment the export first waits for it. What the test claims holds from that moment, not after a fixed
+// time: on a busy machine an export is still reading the database when a few hundred milliseconds have passed.
+const stalledClient = () => {
+  let waiting;
+  const reached = new Promise((resolve) => { waiting = resolve; });
+  return { reached, write: () => { waiting(); return never(); } };
+};
 const raceWithin = (promise, ms) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve('TIMEOUT'), ms))]);
 const openTransactions = async () => Number((await h.database.admin.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state <> 'idle' AND pid <> pg_backend_pid() AND xact_start IS NOT NULL AND query NOT LIKE 'COMMIT%'`)).rows[0].n);
 
 test('a client that never reads: the export ends by itself, holds no transaction, and other writes finish in normal time', async () => {
   const identity = await createVerifiedContext(h.pool, h.identities.read_only_auditor.token);
-  const stalled = streamBulkExport(h.pool, identity, 'assessments', { format: 'csv', write: never, writeTimeoutMs: 700 }).catch((error) => error);
+  const client = stalledClient();
+  const stalled = streamBulkExport(h.pool, identity, 'assessments', { format: 'csv', write: client.write, writeTimeoutMs: 5000 }).catch((error) => error);
 
   // While the client is stuck: no transaction of the export is open, and the audit chain is free for another writer, of this
   // tenant and of another one.
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  await client.reached;
   assert.equal(await openTransactions(), 0, 'the export holds no transaction while it waits for the client');
   const audited = await raceWithin(h.json('/v2/bulk/exports/assessments?format=csv&limit=1').catch(() => 'ok'), 3000);
   assert.notEqual(audited, 'TIMEOUT', 'another export (which appends an audit event) finishes while the first one is stuck');
@@ -38,9 +46,10 @@ test('a client that never reads: the export ends by itself, holds no transaction
 
 test('the number of exports in flight is bounded, and a slot is released when an export ends', async () => {
   const identity = await createVerifiedContext(h.pool, h.identities.read_only_auditor.token);
-  const options = { format: 'csv', write: never, writeTimeoutMs: 1500, maxConcurrent: 1 };
+  const client = stalledClient();
+  const options = { format: 'csv', write: client.write, writeTimeoutMs: 1500, maxConcurrent: 1 };
   const first = streamBulkExport(h.pool, identity, 'assessments', options).catch((error) => error);
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await client.reached;
   const second = await streamBulkExport(h.pool, identity, 'assessments', options).catch((error) => error);
   assert.equal(second.code, 'BULK_EXPORT_BUSY');
   assert.equal(second.status, 429);

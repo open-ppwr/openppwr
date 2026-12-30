@@ -136,3 +136,10 @@ test('every packaging type the schema permits is translated in every locale', ()
   assert.equal(enumLabel('de', 'grouped'), 'Umverpackung');
   assert.equal(enumLabel('en', 'transport'), 'Transport packaging');
 });
+
+// The rule and package tables showed `yes` in a Polish screen: a column is translated only when the table knows it holds a code.
+test('the columns of the rule and package tables that hold a code are translated', async () => {
+  const source = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const listed = /const enumColumns=new Set\(\[([^\]]*)\]\)/u.exec(source)[1];
+  for (const column of ['in_force', 'signature_state', 'supported_until']) assert.ok(listed.includes(`'${column}'`), column);
+});

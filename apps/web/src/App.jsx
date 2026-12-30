@@ -821,7 +821,7 @@ function SectionHead({number,title,help}){return <div className="section-head"><
 // `is_plastic` is a boolean and `recycled_content_basis` a two-value enum; without them here a Polish screen
 // would read "true" and "declared" in the middle of translated columns — the same defect that put
 // `packaging_type` on this list.
-const enumColumns=new Set(['scan_status','review_status','status','currency','packaging_type','packaging_level','is_plastic','recycled_content_basis']);
+const enumColumns=new Set(['in_force','signature_state','supported_until','scan_status','review_status','status','currency','packaging_type','packaging_level','is_plastic','recycled_content_basis']);
 
 // What the table can account for, stated under it. A table that holds 100 of 480 rows and says nothing
 // is not a shorter answer than the whole catalog — it is a wrong one, and the summary tile above it was
