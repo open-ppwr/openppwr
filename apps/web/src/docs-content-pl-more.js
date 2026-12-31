@@ -545,6 +545,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.5.2'),
+      p('Wersję 2.5.2 opublikowano 2026-12-31. Kontenery pomocnicze TLS z nakładki wewnętrznego TLS działają jako uid 101 bez dodanych uprawnień zamiast jako root. Aktualizacja nie nadpisuje nakładki: przekaż klucze prywatne uid 101, potem ustaw użytkownika i usuń dodane uprawnienia. Bez migracji.'),
       h('2.5.1'),
       p('Wersję 2.5.1 opublikowano 2026-12-30. Tabele reguł nie pokazują już yes i kodów stanu po angielsku na polskich i niemieckich ekranach. Bez migracji.'),
       h('2.5.0'),

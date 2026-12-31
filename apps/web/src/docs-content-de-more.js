@@ -546,6 +546,8 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.5.2'),
+      p('Version 2.5.2 wurde am 2026-12-31 veröffentlicht. Die TLS-Sidecars des Overlays für internes TLS laufen als uid 101 ohne zusätzliche Rechte statt als root. Eine Aktualisierung überschreibt das Overlay nicht: Übergeben Sie die privaten Schlüssel an uid 101, setzen Sie dann den Benutzer und entfernen Sie die zusätzlichen Rechte. Keine Migration.'),
       h('2.5.1'),
       p('Version 2.5.1 wurde am 2026-12-30 veröffentlicht. Die Regeltabellen zeigen auf polnischen und deutschen Seiten kein yes und keine englischen Zustandscodes mehr. Keine Migration.'),
       h('2.5.0'),

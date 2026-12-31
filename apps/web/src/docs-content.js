@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.5.1';
+export const DOCS_LAST_VALIDATED = '2.5.2';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -775,6 +775,8 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.5.2'),
+      p('Version 2.5.2 was published on 2026-12-31. The TLS sidecars of the internal TLS overlay run as uid 101 with no added capability instead of root. An upgrade does not overwrite your overlay: give the private keys to uid 101, then set the user and remove the added capabilities. No migration.'),
       h('2.5.1'),
       p('Version 2.5.1 was published on 2026-12-30. The rule tables no longer show yes and state codes in English on Polish and German screens. No migration.'),
       h('2.5.0'),

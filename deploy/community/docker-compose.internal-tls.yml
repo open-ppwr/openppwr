@@ -67,6 +67,8 @@ services:
     # TLS terminator: shares the network namespace of `api`, TLS 1.3 + PQ groups on :3001, forwards to 127.0.0.1:3000 inside it.
     # Rollback: remove this file from the install root (and `up -d api web`).
     image: nginx:1.31.11-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
+    # nginx's own user from the start: no root process and no added capability. The *.key files below must be readable by uid 101.
+    user: "101:101"
     network_mode: "service:api"
     restart: unless-stopped
     depends_on:
@@ -76,10 +78,6 @@ services:
       - /tmp:rw,noexec,nosuid,size=32m
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - SETUID
-      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 96m
@@ -100,6 +98,8 @@ services:
   openppwr-web-tls:
     # TLS terminator: shares the network namespace of `web`, TLS 1.3 + PQ groups on :8443, forwards to 127.0.0.1:8080 inside it.
     image: nginx:1.31.11-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
+    # nginx's own user from the start: no root process and no added capability. The *.key files below must be readable by uid 101.
+    user: "101:101"
     network_mode: "service:web"
     restart: unless-stopped
     depends_on:
@@ -109,10 +109,6 @@ services:
       - /tmp:rw,noexec,nosuid,size=32m
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - SETUID
-      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 96m
@@ -137,6 +133,8 @@ services:
     # TLS terminator for clamd: shares the network namespace of `clamav`, TLS 1.3 + PQ groups on :3311, forwards the INSTREAM stream
     # to clamd on 127.0.0.1:3310 inside that namespace. Recreate together with `clamav`.
     image: nginx:1.31.11-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
+    # nginx's own user from the start: no root process and no added capability. The *.key files below must be readable by uid 101.
+    user: "101:101"
     network_mode: "service:clamav"
     restart: unless-stopped
     depends_on:
@@ -146,10 +144,6 @@ services:
       - /tmp:rw,noexec,nosuid,size=16m
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - SETUID
-      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 64m
@@ -169,6 +163,8 @@ services:
     # Plain-to-TLS relay for the scanner client: shares the network namespace of `worker`, listens on 127.0.0.1:3310 (plaintext stays inside
     # that namespace) and connects to clamav:3311 over TLS 1.3 with certificate verification against the internal CA. Recreate together with `worker`.
     image: nginx:1.31.11-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
+    # nginx's own user from the start: no root process and no added capability. The *.key files below must be readable by uid 101.
+    user: "101:101"
     network_mode: "service:worker"
     restart: unless-stopped
     depends_on:
@@ -178,10 +174,6 @@ services:
       - /tmp:rw,noexec,nosuid,size=16m
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - SETUID
-      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 64m
