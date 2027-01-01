@@ -43,6 +43,10 @@ export const catalogs = Object.freeze({
       operator_market_year: 'operator in one country and year',
       plant_year: 'plant in one year',
     },
+    // Schema 2.4.0 and later only: a word changed here changes the bytes of the dossiers that use it.
+    outcome: { PASS: 'pass', FAIL: 'fail', UNKNOWN: 'unknown', NOT_APPLICABLE: 'not applicable' },
+    gapStatus: { open: 'open', assigned: 'assigned', remediated: 'remediated', closed: 'closed', reopened: 'reopened', superseded: 'superseded' },
+    field: { operatorId: 'Operator', packagingId: 'Packaging', country: 'country', year: 'year', plantCode: 'plant' },
     recordList: 'Operator records (not assessed)',
     recordNote: 'Entries of the registers as the operator recorded them. No rule judges them and the product does not check them.',
     recordWithheld: 'Personal data not included (fields filled in the register)',
@@ -88,6 +92,10 @@ export const catalogs = Object.freeze({
       operator_market_year: 'podmiot gospodarczy w jednym państwie i roku',
       plant_year: 'zakład w jednym roku',
     },
+    // Schema 2.4.0 and later only: a word changed here changes the bytes of the dossiers that use it.
+    outcome: { PASS: 'pozytywny', FAIL: 'negatywny', UNKNOWN: 'nieustalony', NOT_APPLICABLE: 'nie dotyczy' },
+    gapStatus: { open: 'otwarta', assigned: 'przypisana', remediated: 'usunięta przez działanie', closed: 'zamknięta', reopened: 'otwarta ponownie', superseded: 'zastąpiona' },
+    field: { operatorId: 'Operator', packagingId: 'Opakowanie', country: 'państwo', year: 'rok', plantCode: 'zakład' },
     recordList: 'Zapisy operatora (nieoceniane)',
     recordNote: 'Wpisy rejestrów w brzmieniu zapisanym przez operatora. Żadna reguła ich nie ocenia, a produkt ich nie sprawdza.',
     recordWithheld: 'Danych osobowych nie dołączono (pola wypełnione w rejestrze)',
@@ -133,6 +141,10 @@ export const catalogs = Object.freeze({
       operator_market_year: 'Wirtschaftsakteur in einem Land und Jahr',
       plant_year: 'Werk in einem Jahr',
     },
+    // Schema 2.4.0 and later only: a word changed here changes the bytes of the dossiers that use it.
+    outcome: { PASS: 'bestanden', FAIL: 'nicht bestanden', UNKNOWN: 'unbekannt', NOT_APPLICABLE: 'nicht anwendbar' },
+    gapStatus: { open: 'offen', assigned: 'zugewiesen', remediated: 'behoben', closed: 'geschlossen', reopened: 'wieder geöffnet', superseded: 'ersetzt' },
+    field: { operatorId: 'Wirtschaftsakteur', packagingId: 'Verpackung', country: 'Staat', year: 'Jahr', plantCode: 'Werk' },
     recordList: 'Erfassungen des Akteurs (nicht bewertet)',
     recordNote: 'Einträge der Register, wie der Akteur sie erfasst hat. Keine Regel beurteilt sie, und das Produkt prüft sie nicht.',
     recordWithheld: 'Personenbezogene Daten nicht enthalten (im Register ausgefüllte Felder)',

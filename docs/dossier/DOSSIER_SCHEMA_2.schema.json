@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://openppwr.eu/schemas/dossier-2.0.0.json",
-  "title": "OpenPPWR Community dossier, schema 2.0.0, 2.1.0, 2.2.0 and 2.3.0 (dossier.json)",
+  "title": "OpenPPWR Community dossier, schema 2.0.0 to 2.4.0 (dossier.json)",
   "type": "object",
   "required": ["schemaVersion", "locale", "organization", "assessments", "gaps", "evidence", "subjectKinds", "auditVerification"],
   "properties": {
-    "schemaVersion": { "enum": ["2.0.0", "2.1.0", "2.2.0", "2.3.0"] },
+    "schemaVersion": { "enum": ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"] },
     "locale": { "enum": ["en", "pl", "de"] },
     "frozenAt": { "type": "string", "format": "date-time" },
     "generatedAt": { "type": "string", "format": "date-time" },
@@ -31,7 +31,8 @@
   "allOf": [
     { "if": { "properties": { "schemaVersion": { "enum": ["2.1.0", "2.2.0"] } } }, "then": { "required": ["operatorRecords"] } },
     { "if": { "properties": { "schemaVersion": { "const": "2.0.0" } } }, "then": { "not": { "required": ["operatorRecords"] } } },
-    { "if": { "properties": { "schemaVersion": { "const": "2.3.0" } } }, "then": { "required": ["subjectNames"] }, "else": { "not": { "required": ["subjectNames"] } } }
+    { "if": { "properties": { "schemaVersion": { "const": "2.3.0" } } }, "then": { "required": ["subjectNames"] } },
+    { "if": { "properties": { "schemaVersion": { "enum": ["2.0.0", "2.1.0", "2.2.0"] } } }, "then": { "not": { "required": ["subjectNames"] } } }
   ],
   "$defs": {
     "country": { "type": "string", "pattern": "^[A-Z]{2}$" },

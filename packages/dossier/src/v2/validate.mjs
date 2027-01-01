@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// What a dossier of schema 2.0.0, 2.1.0, 2.2.0 or 2.3.0 must contain. Used by the builder (a snapshot that does not fit is refused, not
+// What a dossier of schema 2.0.0 to 2.4.0 must contain. Used by the builder (a snapshot that does not fit is refused, not
 // rendered) and by the verifier (an archive whose dossier.json does not fit is not valid).
 //
 // Required: the schema version, a known locale, the organization, a time, the audit verification, the kinds of
@@ -21,9 +21,11 @@ export const SCHEMA_VERSION_2_RECORDS = '2.1.0';
 export const SCHEMA_VERSION_2_NAMED = '2.2.0';
 // 2.3.0 holds `subjectNames`, the names of the operators its results and gaps are about; with or without records.
 export const SCHEMA_VERSION_2_SUBJECTS = '2.3.0';
-export const SCHEMA_VERSIONS_2 = Object.freeze([SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS, SCHEMA_VERSION_2_NAMED, SCHEMA_VERSION_2_SUBJECTS]);
+// 2.4.0 is the version of every review frozen from 2.6.0 on, with or without records and subject names; its PDF words kinds, outcomes and states.
+export const SCHEMA_VERSION_2_LABELS = '2.4.0';
+export const SCHEMA_VERSIONS_2 = Object.freeze([SCHEMA_VERSION_2, SCHEMA_VERSION_2_RECORDS, SCHEMA_VERSION_2_NAMED, SCHEMA_VERSION_2_SUBJECTS, SCHEMA_VERSION_2_LABELS]);
 /** The versions whose PDF draws names and labels. */
-export const drawsNames = (version) => version === SCHEMA_VERSION_2_NAMED || version === SCHEMA_VERSION_2_SUBJECTS;
+export const drawsNames = (version) => version === SCHEMA_VERSION_2_NAMED || version === SCHEMA_VERSION_2_SUBJECTS || version === SCHEMA_VERSION_2_LABELS;
 const RECORD_SCHEMAS = new Set([SCHEMA_VERSION_2_RECORDS, SCHEMA_VERSION_2_NAMED]);
 export const isSchema2 = (version) => SCHEMA_VERSIONS_2.includes(version);
 
@@ -67,8 +69,8 @@ export function validateDossier2(dossier) {
     return { problems, warnings };
   }
   if (!isSchema2(dossier.schemaVersion)) problem('DOSSIER_SCHEMA_VERSION', `schemaVersion must be ${SCHEMA_VERSIONS_2.join(' or ')}.`);
-  else if (dossier.schemaVersion !== SCHEMA_VERSION_2_SUBJECTS && RECORD_SCHEMAS.has(dossier.schemaVersion) !== (dossier.operatorRecords !== undefined)) problem('DOSSIER_SCHEMA_VERSION', `operatorRecords belongs to schemas ${[...RECORD_SCHEMAS].join(' and ')}, and they hold it.`);
-  if ((dossier.schemaVersion === SCHEMA_VERSION_2_SUBJECTS) !== (dossier.subjectNames !== undefined)) problem('DOSSIER_SCHEMA_VERSION', `subjectNames belongs to schema ${SCHEMA_VERSION_2_SUBJECTS}, and schema ${SCHEMA_VERSION_2_SUBJECTS} holds it.`);
+  else if (dossier.schemaVersion !== SCHEMA_VERSION_2_SUBJECTS && dossier.schemaVersion !== SCHEMA_VERSION_2_LABELS && RECORD_SCHEMAS.has(dossier.schemaVersion) !== (dossier.operatorRecords !== undefined)) problem('DOSSIER_SCHEMA_VERSION', `operatorRecords belongs to schemas ${[...RECORD_SCHEMAS].join(' and ')}, and they hold it.`);
+  if (dossier.schemaVersion !== SCHEMA_VERSION_2_LABELS && (dossier.schemaVersion === SCHEMA_VERSION_2_SUBJECTS) !== (dossier.subjectNames !== undefined)) problem('DOSSIER_SCHEMA_VERSION', `subjectNames belongs to schema ${SCHEMA_VERSION_2_SUBJECTS}, and schema ${SCHEMA_VERSION_2_SUBJECTS} holds it.`);
   if (dossier.subjectNames !== undefined && !(Array.isArray(dossier.subjectNames) && dossier.subjectNames.length > 0 && dossier.subjectNames.every((item) => isObject(item) && isText(item.id) && isText(item.name) && !tooLong(item.id, FIELD_LIMITS.identifier) && !tooLong(item.name, FIELD_LIMITS.warningMessage)))) problem('SUBJECT_NAMES_INVALID', 'subjectNames must be a non-empty list of an id and a name.');
   if (!LOCALES.includes(dossier.locale)) problem('DOSSIER_LOCALE', 'locale must be en, pl or de.');
   if (!isObject(dossier.organization) || !isText(dossier.organization.name)) problem('DOSSIER_ORGANIZATION', 'organization must be an object with a name.');

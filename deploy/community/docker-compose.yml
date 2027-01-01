@@ -199,6 +199,7 @@ services:
       # the shipped web service needs. Set it when a front end on another origin calls the API, or when a proxy in front
       # of `web` changes the `Host` header. Named here because `--env-file` never injects a variable into a container.
       OPENPPWR_CORS_ALLOWED_ORIGINS: ${OPENPPWR_CORS_ALLOWED_ORIGINS:-}
+      OPENPPWR_TRUSTED_PROXIES: ${OPENPPWR_TRUSTED_PROXIES:-}
       # Where security events go besides stdout. All five are absent by default and absent means off:
       # nothing is sent, nothing is attempted, and the API says nothing about alerting at all. Naming
       # them here is not optional even so -- `--env-file` only supplies values for this file's own

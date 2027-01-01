@@ -666,10 +666,10 @@ async function hideFail(end) {
   if (end) ended = await attack((c) => c.query('UPDATE assessment_runs SET status = $2, finished_at = now() WHERE id = $1', [id, end]));
   return { id, old, fail, direct, ended };
 }
-const attackerInsertsReview = async () => {
+const attackerInsertsReview = async (schemaVersion = '2.4.0') => {
   await clearRunsOnly();
   const job = await claimedFreeze();
-  const outcome = await attempted(() => job.insert({ schemaVersion: '2.0.0', assessments: [], gaps: [] }));
+  const outcome = await attempted(() => job.insert({ schemaVersion, assessments: [], gaps: [] }));
   await job.close();
   return outcome;
 };
@@ -784,6 +784,7 @@ test('S20d-02. the database refuses a review while a rule in force has a FAIL, a
   await setRecycled(35);
   assert.equal((await runFull()).status, 'succeeded');
   assert.equal(await attackerInsertsReview(), 'accepted', 'control: a ready tenant');
+  assert.equal(await attackerInsertsReview('2.3.0'), '42501', 'a new review in an earlier schema is refused (migration 137)');
   const variants = {
     FAIL: async () => { await setRecycled(10); await runFull(); },
     UNKNOWN: async () => { await setRecycled(null); await runFull(); },
@@ -850,7 +851,7 @@ test('S20b-01c. a verifier that claims a freeze job and writes its own review ge
   const head = (await rows('SELECT openppwr_audit_chain_head($1) AS head', [h.tenantId]))[0].head;
   const count = (await rows('SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1', [h.tenantId]))[0].n;
   await viaFreeze((c) => c.query("INSERT INTO review_snapshots (tenant_id,id,locale,generator_version,frozen_at,frozen_by,snapshot,snapshot_sha256) VALUES ($1,$2,'en','test',$3,$4,$5::jsonb,repeat('0',64))",
-    [h.tenantId, snapshotId, at, claimed.requested_by, JSON.stringify({ schemaVersion: '2.0.0', locale: 'en', frozenAt: at, generatedAt: at, auditVerification: { valid: true, head, count }, assessments: [{ id: invented, outcome: 'PASS' }], gaps: [] })]), { commit: true });
+    [h.tenantId, snapshotId, at, claimed.requested_by, JSON.stringify({ schemaVersion: '2.4.0', locale: 'en', frozenAt: at, generatedAt: at, auditVerification: { valid: true, head, count }, assessments: [{ id: invented, outcome: 'PASS' }], gaps: [] })]), { commit: true });
   const attempt = refusedBy(viaFreeze);
   assert.equal(await attempt((c) => c.query('INSERT INTO review_snapshot_basis (tenant_id, snapshot_id, kind, item_id, facts) VALUES ($1, $2, \'assessment\', $3, \'{}\')', [h.tenantId, snapshotId, invented])), '42501', 'the record is written by the database alone');
   assert.equal(await attempt((c) => c.query('UPDATE review_snapshot_basis SET facts = facts WHERE snapshot_id = $1', [snapshotId])), '42501');

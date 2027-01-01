@@ -34,7 +34,7 @@ const SUBMITTED_RULE = closed({
 const SUBMITTED_PACKAGE = closed({
   schemaVersion: enumOf(SUPPORTED_RULE_PACKAGE_SCHEMA_VERSIONS), packageId: IDENTIFIER, packageVersion: IDENTIFIER, issuer: text(256, { minLength: 1 }), issuedAt: TIMESTAMP,
   jurisdiction: text(64, { minLength: 1 }), supportedUntil: nullable(TIMESTAMP), rules: array(SUBMITTED_RULE),
-  signature: closed({ algorithm: enumOf(['ed25519']), value: text(1024, { minLength: 1 }), publicKeySha256: text(128) }, { optional: ['publicKeySha256'] }),
+  signature: closed({ algorithm: enumOf(['ed25519', 'ecdsa-p384', 'ecdsa-p521', 'ml-dsa-65', 'ml-dsa-87']), value: text(8192, { minLength: 1 }), publicKeySha256: text(128) }, { optional: ['publicKeySha256'] }),
 }, { optional: ['supportedUntil', 'signature'] });
 
 const STORED_RULE = closed({

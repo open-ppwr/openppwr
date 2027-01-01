@@ -1,8 +1,15 @@
-# OpenPPWR Community Dossier Schema 2.0.0, 2.1.0, 2.2.0 and 2.3.0
+# OpenPPWR Community Dossier Schema 2.0.0 to 2.4.0
 
 Status: schema `2.0.0`, written by releases from 2.0.0. The schema of `1.0.0` stays valid forever: `DOSSIER_SCHEMA.md` describes it, and
 its program (`packages/dossier/src/v1`) is frozen. A dossier is rendered and verified by the program of the `schemaVersion` written in
 its own snapshot or archive, never by the version of the code that runs.
+
+## Schema 2.4.0: a PDF in words (from 2.6.0)
+
+Every review frozen from 2.6.0 on is written in schema `2.4.0`, with or without operator records and `subjectNames`. It holds what the earlier
+versions hold. Its PDF writes the kind and fields of a subject, the outcome of a result and the state of a gap as words in the language of the
+dossier, with the identifier in brackets beside a name. A verifier of 2.5.x or earlier refuses a `2.4.0` archive by name; verify it with 2.6.0
+or later. A review frozen before the upgrade keeps its schema and its bytes.
 
 ## Schema 2.3.0: names of the operators a review is about (from 2.5.0)
 
@@ -98,7 +105,7 @@ the manifest (`reviewNotice`). The verifier refuses a German archive without it.
 ## Verification without a server
 
 ```
-node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0|2.1.0|2.2.0|2.3.0] [--json]
+node packages/dossier/src/verify-cli.mjs ARCHIVE.zip [--snapshot-sha256 HEX] [--manifest-sha256 HEX] [--schema 1.0.0|2.0.0|2.1.0|2.2.0|2.3.0|2.4.0] [--json]
 ```
 
 Exit 0 valid, 1 invalid (reasons printed), 2 wrong use. In code: `verifyDossierArchive(buffer, options)` from `@openppwr/dossier` (also

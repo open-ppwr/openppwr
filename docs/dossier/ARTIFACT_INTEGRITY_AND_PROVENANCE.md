@@ -136,8 +136,8 @@ The signature covers a **manifest of the artifacts, not the artifact files**. Th
 | `signedAt` | signing time, UTC, ISO 8601 |
 | `keyId` | SHA-256 of the SPKI DER encoding of the public key (fingerprint) |
 
-The signature itself is Ed25519 (Node `node:crypto`, the same primitive and conventions as the signature on
-rule packages) over the canonical serialisation of that manifest: keys sorted at every depth and artifacts
+The signature itself is made with ECDSA P-384 or P-521 or with ML-DSA-65 or ML-DSA-87 (Node `node:crypto`, the same
+algorithms and conventions as the signature on rule packages; Ed25519 signatures made before 2.6.0 still verify; an Ed25519 key signs no new ones), over the canonical serialisation of that manifest: keys sorted at every depth and artifacts
 ordered by type, so neither the order in which fields were written nor the order in which artifacts were
 listed can change the signed bytes. The signed byte string carries a fixed domain prefix
 (`openppwr.dossier.signature.v1`), so a signature made here cannot be replayed as a rule-package signature
@@ -186,8 +186,10 @@ simply off.
 
 ### How an operator enables it
 
-1. Generate an Ed25519 private key **on the operator's own machine, outside the deployment root**, for
-   example with `openssl genpkey -algorithm ed25519 -out <path>`. The key is PEM, PKCS#8, and
+1. Generate a private key **on the operator's own machine, outside the deployment root**: ECDSA P-384
+   (`openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out <path>`) or ML-DSA
+   (`openssl genpkey -algorithm ML-DSA-65 -out <path>`, OpenSSL 3.5 or later). An Ed25519 key is not accepted for signing
+   (`KEY_ALGORITHM_RETIRED`, signing stays off): replace it. Signatures already made keep verifying with the old public key, which recipients keep. The key is PEM, PKCS#8, and
    unencrypted (passphrase-protected keys are not supported).
 2. Restrict the file to its owner (`chmod 400 <path>` or `600`). On Linux and macOS a key readable by
    group or others is **refused** and signing stays off (reason `KEY_FILE_PERMISSIONS_TOO_OPEN`); with

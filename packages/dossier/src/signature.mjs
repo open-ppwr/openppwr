@@ -1,7 +1,7 @@
 // Optional digital signature over the dossier artifact manifest.
 //
-// Decision D-AI-75 (2026-12-21): dossier artifacts may carry an Ed25519 signature made with a key owned by
-// the deployment. The mechanism is OFF by default and its absence is a normal state, not an error.
+// Decision D-AI-75 (2026-12-21): dossier artifacts may carry a signature made with a key owned by
+// the deployment. ECDSA P-384 or P-521 and ML-DSA-65 or ML-DSA-87; Ed25519 verifies signatures made before 2.6.0 and signs no new ones. The mechanism is OFF by default and its absence is a normal state, not an error.
 //
 // What is signed, and why it is not the files themselves:
 //   * The signature covers a small manifest — snapshot id, one entry per artifact (type, size, SHA-256),
@@ -33,6 +33,7 @@ import * as nodeFs from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 export const DOSSIER_SIGNATURE_SCHEMA_VERSION = 'dossier-signature-1';
+// The value of the released export does not change: it names the algorithm of the envelopes made before 2.6.0. An envelope names its own.
 export const DOSSIER_SIGNATURE_ALGORITHM = 'ed25519';
 export const DOSSIER_SIGNING_KEY_ENV = 'OPENPPWR_DOSSIER_SIGNING_PRIVATE_KEY';
 
@@ -44,7 +45,23 @@ export const SIGNATURE_STATES = Object.freeze({ VALID: 'VALID', INVALID: 'INVALI
 
 const MAX_KEY_FILE_BYTES = 16 * 1024;
 const MAX_ARTIFACTS = 64;
-const SIGNATURE_BYTES = 64; // Ed25519 signatures are exactly 64 bytes.
+// The algorithms of a dossier signature; the same table as in rule-packages, which this package does not depend on.
+// The algorithm follows from the key, never from the envelope: an envelope that names another one is refused.
+const SIGNATURE_SCHEMES = Object.freeze({
+  ed25519: Object.freeze({ digest: null, bytes: 64, legacy: true }),
+  'ecdsa-p384': Object.freeze({ digest: 'sha384', bytes: 96 }),
+  'ecdsa-p521': Object.freeze({ digest: 'sha512', bytes: 132 }),
+  'ml-dsa-65': Object.freeze({ digest: null, bytes: 3309 }),
+  'ml-dsa-87': Object.freeze({ digest: null, bytes: 4627 }),
+});
+const CURVES = Object.freeze({ secp384r1: 'ecdsa-p384', secp521r1: 'ecdsa-p521' });
+
+/** The algorithm of a key object, or null when the product does not sign or verify with such a key. */
+function algorithmOfKey(key) {
+  const name = key.asymmetricKeyType === 'ec' ? CURVES[key.asymmetricKeyDetails?.namedCurve] : key.asymmetricKeyType;
+  return name && Object.hasOwn(SIGNATURE_SCHEMES, name) ? name : null;
+}
+const keyInput = (key) => (key.asymmetricKeyType === 'ec' ? { key, dsaEncoding: 'ieee-p1363' } : key);
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 const MANIFEST_FIELDS = Object.freeze(['schemaVersion', 'snapshotId', 'artifacts', 'signedAt', 'keyId']);
@@ -111,9 +128,7 @@ export function computeSigningKeyId(key) {
   } catch {
     fail('DOSSIER_SIGNATURE_PUBLIC_KEY_INVALID', 'The supplied value is not a usable public key.');
   }
-  if (publicKey.asymmetricKeyType !== DOSSIER_SIGNATURE_ALGORITHM) {
-    fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Only ${DOSSIER_SIGNATURE_ALGORITHM} keys are supported.`);
-  }
+  if (!algorithmOfKey(publicKey)) fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Supported keys: ${Object.keys(SIGNATURE_SCHEMES).join(', ')}.`);
   return sha256Hex(publicKey.export({ type: 'spki', format: 'der' }));
 }
 
@@ -193,13 +208,13 @@ export function signArtifactManifest({ snapshotId, artifacts, privateKey, signed
     // The underlying error text is not forwarded: it is produced while parsing key material.
     fail('DOSSIER_SIGNATURE_PRIVATE_KEY_INVALID', 'The supplied value is not a usable private key.');
   }
-  if (key.asymmetricKeyType !== DOSSIER_SIGNATURE_ALGORITHM) {
-    fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Only ${DOSSIER_SIGNATURE_ALGORITHM} keys are supported.`);
-  }
+  const algorithm = algorithmOfKey(key);
+  if (!algorithm) fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Supported keys: ${Object.keys(SIGNATURE_SCHEMES).join(', ')}.`);
+  if (SIGNATURE_SCHEMES[algorithm].legacy) fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_RETIRED', 'An Ed25519 key verifies signatures that exist and signs no new ones: use ECDSA P-384 or P-521, or ML-DSA.');
   const keyId = computeSigningKeyId(createPublicKey(key));
   const manifest = buildSignatureManifest({ snapshotId, artifacts, signedAt, keyId });
-  const value = signBytes(null, Buffer.from(canonicalSignatureManifest(manifest), 'utf8'), key).toString('base64');
-  return { manifest, signature: { algorithm: DOSSIER_SIGNATURE_ALGORITHM, keyId, value } };
+  const value = signBytes(SIGNATURE_SCHEMES[algorithm].digest, Buffer.from(canonicalSignatureManifest(manifest), 'utf8'), keyInput(key)).toString('base64');
+  return { manifest, signature: { algorithm, keyId, value } };
 }
 
 function verdict(state, reason, extra = {}) {
@@ -267,9 +282,8 @@ export function verifyArtifactSignature(envelopeInput, {
   } catch {
     fail('DOSSIER_SIGNATURE_PUBLIC_KEY_INVALID', 'The supplied value is not a usable public key.');
   }
-  if (key.asymmetricKeyType !== DOSSIER_SIGNATURE_ALGORITHM) {
-    fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Only ${DOSSIER_SIGNATURE_ALGORITHM} keys are supported.`);
-  }
+  const algorithm = algorithmOfKey(key);
+  if (!algorithm) fail('DOSSIER_SIGNATURE_KEY_ALGORITHM_UNSUPPORTED', `Supported keys: ${Object.keys(SIGNATURE_SCHEMES).join(', ')}.`);
   const suppliedKeyId = sha256Hex(key.export({ type: 'spki', format: 'der' }));
 
   const { manifest, signature } = envelope;
@@ -282,7 +296,7 @@ export function verifyArtifactSignature(envelopeInput, {
   if (manifest.schemaVersion !== DOSSIER_SIGNATURE_SCHEMA_VERSION) {
     return verdict(SIGNATURE_STATES.INVALID, 'SIGNATURE_SCHEMA_UNSUPPORTED');
   }
-  if (signature.algorithm !== DOSSIER_SIGNATURE_ALGORITHM) {
+  if (signature.algorithm !== algorithm) {
     return verdict(SIGNATURE_STATES.INVALID, 'SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
 
@@ -310,10 +324,10 @@ export function verifyArtifactSignature(envelopeInput, {
     return verdict(SIGNATURE_STATES.INVALID, 'SIGNATURE_MALFORMED', base);
   }
   const raw = Buffer.from(signature.value, 'base64');
-  if (raw.length !== SIGNATURE_BYTES || raw.toString('base64') !== signature.value) {
+  if (raw.length !== SIGNATURE_SCHEMES[algorithm].bytes || raw.toString('base64') !== signature.value) {
     return verdict(SIGNATURE_STATES.INVALID, 'SIGNATURE_MALFORMED', base);
   }
-  const verified = verifyBytes(null, Buffer.from(canonicalSignatureManifest(normalised), 'utf8'), key, raw);
+  const verified = verifyBytes(SIGNATURE_SCHEMES[algorithm].digest, Buffer.from(canonicalSignatureManifest(normalised), 'utf8'), keyInput(key), raw);
   if (!verified) return verdict(SIGNATURE_STATES.INVALID, 'SIGNATURE_MISMATCH', base);
 
   // The signature is genuine; now check it is about the thing the caller is holding.
@@ -345,7 +359,7 @@ function disabled(reason, source = null) {
 
 // Reads the signing configuration from the deployment environment.
 //
-//   OPENPPWR_DOSSIER_SIGNING_PRIVATE_KEY  absolute path of a PEM (PKCS#8) Ed25519 private key file.
+//   OPENPPWR_DOSSIER_SIGNING_PRIVATE_KEY  absolute path of a PEM (PKCS#8) private key file: ECDSA P-384 or P-521, or ML-DSA.
 //
 // Contract: this function never throws and never returns key material in a form that can be logged. Not
 // configured, unreadable, too open, malformed or the wrong algorithm all come back as `{ enabled: false,
@@ -392,11 +406,14 @@ export function loadSigningKeyConfig({ env = process.env, fileSystem = nodeFs, p
     } catch {
       return disabled('KEY_INVALID', source);
     }
-    if (privateKey.asymmetricKeyType !== DOSSIER_SIGNATURE_ALGORITHM) return disabled('KEY_ALGORITHM_UNSUPPORTED', source);
+    const algorithm = algorithmOfKey(privateKey);
+    if (!algorithm) return disabled('KEY_ALGORITHM_UNSUPPORTED', source);
+    if (SIGNATURE_SCHEMES[algorithm].legacy) return disabled('KEY_ALGORITHM_RETIRED', source);
     const publicKey = createPublicKey(privateKey);
     return {
       enabled: true,
       reason: null,
+      algorithm,
       privateKey,
       keyId: computeSigningKeyId(publicKey),
       publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }),

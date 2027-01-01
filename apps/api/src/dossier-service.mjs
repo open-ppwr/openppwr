@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { subjectKey } from '@openppwr/assessment';
-import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_NAMED, SCHEMA_VERSION_2_SUBJECTS, isSchema2 } from '@openppwr/dossier';
+import { annexPathSegment, buildDossierArtifacts, buildDossierIsolated, elementDigest, sectionDigest, stableStringify, verifyDossierArchive, SCHEMA_VERSION_2, SCHEMA_VERSION_2_LABELS, isSchema2 } from '@openppwr/dossier';
 import { appendAudit, verifyAuditChain, withTenantTransaction } from '@openppwr/database';
 import { generateTechnicalDocumentation } from '@openppwr/dossier/technical-documentation';
 import { generateDeclarationOfConformity } from '@openppwr/dossier/declaration-of-conformity';
@@ -560,7 +560,7 @@ export async function freezeReviewSnapshot(pool, identity, { locale = 'en', at =
       ? (await client.query('SELECT id::text AS id, legal_name AS name FROM economic_operators WHERE id::text = ANY($1::text[]) ORDER BY id', [operatorIds])).rows.map(({ id, name }) => ({ id, name }))
       : [];
     const snapshot = {
-      schemaVersion:subjectNames.length ? SCHEMA_VERSION_2_SUBJECTS : operatorRecords.length ? SCHEMA_VERSION_2_NAMED : SCHEMA_VERSION_2,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
+      schemaVersion:SCHEMA_VERSION_2_LABELS,generatorVersion,locale,frozenAt,generatedAt:frozenAt,
       subjectKinds:subjectKindsOf(assessmentItems, gapItems),
       organization:tenant.rows[0],
       packaging:await packagingSnapshot(client),

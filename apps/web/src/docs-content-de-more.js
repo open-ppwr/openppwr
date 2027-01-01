@@ -435,6 +435,7 @@ Object.assign(DOCS_DE_MORE, {
       ul([
         'OPENPPWR_HOST_MAP — optional. Ordnet Hostnamen Oberflächen zu, zum Beispiel marketing:openppwr.eu,app:app.openppwr.eu. Ungesetzt bedient ein Host jede Oberfläche, die gewöhnliche Form des Selbstbetriebs. Ist sie gesetzt, wird ein Hostname außerhalb der Map mit 404 UNKNOWN_HOST abgelehnt, statt die Marketingseite zu erhalten.',
         'OPENPPWR_CORS_ALLOWED_ORIGINS — durch Kommas getrennt. Browser-Ursprünge, denen die API neben dem eigenen antwortet; keiner ist eingebaut.',
+        'OPENPPWR_TRUSTED_PROXIES — durch Kommas getrennte Adressen, CIDR-Bereiche oder loopback/linklocal/uniquelocal. Wessen X-Forwarded-For die API glaubt; ohne Angabe ein Sprung, also der Dienst web.',
         'OPENPPWR_TRUST_X_FORWARDED_HOST — nur true, wenn ein Proxy unter Ihrer Kontrolle der einzige Hop zur Außenseite ist und den Header selbst überschreibt.',
         'OPENPPWR_TRUST_CF_CONNECTING_IP — nur true, wenn jede Anfrage über Ihr eigenes Cloudflare-Deployment eintrifft.',
         'OPENPPWR_WEB_PUBLIC_READINESS — nur true, wenn ein externer Load-Balancer oder eine Überwachung /health/ready über den Web-Port braucht; sonst antwortet der Port mit 404.',
@@ -546,6 +547,8 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.6.0'),
+      p('Version 2.6.0 wurde am 2027-01-01 veröffentlicht. Migration 137. Regelpakete können mit ECDSA P-384 oder ML-DSA signiert werden; Pakete mit Ed25519 werden weiterhin geprüft. Prüfungen werden im Dossier-Schema 2.4.0 eingefroren, dessen PDF Gegenstände und Ergebnisse in Worten nennt; prüfen Sie mit 2.6.0 oder neuer.'),
       h('2.5.2'),
       p('Version 2.5.2 wurde am 2026-12-31 veröffentlicht. Die TLS-Sidecars des Overlays für internes TLS laufen als uid 101 ohne zusätzliche Rechte statt als root. Eine Aktualisierung überschreibt das Overlay nicht: Übergeben Sie die privaten Schlüssel an uid 101, setzen Sie dann den Benutzer und entfernen Sie die zusätzlichen Rechte. Keine Migration.'),
       h('2.5.1'),

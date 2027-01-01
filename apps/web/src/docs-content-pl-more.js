@@ -434,6 +434,7 @@ Object.assign(DOCS_PL_MORE, {
       ul([
         'OPENPPWR_HOST_MAP — opcjonalne. Przypisuje nazwy hostów do powierzchni, na przykład marketing:openppwr.eu,app:app.openppwr.eu. Brak oznacza, że jeden host obsługuje każdą powierzchnię, co jest zwykłym kształtem wdrożenia własnego. Po ustawieniu nazwa hosta spoza mapy jest odrzucana z 404 UNKNOWN_HOST, a nie obsługiwana stroną marketingową.',
         'OPENPPWR_CORS_ALLOWED_ORIGINS — rozdzielone przecinkami. Źródła przeglądarkowe, którym API odpowiada poza własnym; żadne nie jest wbudowane.',
+        'OPENPPWR_TRUSTED_PROXIES — adresy, zakresy CIDR albo loopback/linklocal/uniquelocal, rozdzielone przecinkami. Czyjemu X-Forwarded-For API wierzy; bez ustawienia jeden przeskok, czyli usługa web.',
         'OPENPPWR_TRUST_X_FORWARDED_HOST — true tylko wtedy, gdy proxy pod Twoją kontrolą jest jedynym punktem od strony sieci zewnętrznej i samo nadpisuje nagłówek.',
         'OPENPPWR_TRUST_CF_CONNECTING_IP — true tylko wtedy, gdy każde żądanie przychodzi przez Twoje własne wdrożenie Cloudflare.',
         'OPENPPWR_WEB_PUBLIC_READINESS — true tylko wtedy, gdy zewnętrzny load balancer lub monitoring potrzebuje /health/ready przez port webowy; inaczej port odpowiada kodem 404.',
@@ -545,6 +546,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.6.0'),
+      p('Wersję 2.6.0 opublikowano 2027-01-01. Migracja 137. Pakiety reguł można podpisywać ECDSA P-384 lub ML-DSA; pakiety z Ed25519 nadal się weryfikują. Przeglądy powstają w schemacie dossier 2.4.0, którego PDF zapisuje podmioty i wyniki słowami; weryfikuj wersją 2.6.0 lub nowszą.'),
       h('2.5.2'),
       p('Wersję 2.5.2 opublikowano 2026-12-31. Kontenery pomocnicze TLS z nakładki wewnętrznego TLS działają jako uid 101 bez dodanych uprawnień zamiast jako root. Aktualizacja nie nadpisuje nakładki: przekaż klucze prywatne uid 101, potem ustaw użytkownika i usuń dodane uprawnienia. Bez migracji.'),
       h('2.5.1'),

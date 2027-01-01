@@ -237,7 +237,8 @@ test('a destination that never answers does not delay the caller, and is abandon
   // The reason this repository has a rule about it: a security-log write was once on the request path,
   // and a 74-second suite became a 20-minute timeout. A remote destination is a far worse thing to put
   // there than a local file.
-  assert.ok(elapsedMs < 50, `log() took ${elapsedMs.toFixed(1)}ms; delivery is on the caller's stack`);
+  // 250 ms stays below the 300 ms delivery timeout, so a synchronous wait still fails; 50 ms is within a GC pause or scheduler stall on a loaded machine.
+  assert.ok(elapsedMs < 250, `log() took ${elapsedMs.toFixed(1)}ms; delivery is on the caller's stack`);
   assert.equal(alertMetrics().inFlight, 0, 'the in-flight count leaked, so the ceiling would eventually close permanently');
   const records = capture.records();
   assert.ok(records.some((entry) => entry.event === 'api.request.refused'),

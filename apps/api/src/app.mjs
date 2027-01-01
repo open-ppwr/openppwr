@@ -7,6 +7,7 @@ import { ACME_DISCLAIMER } from '@openppwr/testing';
 import { API_CSP, contentDisposition, correlationId, cors, createRateLimiter, securityHeaders, buildInfo } from '@openppwr/security';
 import { NO_RULES_IN_FORCE } from './assessment-service.mjs';
 import { removeDossierStorageKey } from './dossier-service.mjs';
+import { trustProxySetting } from './trusted-proxy.mjs';
 
 import { evidencePathForDownload, receiveEvidenceUpload, removeEvidenceStorageKey, requeueDeadScanJob, reviewEvidence } from './evidence-service.mjs';
 
@@ -896,7 +897,7 @@ export function createApp({ pool, authPool = null, maintenancePool = null, rotat
   // X-Forwarded-For/CF-Connecting-IP and sets its own from the true edge connection
   // before proxying /v1/* (see apps/web/server.mjs). req.ip is therefore safe to use
   // as the IP rate-limit dimension and is never attacker-controlled.
-  app.set('trust proxy', 1);
+  app.set('trust proxy', trustProxySetting());
   app.use(correlationId);
   app.use(securityHeaders({ csp: API_CSP }));
   app.use(cors(allowedOrigins()));

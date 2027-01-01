@@ -333,7 +333,8 @@ test('an unreachable mail server does not delay the caller, does not leak socket
   } finally {
     capture.stop();
   }
-  assert.ok(elapsedMs < 50, `log() took ${elapsedMs.toFixed(1)}ms; SMTP is on the caller's stack`);
+  // 250 ms stays below the 300 ms delivery timeout, so a synchronous wait still fails; 50 ms is within a GC pause or scheduler stall on a loaded machine.
+  assert.ok(elapsedMs < 250, `log() took ${elapsedMs.toFixed(1)}ms; SMTP is on the caller's stack`);
   assert.equal(alertMetrics().email.inFlight, 0, 'the in-flight count leaked, so the ceiling would eventually close permanently');
   assert.ok(await waitFor(() => mailbox.openSockets() === 0, 2000),
     'the socket to a hung mail server was not destroyed; an hour of these is a file-descriptor exhaustion');

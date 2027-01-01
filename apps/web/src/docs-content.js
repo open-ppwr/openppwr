@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.5.2';
+export const DOCS_LAST_VALIDATED = '2.6.0';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -175,6 +175,7 @@ export const DOCS_PAGES = [
       ul([
         'OPENPPWR_HOST_MAP — optional. Maps hostnames to surfaces, for example marketing:openppwr.eu,app:app.openppwr.eu. Unset means one host serves every surface, which is the ordinary self-hosted shape. Once set, a hostname not in the map is refused with 404 UNKNOWN_HOST rather than served the marketing site.',
         'OPENPPWR_CORS_ALLOWED_ORIGINS — comma-separated. Browser origins the API answers besides its own; no origin is built in.',
+        'OPENPPWR_TRUSTED_PROXIES — comma-separated addresses, CIDR ranges or loopback/linklocal/uniquelocal. Whose X-Forwarded-For the API believes; without it one hop, which is the web service.',
         'OPENPPWR_TRUST_X_FORWARDED_HOST — only true when a proxy you control is the sole edge-facing hop and overwrites the header itself.',
         'OPENPPWR_TRUST_CF_CONNECTING_IP — only true when every request arrives through your own Cloudflare deployment.',
         'OPENPPWR_WEB_PUBLIC_READINESS — true only when an external load balancer or monitor needs /health/ready through the web port; otherwise the port answers it with 404.',
@@ -775,6 +776,8 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.6.0'),
+      p('Version 2.6.0 was published on 2027-01-01. Migration 137. Rule packages may be signed with ECDSA P-384 or ML-DSA; Ed25519 packages still verify. Reviews are frozen in dossier schema 2.4.0, whose PDF writes subjects and outcomes as words; verify it with 2.6.0 or later.'),
       h('2.5.2'),
       p('Version 2.5.2 was published on 2026-12-31. The TLS sidecars of the internal TLS overlay run as uid 101 with no added capability instead of root. An upgrade does not overwrite your overlay: give the private keys to uid 101, then set the user and remove the added capabilities. No migration.'),
       h('2.5.1'),

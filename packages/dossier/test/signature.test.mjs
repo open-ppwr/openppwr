@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ import {
 import { buildDossierArtifacts } from '../src/index.mjs';
 
 function newKeyPair() {
-  return generateKeyPairSync('ed25519');
+  return generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
 }
 
 function sha256(content) {
@@ -52,7 +52,7 @@ test('a correct manifest signs and verifies, and binds snapshot, artifacts, time
   assert.equal(envelope.manifest.signedAt, signedAt);
   assert.equal(envelope.manifest.keyId, computeSigningKeyId(publicKey));
   assert.equal(envelope.signature.keyId, envelope.manifest.keyId);
-  assert.equal(envelope.signature.algorithm, 'ed25519');
+  assert.equal(envelope.signature.algorithm, 'ecdsa-p384');
   const json = envelope.manifest.artifacts.find((item) => item.type === 'json');
   assert.equal(json.sha256, sha256(artifactContents.json));
   assert.equal(json.sizeBytes, artifactContents.json.length);
@@ -69,9 +69,11 @@ test('a correct manifest signs and verifies, and binds snapshot, artifacts, time
   assert.equal(strict.state, SIGNATURE_STATES.VALID);
 });
 
-test('signing is reproducible: Ed25519 over the same canonical manifest yields the same signature', () => {
+test('the signed manifest is reproducible and each of two signatures over it verifies', () => {
   const { privateKey } = newKeyPair();
-  assert.equal(signFixture(privateKey).signature.value, signFixture(privateKey).signature.value);
+  const first = signFixture(privateKey), second = signFixture(privateKey);
+  assert.deepEqual(first.manifest, second.manifest);
+  for (const envelope of [first, second]) assert.equal(verifyArtifactSignature(envelope, { publicKey: createPublicKey(privateKey) }).state, 'VALID');
 });
 
 test('NEGATIVE: changing one character of an artifact SHA-256 in the manifest invalidates the signature', () => {

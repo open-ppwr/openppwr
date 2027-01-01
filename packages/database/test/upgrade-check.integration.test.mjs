@@ -22,7 +22,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { appendAudit } from '../src/index.mjs';
-import { runUpgradeCheck, runAfterUpgradeCheck, renderReport, LIST_LIMIT } from '../src/upgrade-check.mjs';
+import { runUpgradeCheck, runAfterUpgradeCheck, renderReport, LIST_LIMIT, RELEASE_BASELINES } from '../src/upgrade-check.mjs';
 import { startTestDatabase } from '../../../scripts/testing/embedded-postgres.mjs';
 
 const { Client } = pg;
@@ -611,6 +611,25 @@ describe('an installation of 2.0.0', () => {
   test('an installation of 2.4.0 is clear: a release without a new migration installs over it', async () => {
     const report = await check(await at(135));
     assert.equal(report.status, 'clear', renderReport(report));
+  });
+
+  // 2.4.0 could not be installed over 2.3.0: the case of the release before was not among the ones tried. Every published release is tried here.
+  test('from every published release: the check is clear, the pending migrations apply, and the check after them is clear', async () => {
+    const levels = [...new Set(RELEASE_BASELINES.map((release) => release.level))];
+    assert.ok(levels.length >= 5, 'control: the releases are listed');
+    for (const level of levels) {
+      const name = await at(level);
+      const report = await check(name);
+      assert.equal(report.status, 'clear', `${level}: ${renderReport(report)}`);
+      await withClient(name, async (client) => {
+        for (const file of (await readdir(repositoryMigrations)).filter((item) => /^\d+.*\.sql$/u.test(item) && Number(item.slice(0, 3)) > level).sort()) {
+          await client.query(await readFile(resolve(repositoryMigrations, file), 'utf8'));
+          await client.query('INSERT INTO openppwr_schema_migrations (name) VALUES ($1)', [file]);
+        }
+      });
+      const after = await withClient(name, (client) => runAfterUpgradeCheck({ client, evidenceRoot }));
+      assert.equal(after.status, 'clear', `${level}: ${JSON.stringify(after)}`);
+    }
   });
 
   test('control: between the two releases, or already upgraded, is blocked', async () => {

@@ -119,7 +119,7 @@ test('ready-for-review freezes state and generates verified JSON/PDF/ZIP/manifes
   const frozen = await freezeReview(client, assessor, { locale: 'en' });
   assert.equal(frozen.response.status,201);
   // The snapshot of /v2 carries no status and no audit verdict: a frozen review exists or it was refused (409 above). The chain is verified below.
-  assert.equal(frozen.body.schemaVersion,'2.0.0');
+  assert.equal(frozen.body.schemaVersion,'2.4.0');
   assert.match(frozen.body.snapshotSha256,/^[0-9a-f]{64}$/u);
   const generated = await jsonRequest(`/v2/review-snapshots/${frozen.body.id}/dossier`,{method:'POST',headers:{authorization:`Bearer ${identities.compliance_manager.token}`}});
   assert.equal(generated.response.status,201);

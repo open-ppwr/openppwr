@@ -64,7 +64,7 @@
       ],
       "properties": {
         "algorithm": {
-          "const": "ed25519"
+          "enum": ["ed25519", "ecdsa-p384", "ecdsa-p521", "ml-dsa-65", "ml-dsa-87"]
         },
         "value": {
           "type": "string",

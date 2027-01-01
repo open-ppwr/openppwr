@@ -67003,13 +67003,17 @@
                       "algorithm": {
                         "type": "string",
                         "enum": [
-                          "ed25519"
+                          "ed25519",
+                          "ecdsa-p384",
+                          "ecdsa-p521",
+                          "ml-dsa-65",
+                          "ml-dsa-87"
                         ]
                       },
                       "value": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 1024
+                        "maxLength": 8192
                       },
                       "publicKeySha256": {
                         "type": "string",

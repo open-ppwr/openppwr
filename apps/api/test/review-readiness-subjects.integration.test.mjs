@@ -1,7 +1,7 @@
 // Readiness and freeze by subject (apps/api/src/review-readiness.mjs, apps/api/src/dossier-service.mjs).
 //
 // A finding about a producer in a Member State blocks the review like a gap of a packaging does; closing it by recording the registration and
-// assessing again lets the freeze through, and the frozen snapshot is in schema 2.0.0 and names the subject of every result. Controls: the same
+// assessing again lets the freeze through, and the frozen snapshot is in schema 2.4.0 and names the subject of every result. Controls: the same
 // tenant before the finding (ready), a snapshot of a tenant with packaging subjects only keeps the packaging fields, and a stale producer result
 // (an input changed after it was recorded) is refused as stale.
 //
@@ -73,7 +73,7 @@ check('2. an input changed after the producer result was recorded makes it stale
   assert.ok(readinessError(staleState) !== null);
 });
 
-check('3. after the registration is recorded and the producer is assessed again the gap is closed and the freeze passes with a schema 2.3.0 snapshot that names the subject', async () => {
+check('3. after the registration is recorded and the producer is assessed again the gap is closed and the freeze passes with a schema 2.4.0 snapshot that names the subject', async () => {
   await run('incremental');
   const ready = await readiness();
   assert.equal(ready.openGaps.filter((gap) => gap.ruleId === OPERATOR_RULE).length, 0, 'the gap is closed');
@@ -82,7 +82,7 @@ check('3. after the registration is recorded and the producer is assessed again 
   assert.equal(done.status, 'succeeded', JSON.stringify(done));
   const snapshot = await h.json(`/v2/review-snapshots/${done.snapshotId}`);
   assert.equal(snapshot.status, 200, JSON.stringify(snapshot.body));
-  assert.equal(snapshot.body.schemaVersion, '2.3.0');
+  assert.equal(snapshot.body.schemaVersion, '2.4.0');
   assert.ok(snapshot.body.subjectKinds.includes('operator_market'));
   const stored = (await h.admin('SELECT snapshot FROM review_snapshots WHERE tenant_id = $1 AND id = $2', [h.tenantId, done.snapshotId])).rows[0].snapshot;
   const operatorResults = stored.assessments.filter((item) => item.ruleId === OPERATOR_RULE || item.rule?.id === OPERATOR_RULE);

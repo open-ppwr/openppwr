@@ -14,8 +14,8 @@ import { buildEvidenceZip } from '@openppwr/evidence';
 import { FICTION_DISCLAIMER, refuseWorkingReport, stableStringify } from '../v1/index.mjs';
 import { GERMAN_REVIEW_MARKER, catalogs, manifestDescription } from './catalog.mjs';
 import { buildScope, sha256Hex } from './scope.mjs';
-import { drawsNames, validateDossier2 } from './validate.mjs';
-import { describeSubject } from './subjects.mjs';
+import { SCHEMA_VERSION_2_LABELS, drawsNames, validateDossier2 } from './validate.mjs';
+import { describeSubject, orderedFields } from './subjects.mjs';
 import { fieldNames, namedRecordFacts, recordFacts } from './records.mjs';
 
 const require = createRequire(import.meta.url);
@@ -65,8 +65,11 @@ export function dossierPdfLines2(dossier) {
   const scope = buildScope(dossier);
   const organization = typeof dossier.organization === 'string' ? dossier.organization : dossier.organization?.name;
   const list = (values) => (values.length ? values.join(', ') : text.none);
-  const kindLabel = (kind) => `${kind} (${text.kind[kind] ?? kind})`;
-  const outcomes = Object.entries(scope.outcomes).map(([key, value]) => `${key}=${value}`);
+  // From 2.4.0 a code is written as its word; the code stays where there is no word for it.
+  const worded = dossier.schemaVersion === SCHEMA_VERSION_2_LABELS;
+  const word = (group, code) => (worded ? text[group][code] ?? code : code);
+  const kindLabel = (kind) => (worded ? text.kind[kind] ?? kind : `${kind} (${text.kind[kind] ?? kind})`);
+  const outcomes = Object.entries(scope.outcomes).map(([key, value]) => (worded ? `${word('outcome', key)}: ${value}` : `${key}=${value}`));
   const standing = (item) => (item.ruleStanding === 'historical' ? ` [${text.historicalTag}]` : '');
   const infringements = Array.isArray(dossier.recordedInfringements) ? dossier.recordedInfringements : [];
   const covered = new Set(infringements.map((item) => item.assessmentId));
@@ -74,7 +77,18 @@ export function dossierPdfLines2(dossier) {
   const packagingNames = new Map((drawsNames(dossier.schemaVersion) && Array.isArray(dossier.packaging) ? dossier.packaging : [])
     .filter((item) => typeof item?.name === 'string').map((item) => [item.id, item.name]));
   const operatorNames = new Map((Array.isArray(dossier.subjectNames) ? dossier.subjectNames : []).map((item) => [item.id, item.name]));
+  const labelledSubject = (subject) => {
+    const { kind, ...fields } = subject;
+    const named = (names, id) => (names.has(id) ? `${names.get(id)} (${id})` : id);
+    const parts = orderedFields(subject).map(([field]) => {
+      if (field === 'operatorId') return `${text.field.operatorId}: ${named(operatorNames, fields.operatorId)}`;
+      if (field === 'packagingId') return `${text.field.packagingId}: ${named(packagingNames, fields.packagingId)}`;
+      return `${text.field[field] ?? field}: ${fields[field]}`;
+    });
+    return `${text.kind[kind] ?? kind} - ${parts.join(', ')}`;
+  };
   const subjectText = (subject) => {
+    if (worded && subject?.kind) return labelledSubject(subject);
     if (operatorNames.has(subject?.operatorId)) return describeSubject({ ...subject, operatorId: operatorNames.get(subject.operatorId) }).replace('operatorId=', 'operator=');
     if (!packagingNames.has(subject?.packagingId)) return describeSubject(subject);
     const { packagingId, kind, ...rest } = subject;
@@ -91,25 +105,25 @@ export function dossierPdfLines2(dossier) {
     ...(warnings.length ? [text.historical, text.historicalCounts.replace('{a}', String(scope.historicalAssessmentCount)).replace('{g}', String((Array.isArray(dossier.gaps) ? dossier.gaps : []).filter((item) => item.ruleStanding === 'historical').length)), ...warnings.map((item) => `! ${item.message}`)] : []),
     text.scope,
     `${text.subjectKinds}: ${list(scope.subjectKinds.map(kindLabel))}`,
-    ...scope.subjectKinds.map((kind) => `  ${kind}: ${scope.subjectCounts[kind]}`),
+    ...scope.subjectKinds.map((kind) => `  ${worded ? kindLabel(kind) : kind}: ${scope.subjectCounts[kind]}`),
     `${text.countries}: ${list(scope.countries)}`,
     `${text.years}: ${list(scope.years.map(String))}`,
     `${text.effects}: ${scope.effects.binding} / ${scope.effects.informational} / ${scope.effects.unspecified}`,
     `${text.gaps}: ${scope.gapCount}`,
-    `${text.gapsByStatus}: ${list(Object.entries(scope.gapStatuses).map(([key, value]) => `${key}=${value}`))}`,
+    `${text.gapsByStatus}: ${list(Object.entries(scope.gapStatuses).map(([key, value]) => (worded ? `${word('gapStatus', key)}: ${value}` : `${key}=${value}`)))}`,
     ...(infringements.length ? [
       text.infringementList,
       text.infringementNote,
       ...infringements.flatMap((item) => [
-        `! ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion} | FAIL | ${text.infringementRecorded} ${item.recordedAt}`,
+        `! ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion} | ${word('outcome', 'FAIL')} | ${text.infringementRecorded} ${item.recordedAt}`,
         `  ${text.infringementStatement}: ${item.note}`,
         `  ${text.infringementActions}: ${item.actions}`,
       ]),
     ] : []),
     text.resultList,
-    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${item.outcome}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
+    ...(Array.isArray(dossier.assessments) ? dossier.assessments : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId} ${item.ruleVersion}${standing(item)} | ${word('outcome', item.outcome)}${item.effect ? ` | ${item.effect}` : ''}${covered.has(item.id) ? ` | ${text.infringementTag}` : ''}`),
     text.gapList,
-    ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${item.status}`),
+    ...(Array.isArray(dossier.gaps) ? dossier.gaps : []).map((item) => `- ${subjectText(item.subject)} | ${item.ruleId ?? item.rule_id} ${item.ruleVersion ?? item.rule_version ?? ''}${standing(item)} | ${word('gapStatus', item.status)}`),
     ...recordLines(dossier, text),
     dossier.disclaimer ?? FICTION_DISCLAIMER,
     dossier.locale === 'de' ? GERMAN_REVIEW_MARKER : '',

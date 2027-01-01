@@ -1,6 +1,6 @@
 // The dossier of a frozen review in schema 2 and in schema 1 (apps/api/src/dossier-service.mjs, migration 110).
 //
-//   * a review frozen now is in schema 2.0.0, states `legacy` on every packaging and the format of the package of every rule that came from one, and its column
+//   * a review frozen now is in schema 2.4.0, states `legacy` on every packaging and the format of the package of every rule that came from one, and its column
 //     `schema_version` says so;
 //   * the ZIP built from it verifies against the digest recorded at the freeze, and does not verify against another digest or when a result is replaced;
 //   * a frozen review in schema 1 gives, through the service, the archive the frozen schema 1 renderer gives, byte for byte;
@@ -34,7 +34,7 @@ const insertSnapshot = async (snapshot) => {
   return id;
 };
 
-test('1. a review frozen now, with results about an operator, is in schema 2.3.0 with legacy and package format stated, and the column says so', async () => {
+test('1. a review frozen now, with results about an operator, is in schema 2.4.0 with legacy and package format stated, and the column says so', async () => {
   await h.admin(`INSERT INTO packaging_markets (tenant_id,id,packaging_id,country_code,market_role,first_made_available_on,origin,recorded_by) SELECT $1,gen_random_uuid(),id,'DE','first_market',DATE '2026-09-01','recorded',$2 FROM packaging WHERE id LIKE 'PKG-%'`, [h.tenantId, h.actorId]);
   await h.admin(`INSERT INTO packaging_epr_references (tenant_id,id,packaging_id,market_id,country_code,producer_operator_id,identified_by_data_carrier,recorded_by) SELECT $1,gen_random_uuid(),m.packaging_id,m.id,'DE',$3,true,$2 FROM packaging_markets m WHERE m.tenant_id=$1 AND m.packaging_id LIKE 'PKG-%'`, [h.tenantId, h.actorId, h.operators.producer]);
   // The recycled content is stated, so that the rules that read it do not end in UNKNOWN and block the freeze.
@@ -53,7 +53,7 @@ test('1. a review frozen now, with results about an operator, is in schema 2.3.0
   assert.equal(made.body.manifestSha256, null, 'no dossier yet: no manifest hash');
   frozen = made.body;
   const row = (await h.admin('SELECT schema_version, snapshot, snapshot_sha256 FROM review_snapshots WHERE tenant_id = $1 AND id = $2', [h.tenantId, frozen.id])).rows[0];
-  assert.equal(row.schema_version, '2.3.0');
+  assert.equal(row.schema_version, '2.4.0');
   assert.ok(row.snapshot.subjectNames.length > 0, 'the operators of the results are named');
   assert.equal(row.snapshot_sha256, frozen.snapshotSha256);
   assert.ok(row.snapshot.packaging.length > 0 && row.snapshot.packaging.every((item) => item.legacy && 'country' in item.legacy && 'packagingType' in item.legacy && 'recycledContentPct' in item.legacy), 'legacy on every packaging');

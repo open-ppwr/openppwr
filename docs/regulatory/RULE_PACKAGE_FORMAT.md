@@ -24,7 +24,7 @@ A package is one JSON object.
 | `supportedUntil` | no | Timestamp. A package past it keeps evaluating; the date is reported in the dossier. |
 | `jurisdiction` | yes | Free text. |
 | `rules` | yes | At least one rule. |
-| `signature` | no | `{ algorithm: "ed25519", value, publicKeySha256? }` over the canonical form of the package without this block. An unsigned package loads and is reported as unsigned; a signature that does not verify is refused. In format 2 the subject kind of each rule is part of what is signed. |
+| `signature` | no | `{ algorithm, value, publicKeySha256? }` (algorithm of the key: `ecdsa-p384`, `ecdsa-p521`, `ml-dsa-65`, `ml-dsa-87`, or `ed25519` for packages signed before 2.6.0; ECDSA values are the fixed-length `r‖s` form) over the canonical form of the package without this block. An unsigned package loads and is reported as unsigned; a signature that does not verify is refused. In format 2 the subject kind of each rule is part of what is signed. |
 
 A rule has `ruleId`, `version`, `sourceReference`, `legalBasis` (`act` and `article` required), `publicationDate`, `effectiveFrom`, optional `effectiveTo` (not before `effectiveFrom`), `lifecycleStatus` (`draft`, `approved`, `withdrawn`), `reviewerStatus`, optional `precedence`, `requiredInputs`, `requiredEvidence`, `applicability` and `checks`; in format 2 also `subjectKind`. A rule with no checks is refused, because it would pass everything it applies to. Two rules with the same `ruleId` and `version` in one package are refused. An input condition is `{ id, input, operator, value }` with a literal value. A check is `{ id, input, operator, value, explanationKey }`. Operators: `eq`, `neq`, `gte`, `gt`, `lte`, `lt`, `includes`. There is no expression language.
 

@@ -115,7 +115,7 @@ test('5. with the other findings gone the review is frozen and the dossier shows
   assert.equal(snapshot.assessments.find((item) => item.ruleId === SHORTFALL).outcome, 'FAIL');
   const lines = dossierPdfLines2(snapshot).join('\n');
   assert.match(lines, /Stated infringements \(recycled content, Article 7\)/u);
-  assert.match(lines, /FAIL \| stated infringement/u);
+  assert.match(lines, /fail \| stated infringement/u);
   assert.match(lines, /A second source of recyclate is contracted\./u);
   const dossier = await h.json(`/v2/review-snapshots/${done.snapshotId}/dossier`, { method: 'POST', body: {} });
   assert.equal(dossier.status, 201, JSON.stringify(dossier.body));

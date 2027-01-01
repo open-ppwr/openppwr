@@ -492,19 +492,38 @@ export function rulePackageDigest(rulePackage) {
 // own rules and holds no issuer key; an unsigned package is therefore accepted and reported as unsigned
 // rather than refused. What is refused is a package that carries a signature which does not verify —
 // a broken signature is a stronger signal than no signature at all.
+// The algorithms of a rule package signature.
+// The algorithm follows from the key, never from the envelope: an envelope that names another one is refused.
+const SIGNATURE_SCHEMES = Object.freeze({
+  ed25519: Object.freeze({ digest: null, bytes: 64, legacy: true }),
+  'ecdsa-p384': Object.freeze({ digest: 'sha384', bytes: 96 }),
+  'ecdsa-p521': Object.freeze({ digest: 'sha512', bytes: 132 }),
+  'ml-dsa-65': Object.freeze({ digest: null, bytes: 3309 }),
+  'ml-dsa-87': Object.freeze({ digest: null, bytes: 4627 }),
+});
+const CURVES = Object.freeze({ secp384r1: 'ecdsa-p384', secp521r1: 'ecdsa-p521' });
+
+/** The algorithm of a key object, or null when the product does not sign or verify with such a key. */
+function algorithmOfKey(key) {
+  const name = key.asymmetricKeyType === 'ec' ? CURVES[key.asymmetricKeyDetails?.namedCurve] : key.asymmetricKeyType;
+  return name && Object.hasOwn(SIGNATURE_SCHEMES, name) ? name : null;
+}
+const keyInput = (key) => (key.asymmetricKeyType === 'ec' ? { key, dsaEncoding: 'ieee-p1363' } : key);
+
 export function verifyRulePackageSignature(rulePackage, publicKeyPem) {
   const validated = validateRulePackage(rulePackage);
   if (!validated.signature) return { signed: false, verified: false, publicKeySha256: null };
   const { algorithm, value } = validated.signature;
-  if (algorithm !== 'ed25519') {
+  if (!Object.hasOwn(SIGNATURE_SCHEMES, algorithm)) {
     fail('RULE_PACKAGE_SIGNATURE_ALGORITHM_UNSUPPORTED', `Rule package signature algorithm ${String(algorithm)} is not supported.`, { algorithm });
   }
   if (typeof value !== 'string' || value.length === 0) fail('RULE_PACKAGE_SIGNATURE_INVALID', 'Rule package signature has no value.');
   if (!publicKeyPem) fail('RULE_PACKAGE_KEY_REQUIRED', 'Rule package is signed but no public key was supplied.');
 
   const key = createPublicKey(publicKeyPem);
+  if (algorithmOfKey(key) !== algorithm) fail('RULE_PACKAGE_SIGNATURE_INVALID', 'Rule package signature names another algorithm than the key has.');
   const publicKeySha256 = createHash('sha256').update(key.export({ type: 'spki', format: 'der' })).digest('hex');
-  const verified = verifySignature(null, Buffer.from(canonicalRulePackage(validated), 'utf8'), key, Buffer.from(value, 'base64'));
+  const verified = verifySignature(SIGNATURE_SCHEMES[algorithm].digest, Buffer.from(canonicalRulePackage(validated), 'utf8'), keyInput(key), Buffer.from(value, 'base64'));
   if (!verified) fail('RULE_PACKAGE_SIGNATURE_INVALID', 'Rule package signature does not verify against the supplied key.', { publicKeySha256 });
   if (validated.signature.publicKeySha256 && validated.signature.publicKeySha256 !== publicKeySha256) {
     fail('RULE_PACKAGE_KEY_MISMATCH', 'Rule package names a different signing key than the one supplied.', { publicKeySha256 });
