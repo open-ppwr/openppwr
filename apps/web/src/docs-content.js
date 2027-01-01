@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.6.0';
+export const DOCS_LAST_VALIDATED = '2.6.1';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -776,6 +776,8 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.6.1'),
+      p('Version 2.6.1 was published on 2027-01-01. The home page of the site says what the product does for a company that is asked for packaging data. No migration.'),
       h('2.6.0'),
       p('Version 2.6.0 was published on 2027-01-01. Migration 137. Rule packages may be signed with ECDSA P-384 or ML-DSA; Ed25519 packages still verify. Reviews are frozen in dossier schema 2.4.0, whose PDF writes subjects and outcomes as words; verify it with 2.6.0 or later.'),
       h('2.5.2'),

@@ -12,7 +12,7 @@ const LOCALES=['en','pl','de'];
 
 const meta={
   en:{
-    home:{t:'OpenPPWR — reproducible packaging readiness',d:'Self-hosted, Apache-2.0 packaging compliance workflow: import, supplier evidence, versioned assessment, remediation and a verifiable dossier.'},
+    home:{t:'OpenPPWR — packaging data and documents',d:'See what you have, what is missing and who has to provide it. Draft technical documentation and declaration from your packaging data, on your own server.'},
     product:{t:'Product — one evidence chain',d:'From packaging records to review-ready evidence, with exact rule versions, results per subject and a reproducible dossier.'},
     community:{t:'Community — Apache-2.0 self-hosted core',d:'The complete packaging readiness workflow, self-hosted and free under Apache-2.0. New in 2.0.0: background assessment, named accounts, one import.'},
     enterprise:{t:'Enterprise — planned identity and governance controls',d:'SSO, SCIM, advanced RBAC, SIEM export and private deployment. All planned, none available yet.'},
@@ -33,7 +33,7 @@ const meta={
     imprint:{t:'Company information',d:'Legal entity, registered address, register and contact details for OpenPPWR.'},
   },
   pl:{
-    home:{t:'OpenPPWR — odtwarzalna gotowość opakowań',d:'Self-hosted proces zgodności opakowań na Apache-2.0: import, dowody dostawców, wersjonowana ocena, działania naprawcze i weryfikowalna dokumentacja.'},
+    home:{t:'OpenPPWR — dane i dokumenty opakowań',d:'Zobacz, co masz, czego brakuje i kto ma to dostarczyć. Projekt dokumentacji technicznej i deklaracji z danych o opakowaniach, na Twoim serwerze.'},
     product:{t:'Produkt — jeden łańcuch dowodowy',d:'Od danych opakowań do materiału gotowego do przeglądu, z dokładnymi wersjami reguł, wynikami według podmiotu i odtwarzalną dokumentacją.'},
     community:{t:'Community — rdzeń self-hosted na Apache-2.0',d:'Kompletny proces gotowości opakowaniowej, self-hosted i bezpłatny na licencji Apache-2.0. Nowe w 2.0.0: ocena w tle, imienne konta, jeden import.'},
     enterprise:{t:'Enterprise — planowane kontrole tożsamości i governance',d:'SSO, SCIM, zaawansowany RBAC, eksport do SIEM i wdrożenie prywatne. Wszystko planowane, nic jeszcze niedostępne.'},
@@ -54,7 +54,7 @@ const meta={
     imprint:{t:'Informacje o firmie',d:'Podmiot prawny, adres siedziby, rejestr i dane kontaktowe OpenPPWR.'},
   },
   de:{
-    home:{t:'OpenPPWR — reproduzierbare Verpackungsbereitschaft',d:'Selbst gehosteter Verpackungs-Compliance-Ablauf unter Apache-2.0: Import, Lieferantennachweise, versionierte Bewertung, Abhilfe und verifizierbares Dossier.'},
+    home:{t:'OpenPPWR — Verpackungsdaten und Dokumente',d:'Sehen Sie, was vorliegt, was fehlt und wer es liefern muss. Entwurf der technischen Dokumentation und Erklärung aus Ihren Daten, auf Ihrem Server.'},
     product:{t:'Produkt — eine Nachweiskette',d:'Von Verpackungsdaten zum prüfbereiten Stand, mit exakten Regelversionen, Ergebnissen je Subjekt und reproduzierbarem Dossier.'},
     community:{t:'Community — selbst gehosteter Kern unter Apache-2.0',d:'Der vollständige Ablauf zur Verpackungsbereitschaft, selbst gehostet und kostenlos unter Apache-2.0. Neu in 2.0.0: Bewertung im Hintergrund, namentliche Konten, ein Import.'},
     enterprise:{t:'Enterprise — geplante Identitäts- und Governance-Kontrollen',d:'SSO, SCIM, erweitertes RBAC, SIEM-Export und privates Deployment. Alles geplant, nichts bereits verfügbar.'},

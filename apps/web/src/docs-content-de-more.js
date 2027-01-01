@@ -547,6 +547,8 @@ Object.assign(DOCS_DE_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.6.1'),
+      p('Version 2.6.1 wurde am 2027-01-01 veröffentlicht. Die Startseite sagt, was das Produkt einem Unternehmen bietet, das nach Verpackungsdaten gefragt wird. Keine Migration.'),
       h('2.6.0'),
       p('Version 2.6.0 wurde am 2027-01-01 veröffentlicht. Migration 137. Regelpakete können mit ECDSA P-384 oder ML-DSA signiert werden; Pakete mit Ed25519 werden weiterhin geprüft. Prüfungen werden im Dossier-Schema 2.4.0 eingefroren, dessen PDF Gegenstände und Ergebnisse in Worten nennt; prüfen Sie mit 2.6.0 oder neuer.'),
       h('2.5.2'),

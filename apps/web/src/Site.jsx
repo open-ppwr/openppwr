@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { SiteCredit } from './SiteCredit.jsx';
+import { FOUR_RULES } from './demo-figures.js';
 import { EDITION_STATUS } from './edition-status.js';
 import { LEGAL_ROUTES, processSteps, scopeHeading, SITE_ROUTES, siteCommon, siteLocale, sitePage } from './site-content.js';
-import { LEGAL_LAST_UPDATED, PRIVATE_ROUTES, sectionsFor } from './site-sections.js';
+import { company, LEGAL_LAST_UPDATED, PRIVATE_ROUTES, sectionsFor } from './site-sections.js';
 import { SampleDownloads } from './Downloads.jsx';
 import { applyDocumentMeta } from './site-meta.js';
 import { buildLabel, editionLabel, useBuildInfo } from './build-info.js';
@@ -64,11 +65,11 @@ export function Site({locale='en',route='home'}){
     <main className="site-main" id="site-main">
       {!known?<NotFoundPage common={common} href={href}/>:withheld?<WithheldPage common={common} href={href}/>:legal?<LegalPage copy={copy} common={common} sections={sections}/>:<>
         <section className="site-hero">
-          <div><p className="site-eyebrow">{copy.eyebrow}</p><h1>{copy.title}</h1><p className="site-summary">{copy.summary}</p><div className="hero-actions"><a className="primary-link" href={route==='community'?localeHref('app',lang):href('community')}>{route==='community'?common('openWorkbench'):common('viewCommunity')}</a><StatusBadge value={copy.status} common={common}/></div></div>
-          <EvidencePlate locale={lang} build={build}/>
+          <div><p className="site-eyebrow">{copy.eyebrow}</p><h1>{copy.title}</h1><p className="site-summary">{copy.summary}</p>{route==='home'?<HomeActions locale={lang}/>:<div className="hero-actions"><a className="primary-link" href={route==='community'?localeHref('app',lang):href('community')}>{route==='community'?common('openWorkbench'):common('viewCommunity')}</a><StatusBadge value={copy.status} common={common}/></div>}</div>
+          {route==='home'?<ExamplePlate locale={lang}/>:<EvidencePlate locale={lang} build={build}/>}
         </section>
         <section className="scope-grid"><div><h2>{scopeHeading(lang,route,common('scope'))}</h2><ul>{copy.points.map((point)=><li key={point}>{point}</li>)}</ul></div><ProductFamily locale={lang} route={route} common={common} label={label} href={href}/></section>
-        {(route==='home'||route==='product'||route==='community')&&<ProcessLedger locale={lang} common={common}/>}
+        {(route==='product'||route==='community')&&<ProcessLedger locale={lang} common={common}/>}
         {route==='docs'&&<DocsSignpost locale={lang} common={common}/>}
         {sections&&<PageSections sections={sections}/>}
         {downloads&&<SampleDownloads locale={lang}/>}
@@ -98,6 +99,24 @@ function NotFoundPage({common,href}){
     <div className="hero-actions"><a className="primary-link" href={href('home')}>{common('backHome')}</a></div>
   </section>;
 }
+
+// The home page speaks to the person who was asked for packaging data: one way to talk to us, one way to look at an example.
+const homeActions={
+  en:{contact:'Talk to us about setup',subject:'OpenPPWR setup',note:'15 minutes: your file, the scope of help and the price.',example:'See the example'},
+  pl:{contact:'Porozmawiaj o wdrożeniu',subject:'Wdrożenie OpenPPWR',note:'15 minut: Twój plik, zakres pomocy i cena.',example:'Zobacz na przykładzie'},
+  de:{contact:'Über die Einrichtung sprechen',subject:'Einrichtung von OpenPPWR',note:'15 Minuten: Ihre Datei, Umfang der Hilfe und Preis.',example:'Beispiel ansehen'},
+};
+function HomeActions({locale}){const text=homeActions[locale];return <>
+  <div className="hero-actions"><a className="primary-link" data-testid="home-contact" href={`mailto:${company.contact}?subject=${encodeURIComponent(text.subject)}`}>{text.contact}</a><a href={localeHref('app',locale)}>{text.example}</a></div>
+  <p className="hero-note">{text.note}</p>
+</>;}
+// What the reference journey shows on the fictional portfolio, in the words of a buyer. The figures come from demo-figures.js.
+const examplePlate={
+  en:{caption:'Example on fictional data',items:[`${FOUR_RULES.records} packaging records from one company`,`${FOUR_RULES.gaps.length} gaps, each named with its packaging`,'Documentation and declaration as PDF']},
+  pl:{caption:'Przykład na fikcyjnych danych',items:[`${FOUR_RULES.records} opakowania jednej firmy`,`${FOUR_RULES.gaps.length} braków, każdy przy swoim opakowaniu`,'Dokumentacja i deklaracja w PDF']},
+  de:{caption:'Beispiel mit fiktiven Daten',items:[`${FOUR_RULES.records} Verpackungen eines Unternehmens`,`${FOUR_RULES.gaps.length} Lücken, jede bei ihrer Verpackung`,'Dokumentation und Erklärung als PDF']},
+};
+function ExamplePlate({locale}){const text=examplePlate[locale];return <aside className="evidence-plate" aria-label={text.caption}><p>{text.caption}</p>{text.items.map((item,index)=><div key={item}><span>{String(index+1).padStart(2,'0')}</span><strong>{item}</strong></div>)}</aside>;}
 
 function LocaleLinks({locale,route}){return <div className="locale-links" aria-label="Language">{['pl','en','de'].map((item)=><a key={item} className={item===locale?'active':''} href={`/${item}${route==='home'?'':`/${route}`}`}>{item.toUpperCase()}</a>)}</div>;}
 function StatusBadge({value,common}){return <span className={`status-badge status-${value}`}>{common('status')}: {common(value)}</span>;}

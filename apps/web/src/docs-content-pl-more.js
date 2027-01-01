@@ -546,6 +546,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.6.1'),
+      p('Wersję 2.6.1 opublikowano 2027-01-01. Strona główna mówi, co produkt daje firmie, którą poproszono o dane opakowań. Bez migracji.'),
       h('2.6.0'),
       p('Wersję 2.6.0 opublikowano 2027-01-01. Migracja 137. Pakiety reguł można podpisywać ECDSA P-384 lub ML-DSA; pakiety z Ed25519 nadal się weryfikują. Przeglądy powstają w schemacie dossier 2.4.0, którego PDF zapisuje podmioty i wyniki słowami; weryfikuj wersją 2.6.0 lub nowszą.'),
       h('2.5.2'),

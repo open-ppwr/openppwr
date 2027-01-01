@@ -67,6 +67,7 @@ export const RELEASE_BASELINES = Object.freeze([
   { version: '2.0.0', level: SECOND_BASELINE_MIGRATION_NUMBER, name: SECOND_BASELINE_MIGRATION_NAME },
   { version: '2.1.0', level: THIRD_BASELINE_MIGRATION_NUMBER, name: THIRD_BASELINE_MIGRATION_NAME },
   { version: '2.3.0', level: 134, name: '134_dossier_act_independent_records.sql' },
+  { version: '2.6.0', level: 137, name: '137_dossier_schema_labels.sql' },
   { version: '2.5.2', level: 136, name: '136_dossier_subject_names.sql' },
   { version: '2.5.1', level: 136, name: '136_dossier_subject_names.sql' },
   { version: '2.5.0', level: 136, name: '136_dossier_subject_names.sql' },
@@ -160,12 +161,12 @@ async function checkB1(context) {
   }
   if (applied.size === 0) {
     return finding('B1', 'blocker', 'No migration ledger', 'The database has no record of applied migrations, so it is not an OpenPPWR installation at 1.4.0.',
-      'Upgrade to this release is supported from 1.4.0, 2.0.0, 2.1.0, 2.3.0, 2.4.0, 2.4.1, 2.5.0, 2.5.1 and 2.5.2 only. If this is a new installation, run configure and start instead of upgrade.', { count: 1, data: { reason: 'no_ledger', schemaLevel: 0, requiredLevel: BASELINE_MIGRATION_NUMBER } });
+      'Upgrade to this release is supported from 1.4.0, 2.0.0, 2.1.0, 2.3.0, 2.4.0, 2.4.1, 2.5.0, 2.5.1, 2.5.2 and 2.6.0 only. If this is a new installation, run configure and start instead of upgrade.', { count: 1, data: { reason: 'no_ledger', schemaLevel: 0, requiredLevel: BASELINE_MIGRATION_NUMBER } });
   }
   if (missing.length > 0) {
     return finding('B1', 'blocker', 'The installation is older than 1.4.0',
       `The database is at migration level ${String(level).padStart(3, '0')}; ${missing.length} migration(s) of 1.4.0 (up to ${BASELINE_MIGRATION_NAME}) have not been applied.`,
-      'Upgrade to 1.4.0 first, with the installer of 1.4.0, and run this upgrade again. Upgrading to this release is supported from 1.4.0, 2.0.0, 2.1.0, 2.3.0, 2.4.0, 2.4.1, 2.5.0, 2.5.1 and 2.5.2 only; nothing has been changed.',
+      'Upgrade to 1.4.0 first, with the installer of 1.4.0, and run this upgrade again. Upgrading to this release is supported from 1.4.0, 2.0.0, 2.1.0, 2.3.0, 2.4.0, 2.4.1, 2.5.0, 2.5.1, 2.5.2 and 2.6.0 only; nothing has been changed.',
       { count: missing.length, items: missing, data: { reason: 'older', schemaLevel: level, requiredLevel: BASELINE_MIGRATION_NUMBER } });
   }
   if (unknown.length > 0) {

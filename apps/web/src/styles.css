@@ -120,6 +120,7 @@
 /* A route the owner has withheld. It reads as a deliberate statement, not an error page. */
 .withheld-page{max-width:46rem}
 .withheld-page h1{font-size:clamp(2.2rem,5vw,3.6rem)}
+.hero-note{margin:.8rem 0 0;color:#40556a}
 .withheld-page .hero-actions{margin-top:2rem}
 /* Marks a documentation entry whose body is English while the portal is not. */
 .docs-lang-tag{justify-self:start;font:700 .62rem Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;color:#587086;border:1px solid var(--site-line,#b7c5cf);padding:.15rem .4rem;font-style:normal}
