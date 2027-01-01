@@ -435,6 +435,8 @@ services:
       # `true` only when an external load balancer or monitor asks `/health/ready` through this service. It queries the
       # database for a caller without a credential, so it answers 404 otherwise. No healthcheck in this file needs it.
       OPENPPWR_WEB_PUBLIC_READINESS: ${OPENPPWR_WEB_PUBLIC_READINESS:-}
+      # Visit counting on the public pages, asked for in the browser first. Empty = off. Your proxy serves Umami under /stats/.
+      OPENPPWR_WEB_ANALYTICS_SITE_ID: ${OPENPPWR_WEB_ANALYTICS_SITE_ID:-}
     depends_on:
       api: {condition: service_healthy}
     # `edge` for the published port; `app` to reach the API. Not `data` or `scanner` — the one

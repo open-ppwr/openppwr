@@ -12,7 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const installer = readFileSync(resolve(here, 'openppwr-installer'), 'utf8').replace(/\r/gu, '');
 const keep = /^keep_operator_settings\(\)\{\n[\s\S]*?\n\}\n/mu.exec(installer)?.[0];
 const posix = (path) => path.replace(/\\/gu, '/');
-const SETTINGS = ['OPENPPWR_WEB_PUBLIC_READINESS', 'OPENPPWR_CORS_ALLOWED_ORIGINS'];
+const SETTINGS = ['OPENPPWR_WEB_PUBLIC_READINESS', 'OPENPPWR_CORS_ALLOWED_ORIGINS', 'OPENPPWR_WEB_ANALYTICS_SITE_ID'];
 
 function run(previous, extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'openppwr-settings-'));

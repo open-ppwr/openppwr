@@ -16,7 +16,7 @@ function read() {
   if (!raw) return FALLBACK;
   try {
     const parsed = JSON.parse(raw);
-    return { surface: parsed.surface || 'all', hosts: parsed.hosts || {} };
+    return { surface: parsed.surface || 'all', hosts: parsed.hosts || {}, ...(parsed.analytics ? { analytics: parsed.analytics } : {}) };
   } catch {
     return FALLBACK;
   }

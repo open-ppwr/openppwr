@@ -19,7 +19,7 @@ import { DOCS_DE } from './docs-content-de.js';
 // Nothing is machine-translated into a command, an environment variable name, an endpoint path or an
 // identifier: a translated flag is a broken instruction. Only the prose around them is translated.
 
-export const DOCS_LAST_VALIDATED = '2.6.1';
+export const DOCS_LAST_VALIDATED = '2.6.2';
 
 import { fourRulesBlocks } from './demo-four-rules-copy.js';
 import { RELEASE } from './release-info.js';
@@ -179,6 +179,7 @@ export const DOCS_PAGES = [
         'OPENPPWR_TRUST_X_FORWARDED_HOST — only true when a proxy you control is the sole edge-facing hop and overwrites the header itself.',
         'OPENPPWR_TRUST_CF_CONNECTING_IP — only true when every request arrives through your own Cloudflare deployment.',
         'OPENPPWR_WEB_PUBLIC_READINESS — true only when an external load balancer or monitor needs /health/ready through the web port; otherwise the port answers it with 404.',
+        'OPENPPWR_WEB_ANALYTICS_SITE_ID — website identifier (UUID) of your own Umami. When set, the public pages ask the visitor and count the visit only after a yes; your proxy serves /stats/script.js and /stats/api/send. Off when unset.',
       ]),
       h('Security alert routing'),
       p('Where security events go besides stdout. Every one of these is unset by default and unset means off: nothing is sent and nothing is attempted. Delivery is bounded and never on the request path, so a destination that is slow or unreachable drops alerts rather than affecting requests. The api container has no outbound network path by default.'),
@@ -776,6 +777,8 @@ export const DOCS_PAGES = [
     audience: 'An operator deciding whether and how to upgrade.',
     prerequisites: [],
     body: [
+      h('2.6.2'),
+      p('Version 2.6.2 was published on 2027-01-01. Optional visit counting on the public pages with your own Umami, off unless configured; the visitor is asked first. No migration.'),
       h('2.6.1'),
       p('Version 2.6.1 was published on 2027-01-01. The home page of the site says what the product does for a company that is asked for packaging data. No migration.'),
       h('2.6.0'),

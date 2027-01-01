@@ -158,10 +158,15 @@ export function legacyRedirect(hostMap, pathname) {
 // A meta tag rather than an inline script: the content security policy is `script-src 'self'`, so an
 // injected inline script would be blocked by the very header that protects this page. Meta content is
 // inert data and needs no exception.
-export function runtimeConfig(hostMap, surface) {
+// Visit counting is an option of the operator, off unless a site identifier is configured, and it exists on the public pages only:
+// the workbench, the demonstration and the other surfaces never receive it. A value that is not a UUID is ignored.
+const ANALYTICS_SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+export function runtimeConfig(hostMap, surface, { analyticsSiteId = '' } = {}) {
   const hosts = {};
   if (hostMap) for (const [hostname, name] of hostMap) if (!hosts[name]) hosts[name] = hostname;
-  return { surface, hosts };
+  const measured = (surface === 'marketing' || surface === 'all') && ANALYTICS_SITE_ID.test(analyticsSiteId);
+  return measured ? { surface, hosts, analytics: analyticsSiteId } : { surface, hosts };
 }
 
 // The value is HTML-attribute content, so the quote character that would end the attribute is the one

@@ -29,7 +29,7 @@ const meta={
     partners:{t:'Partners — Design Partner program',d:'One program, open now: Design Partner. Other partner types are not offered yet.'},
     privacy:{t:'Privacy notice',d:'What we process, why, and what we do not. A self-hosted Community deployment sends us nothing at all.'},
     terms:{t:'Terms of use — not published yet',d:'This page is being prepared and has not been approved for publication.'},
-    cookies:{t:'Cookie notice',d:'No analytics and no tracking. Strictly necessary cookies only, disclosed in full.'},
+    cookies:{t:'Cookie notice',d:'Visit counting only with your consent and without a cookie. What was measured, disclosed in full.'},
     imprint:{t:'Company information',d:'Legal entity, registered address, register and contact details for OpenPPWR.'},
   },
   pl:{
@@ -50,7 +50,7 @@ const meta={
     partners:{t:'Partnerzy — program Design Partner',d:'Jeden program, otwarty teraz: Design Partner. Pozostałe typy partnerstwa nie są jeszcze oferowane.'},
     privacy:{t:'Informacja o prywatności',d:'Co przetwarzamy, w jakim celu i czego nie robimy. Wdrożenie self-hosted Community nie wysyła nam niczego.'},
     terms:{t:'Warunki korzystania — jeszcze nieopublikowane',d:'Ta strona jest przygotowywana i nie została zatwierdzona do publikacji.'},
-    cookies:{t:'Informacja o cookies',d:'Brak analityki i śledzenia. Wyłącznie ciasteczka ściśle niezbędne, ujawnione w całości.'},
+    cookies:{t:'Informacja o cookies',d:'Liczenie odwiedzin tylko za zgodą i bez pliku cookie. Wyniki pomiaru ujawnione w całości.'},
     imprint:{t:'Informacje o firmie',d:'Podmiot prawny, adres siedziby, rejestr i dane kontaktowe OpenPPWR.'},
   },
   de:{
@@ -71,7 +71,7 @@ const meta={
     partners:{t:'Partner — Design-Partner-Programm',d:'Ein Programm, jetzt offen: Design Partner. Andere Partnertypen werden noch nicht angeboten.'},
     privacy:{t:'Datenschutzhinweis',d:'Was wir verarbeiten, warum, und was nicht. Eine selbst gehostete Community-Installation sendet uns überhaupt nichts.'},
     terms:{t:'Nutzungsbedingungen — noch nicht veröffentlicht',d:'Diese Seite wird vorbereitet und ist noch nicht zur Veröffentlichung freigegeben.'},
-    cookies:{t:'Cookie-Hinweis',d:'Keine Analytik und kein Tracking. Ausschließlich unbedingt erforderliche Cookies, vollständig offengelegt.'},
+    cookies:{t:'Cookie-Hinweis',d:'Besuchszählung nur mit Zustimmung und ohne Cookie. Die Messergebnisse vollständig offengelegt.'},
     imprint:{t:'Unternehmensangaben',d:'Rechtsträger, Anschrift, Register und Kontaktdaten für OpenPPWR.'},
   },
 };

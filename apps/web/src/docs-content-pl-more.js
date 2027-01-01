@@ -438,6 +438,7 @@ Object.assign(DOCS_PL_MORE, {
         'OPENPPWR_TRUST_X_FORWARDED_HOST — true tylko wtedy, gdy proxy pod Twoją kontrolą jest jedynym punktem od strony sieci zewnętrznej i samo nadpisuje nagłówek.',
         'OPENPPWR_TRUST_CF_CONNECTING_IP — true tylko wtedy, gdy każde żądanie przychodzi przez Twoje własne wdrożenie Cloudflare.',
         'OPENPPWR_WEB_PUBLIC_READINESS — true tylko wtedy, gdy zewnętrzny load balancer lub monitoring potrzebuje /health/ready przez port webowy; inaczej port odpowiada kodem 404.',
+        'OPENPPWR_WEB_ANALYTICS_SITE_ID — identyfikator strony (UUID) w Twoim Umami. Po ustawieniu strony publiczne pytają odwiedzającego i liczą wizytę dopiero po zgodzie; Twój proxy udostępnia /stats/script.js i /stats/api/send. Bez wartości wyłączone.',
       ]),
       h('Kierowanie alertów bezpieczeństwa'),
       p('Dokąd trafiają zdarzenia bezpieczeństwa poza stdout. Każda z tych zmiennych jest domyślnie nieustawiona, a nieustawiona oznacza wyłączone: nic nie jest wysyłane i nic nie jest próbowane. Dostarczanie jest ograniczone i nigdy nie leży na ścieżce żądania, więc cel wolny lub nieosiągalny gubi alerty, a nie wpływa na żądania. Kontener api domyślnie nie ma ścieżki wychodzącej do sieci.'),
@@ -546,6 +547,8 @@ Object.assign(DOCS_PL_MORE, {
     prerequisites: [],
     keepEnglishFrom: '1.1.1',
     body: [
+      h('2.6.2'),
+      p('Wersję 2.6.2 opublikowano 2027-01-01. Opcjonalne liczenie odwiedzin stron publicznych w Twoim Umami, wyłączone bez konfiguracji; odwiedzający jest najpierw pytany. Bez migracji.'),
       h('2.6.1'),
       p('Wersję 2.6.1 opublikowano 2027-01-01. Strona główna mówi, co produkt daje firmie, którą poproszono o dane opakowań. Bez migracji.'),
       h('2.6.0'),

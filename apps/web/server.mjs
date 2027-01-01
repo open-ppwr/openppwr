@@ -60,6 +60,9 @@ function forwardedProto(request){
   if(trustCloudflare)return 'https';
   return request.socket.encrypted?'https':'http';
 }
+// The Umami site identifier of the operator. The script and its endpoint are expected same-origin under /stats/, served by the
+// operator's own proxy, so the content security policy stays as it is.
+const analyticsSiteId=String(process.env.OPENPPWR_WEB_ANALYTICS_SITE_ID||'').trim().toLowerCase();
 const webSecurityHeaders=buildSecurityHeaders({csp:WEB_CSP,cacheControl:null});
 // Opt-in host routing. Unset means one host serves everything, which is the ordinary self-hosted
 // shape and must keep working unchanged.
@@ -103,7 +106,7 @@ async function surfaceShell(surface){
   const cached=shellCache.get(surface);
   if(cached)return cached;
   const html=await readFile(resolve(root,'index.html'),'utf8');
-  const shell=Buffer.from(injectRuntimeConfig(html,runtimeConfig(hostMap,surface)),'utf8');
+  const shell=Buffer.from(injectRuntimeConfig(html,runtimeConfig(hostMap,surface,{analyticsSiteId})),'utf8');
   shellCache.set(surface,shell);
   return shell;
 }

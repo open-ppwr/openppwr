@@ -248,3 +248,9 @@
 
 .manifest-anchor code,[data-testid="manifest-sha256"]{overflow-wrap:anywhere;word-break:break-all}
 .manifest-anchor pre{overflow-x:auto;max-width:100%}
+.consent-bar{position:sticky;bottom:0;z-index:20;display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;padding:.9rem 1.5rem;background:#fff;border-top:2px solid #10233c;color:#10233c}
+.consent-bar p{margin:0;max-width:60rem}
+.consent-bar div{display:flex;gap:.6rem}
+.consent-bar button{min-width:9rem;padding:.55rem 1rem;border:1px solid #10233c;background:#fff;color:#10233c;font:inherit;cursor:pointer}
+.consent-bar button[aria-pressed="true"]{background:#10233c;color:#fff}
+@media (max-width:480px){.site-shell .site-hero h1{font-size:min(2.1rem,8.6vw);max-width:none;overflow-wrap:normal}}

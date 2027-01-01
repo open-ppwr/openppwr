@@ -46,7 +46,7 @@ answer by following the citations, which is what they are for.
 <!-- contract:facts -->
 | Fact | Value |
 |---|---|
-| Verified against version | `2.6.1` |
+| Verified against version | `2.6.2` |
 | First migration | `001` |
 | Last migration | `137` |
 | Named permissions | `20` |

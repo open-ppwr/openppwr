@@ -27,7 +27,7 @@ const en={
   partners:{eyebrow:'Ecosystem after stable core',title:'Partner program is planned, not launched.',summary:'Implementation and regulatory partners may extend adoption later. No certification or partner status is offered.',points:['Integration partners planned','Qualified regulatory review remains independent','Trademark use follows TRADEMARKS.md'],status:'planned'},
   privacy:{title:'Privacy notice',summary:'What we process, why, and what we do not. Self-hosted Community sends us nothing at all.'},
   terms:{title:'Terms of use',summary:'Terms for this website and the demonstration environment. The software itself is licensed under Apache-2.0.'},
-  cookies:{title:'Cookie notice',summary:'No analytics and no tracking. No cookie was observed on openppwr.eu when it was last measured, on 22 December 2026.'},
+  cookies:{title:'Cookie notice',summary:'Visits to the public pages are counted only if you agree, without a cookie. No cookie was observed on openppwr.eu when it was last measured, on 22 December 2026.'},
   imprint:{title:'Company information',summary:'Legal entity, registered address, register details and contact channels for OpenPPWR.'},
 };
 
@@ -49,7 +49,7 @@ const pl={
   partners:{eyebrow:'Ekosystem po stabilnym rdzeniu',title:'Program partnerski jest planowany.',summary:'Partnerzy wdrożeniowi i regulacyjni mogą później wspierać adopcję. Nie oferujemy certyfikacji ani statusu partnera.',points:['Planowani partnerzy integracyjni','Kwalifikowany review regulacyjny pozostaje niezależny','Użycie znaku zgodnie z TRADEMARKS.md'],status:'planned'},
   privacy:{title:'Informacja o prywatności',summary:'Co przetwarzamy, po co i czego nie robimy. Self-hosted Community nie wysyła do nas niczego.'},
   terms:{title:'Warunki korzystania',summary:'Warunki dla tej strony i środowiska demonstracyjnego. Samo oprogramowanie jest licencjonowane na Apache-2.0.'},
-  cookies:{title:'Informacja o cookies',summary:'Brak analityki i śledzenia. Podczas ostatniego pomiaru, 22 grudnia 2026 r., w openppwr.eu nie zaobserwowano żadnego pliku cookie.'},
+  cookies:{title:'Informacja o cookies',summary:'Odwiedziny stron publicznych liczymy tylko za Twoją zgodą, bez pliku cookie. Podczas ostatniego pomiaru, 22 grudnia 2026 r., w openppwr.eu nie zaobserwowano żadnego pliku cookie.'},
   imprint:{title:'Informacje o firmie',summary:'Podmiot prawny, adres siedziby, dane rejestrowe i kanały kontaktu dla OpenPPWR.'},
 };
 
@@ -71,7 +71,7 @@ const de={
   partners:{eyebrow:'Ökosystem nach stabilem Core',title:'Partnerprogramm ist geplant, nicht gestartet.',summary:'Implementierungs- und Regulatory-Partner können später unterstützen. Es werden keine Zertifizierung und keine Partnerstufe angeboten.',points:['Integrationspartner geplant','Qualifiziertes Regulatory Review bleibt unabhängig','Markennutzung gemäß TRADEMARKS.md'],status:'planned'},
   privacy:{title:'Datenschutzhinweis',summary:'Was wir verarbeiten, wozu und was nicht. Selbst gehostetes Community sendet uns überhaupt nichts.'},
   terms:{title:'Nutzungsbedingungen',summary:'Bedingungen für diese Website und die Demonstrationsumgebung. Die Software selbst steht unter Apache-2.0.'},
-  cookies:{title:'Cookie-Hinweis',summary:'Keine Analytik und kein Tracking. Beim letzten Messen am 22. Dezember 2026 wurde auf openppwr.eu kein Cookie beobachtet.'},
+  cookies:{title:'Cookie-Hinweis',summary:'Besuche der öffentlichen Seiten werden nur mit Ihrer Zustimmung gezählt, ohne Cookie. Beim letzten Messen am 22. Dezember 2026 wurde auf openppwr.eu kein Cookie beobachtet.'},
   imprint:{title:'Unternehmensangaben',summary:'Rechtsträger, Anschrift, Registerangaben und Kontaktwege für OpenPPWR.'},
 };
 
